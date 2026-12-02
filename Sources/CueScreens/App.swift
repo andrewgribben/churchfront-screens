@@ -1,6 +1,10 @@
 import SwiftUI
 import AppKit
 
+enum AppIdentity {
+    static let name = "Churchfront Screens"
+}
+
 /// One executable, three jobs: the app; `--screens-engine`, which draws the outputs;
 /// and `--screens-guard`, which keeps the engine running.
 @main
