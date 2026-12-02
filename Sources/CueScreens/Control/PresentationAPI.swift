@@ -73,8 +73,8 @@ enum PresentationAPI {
         let isRead = req.method == "GET" || req.method == "HEAD"
 
         if path == "/version" {
-            return .json(["name": "Churchfront Screens", "platform": "mac", "os_version": ProcessInfo.processInfo.operatingSystemVersionString,
-                          "host_description": "Churchfront Screens", "api_version": "v1"])
+            return .json(["name": AppIdentity.name, "platform": "mac", "os_version": ProcessInfo.processInfo.operatingSystemVersionString,
+                          "host_description": AppIdentity.name, "api_version": "v1"])
         }
         guard parts.first == "v1", parts.count >= 2 else { return .error(404, "not found") }
         let rest = Array(parts.dropFirst())
@@ -370,7 +370,7 @@ enum PresentationAPI {
             return ["playlist": playlistIdent(pl), "item": i.flatMap { itemIdent(pl, $0) } ?? null]
 
         case "libraries":
-            return [ident(libraryID, "Churchfront Screens Library", 0)]
+            return [ident(libraryID, "\(AppIdentity.name) Library", 0)]
 
         case "looks":
             return show.looks.enumerated().map { i, l in ["id": ident(l.id, l.name, i)] as [String: Any] }
