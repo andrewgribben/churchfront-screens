@@ -27,6 +27,7 @@ enum BugfixSelfTest {
             clearMediaKeepsAudio(check)
             lenientDecoding(check)
             sameNamedStageScreens(check)
+            bundledFonts(check)
             replaceByName(check)
             storeFailures(check)
             await usageTest1018(check)
@@ -432,6 +433,15 @@ enum BugfixSelfTest {
         let stages = AssistantTools.liveState()["stage_layouts"] as? [String: String]
         check("stageNames.summaryKept", stages?["Stage Twin"] != nil)
         store.editShow { $0.screens = keep }
+    }
+
+    /// Figtree ships with the app: every face the UI, themes and graphics ask for resolves, on a Mac without it installed.
+    private static func bundledFonts(_ check: (String, Bool) -> Void) {
+        for face in ["Regular", "Medium", "SemiBold", "Bold", "ExtraBold", "Black"] {
+            check("fonts.figtree\(face)", NSFont(name: "Figtree-\(face)", size: 12)?.familyName == "Figtree")
+        }
+        // Themes and the UI ask by family, as Font.custom("Figtree") does.
+        check("fonts.figtreeFamily", NSFontManager.shared.font(withFamily: "Figtree", traits: [], weight: 5, size: 12) != nil)
     }
 
     // Bug 14: lenient decoders, and lists that skip only the bad entry.
