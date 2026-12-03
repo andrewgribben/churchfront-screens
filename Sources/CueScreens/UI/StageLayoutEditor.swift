@@ -220,8 +220,8 @@ struct StageLayoutEditor: View {
 
     private func add(_ kind: StageItemKind) {
         let size: Double = [.clock, .timer, .groupName, .nextGroup, .playlistItem, .videoCountdown].contains(kind) ? 70 : 60
-        let w: Double = [.currentText, .nextText, .notes, .currentSlide, .nextSlide, .stageMessage, .screen, .camera].contains(kind) ? 900 : 480
-        let h: Double = kind == .screen || kind == .camera ? 506 : [.currentText, .nextText, .notes, .currentSlide, .nextSlide].contains(kind) ? 420 : 140
+        let w: Double = [.currentText, .nextText, .notes, .currentSlide, .nextSlide, .stageMessage, .screen, .camera, .website].contains(kind) ? 900 : 480
+        let h: Double = kind == .screen || kind == .camera || kind == .website ? 506 : [.currentText, .nextText, .notes, .currentSlide, .nextSlide].contains(kind) ? 420 : 140
         var item = StageItem(kind: kind, box: Box(x: (canvasSize.width - w) / 2, y: (canvasSize.height - h) / 2, w: w, h: h),
                              size: size, timerID: kind == .timer ? store.show.timers.first?.id : nil)
         if kind == .screen { item.screenID = store.show.screens.first { $0.role == .audience }?.id }
@@ -273,6 +273,11 @@ struct StageLayoutEditor: View {
                         ForEach(CameraFeed.devices(), id: \.uniqueID) { d in Text(names[d.uniqueID] ?? d.localizedName).tag(Optional(d.uniqueID)) }
                     }
                     Text("The camera live, filling the box: for a multiview beside the screens. A camera that's also on the media layer runs once for both.")
+                        .font(Signal.bodySm).foregroundStyle(Signal.inkMuted)
+                }
+                if item.wrappedValue.kind == .website {
+                    WebAddressField(path: item.wrappedValue.address ?? "") { url in item.wrappedValue.address = url }
+                    Text("The page shows on the stage, refreshed about once a second.")
                         .font(Signal.bodySm).foregroundStyle(Signal.inkMuted)
                 }
                 if item.wrappedValue.kind == .currentText || item.wrappedValue.kind == .nextText {
