@@ -615,3 +615,32 @@ struct WebAddressRow: View {
         if path != url { source = .media(MediaRef(path: url, kind: .web)) }
     }
 }
+
+/// The website address of a box, in the top bar: checked when Return is pressed.
+struct WebAddressField: View {
+    var path: String
+    var onCommit: (String) -> Void
+    @State private var text = ""
+    @State private var problem = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("Website").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
+            TextField("For example growchurch.de", text: $text)
+                .textFieldStyle(.roundedBorder).frame(width: 220)
+                .onSubmit(commit)
+            if problem {
+                Text("That isn't a web address.").font(Signal.sans(11)).foregroundStyle(Signal.warning)
+            }
+        }
+        .id(path)
+        .onAppear { text = path == "https://" ? "" : path }
+    }
+
+    private func commit() {
+        guard let url = WebAddress.normalized(text) else { problem = true; return }
+        problem = false
+        text = url
+        if url != path { onCommit(url) }
+    }
+}
