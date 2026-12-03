@@ -542,7 +542,7 @@ struct SlideMediaStill: View {
                 Label(media.name, systemImage: media.kind == .camera ? "video.fill" : media.kind == .window ? "macwindow" : "dot.radiowaves.left.and.right")
                     .font(.system(size: 90, weight: .semibold)).foregroundStyle(.white.opacity(0.5))
             }
-        case .audio: EmptyView()
+        case .audio, .web: EmptyView()
         }
     }
 }
@@ -565,7 +565,7 @@ struct PlacedMediaView: View {
             }
         case .color:
             (RGBA(hex: media.path) ?? .black).color
-        case .camera, .ndi, .window:
+        case .camera, .ndi, .window, .web:
             FillSourceView(source: .media(media), size: size, live: live).frame(width: size.width, height: size.height)
         case .audio:
             EmptyView()
@@ -748,7 +748,7 @@ struct MediaLayerView: View {
             NDILayerView(feed: NDIFeed.feed(for: media)).frame(width: canvasSize.width, height: canvasSize.height)
         case .window:
             WindowLayerView(feed: WindowFeed.feed(for: media)).frame(width: canvasSize.width, height: canvasSize.height)
-        case .audio:
+        case .audio, .web:
             EmptyView()
         }
     }

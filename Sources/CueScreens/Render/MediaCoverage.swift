@@ -15,7 +15,7 @@ enum MediaCoverage {
         switch m.kind {
         case .image: return imageCovers(m)
         case .color: return (RGBA(hex: m.path)?.a ?? 1) >= 0.999
-        case .audio: return false
+        case .audio, .web: return false
         case .video, .camera, .ndi, .window: return true
         }
     }
