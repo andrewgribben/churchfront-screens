@@ -30,6 +30,9 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 - Self-test runs use their own keychain entries, so they never wait on a prompt for this Mac's saved keys.
 
 ### Fixed
+- Self-test 242 (a stage output holds its camera tile's camera) failed when the debug build's saved settings had
+  Show mode on: the main window's live preview of the stage screen holds the camera too. It now counts the output's
+  own hold, and checks nothing still holds the camera once the screen is gone.
 - The media bin's Show filter on Video hid cameras and NDI sources, so Cameras and inputs looked empty. Live inputs
   count as video, and Cameras and inputs isn't filtered.
 

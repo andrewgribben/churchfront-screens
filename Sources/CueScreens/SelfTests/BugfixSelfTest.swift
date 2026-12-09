@@ -1239,14 +1239,22 @@ enum BugfixSelfTest {
         let screen = ScreenConfig(name: "Camera Tile Stage", role: .stage, stageLayoutID: layout.id, enabled: false)
         store.editShow { $0.screens.append(screen) }
         Live.shared.stageLayouts[screen.id] = layout.id
+        // Counted against what already holds it: with Show mode left on in this build's saved settings, the main
+        // window's live preview of the new stage screen holds the camera too (as it should), so the output's own
+        // hold is the difference.
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        let before = CameraCaptures.existing("test:tile")?.holders ?? 0
         let c = FrameCompositor(screenID: screen.id, width: 320, height: 180, frameRate: 30, keying: false)
         c.start()
         try? await Task.sleep(nanoseconds: 500_000_000)
-        check("242.outputHolds", CameraCaptures.existing("test:tile")?.holders == 1)
+        check("242.outputHolds", (CameraCaptures.existing("test:tile")?.holders ?? 0) == before + 1)
         c.stop()
-        check("242.outputLetsGo", CameraCaptures.existing("test:tile")?.holders == 0)
+        check("242.outputLetsGo", (CameraCaptures.existing("test:tile")?.holders ?? 0) == before)
         Live.shared.stageLayouts[screen.id] = nil
         store.editShow { sh in sh.screens.removeAll { $0.id == screen.id }; sh.stageLayouts.removeAll { $0.id == layout.id } }
+        // With the screen gone, nothing (a preview included) still holds its camera.
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        check("242.nothingLeftHolding", (CameraCaptures.existing("test:tile")?.holders ?? 0) == 0)
     }
 
     /// The record and stream sound takes the chosen channels of the input (13 and 14 of an XR18's 18).
