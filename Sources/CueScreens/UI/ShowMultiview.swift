@@ -68,7 +68,7 @@ struct ShowMultiview: View {
         let onAir = showsSomething(s)
         return VStack(alignment: .leading, spacing: 5) {
             ScreenComposite(screenID: s.id)
-                .aspectRatio(CGFloat(s.width) / CGFloat(max(1, s.height)), contentMode: .fit)
+                .aspectRatio(s.previewAspect, contentMode: .fit)
                 .frame(maxWidth: .infinity)
                 .clipShape(RoundedRectangle(cornerRadius: 3))
                 .overlay(RoundedRectangle(cornerRadius: 3).stroke(onAir ? Signal.program : Brand.line, lineWidth: onAir ? 2 : 1))

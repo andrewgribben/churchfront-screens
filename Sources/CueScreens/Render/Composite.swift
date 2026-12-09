@@ -10,13 +10,19 @@ struct ScreenComposite: View {
     var body: some View {
         let screen = store.show.screens.first { $0.id == screenID }
         Group {
-            if screen?.role == .stage {
-                StageComposite(layoutID: store.stageLayoutID(for: screen))
+            if let screen, screen.role == .stage {
+                let layout = store.effectiveStageLayout(for: screen)
+                StageComposite(layout: layout, background: stageMatte(for: screen, layout: layout))
             } else {
                 audience
             }
         }
         .environment(\.screenContext, screenID)
+    }
+
+    private func stageMatte(for screen: ScreenConfig, layout: StageLayout) -> Color {
+        if case .ndi = screen.output { return .black }
+        return layout.background.color
     }
 
     private var audience: some View {
@@ -147,13 +153,11 @@ struct ShownSlide: Equatable {
 // MARK: - Stage
 
 struct StageComposite: View {
-    var layoutID: UUID?
-    @State private var live = Live.shared
-    @State private var store = Store.shared
+    var layout: StageLayout
+    var background: Color
 
     var body: some View {
-        let layout = store.stageLayout(layoutID) ?? store.show.stageLayouts.first ?? Defaults.stageLayout()
-        CanvasFit(background: layout.background.color) {
+        CanvasFit(canvas: layout.size, background: background) {
             ZStack(alignment: .topLeading) {
                 layout.background.color
                 ForEach(layout.items) { item in

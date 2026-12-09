@@ -10,18 +10,28 @@ struct StageLayoutEditor: View {
     @State private var selection: UUID?
     @State private var dragStart: Box?
     @State private var guides: [Guide] = []
+    @State private var pendingOrientation: StageOrientation?
 
     struct Guide: Hashable { var vertical: Bool; var at: Double }
 
     private let snap = 14.0          // canvas pixels
     private let grid = 10.0
+    private var canvasSize: CGSize { layout.size }
 
     var body: some View {
         HStack(alignment: .top, spacing: 18) {
             VStack(alignment: .leading, spacing: 8) {
+                Picker("Canvas", selection: Binding(get: { layout.canvasOrientation }, set: {
+                    if $0 != layout.canvasOrientation { pendingOrientation = $0 }
+                })) {
+                    ForEach(StageOrientation.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .fixedSize()
+                .help("Converts the layout and keeps the items upright and in proportion.")
                 canvas
-                    .aspectRatio(16 / 9, contentMode: .fit)
-                    .frame(minWidth: 360, maxWidth: .infinity)
+                    .aspectRatio(layout.canvasOrientation.aspect, contentMode: .fit)
+                    .frame(maxWidth: layout.canvasOrientation == .portrait ? 315 : .infinity)
+                    .frame(minWidth: 360, maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 8) {
                     Menu("Add item") {
                         ForEach(StageItemKind.allCases, id: \.self) { k in
@@ -38,6 +48,20 @@ struct StageLayoutEditor: View {
             inspector.frame(width: 250)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .alert("Convert \(layout.name)?", isPresented: Binding(get: { pendingOrientation != nil }, set: {
+            if !$0 { pendingOrientation = nil }
+        }), presenting: pendingOrientation) { orientation in
+            Button("Convert to \(orientation.rawValue.capitalized)") {
+                var converted = layout
+                converted.convert(to: orientation)
+                layout = converted
+                dragStart = nil
+                guides = []
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { orientation in
+            Text("This resizes and repositions the items for \(orientation.title) wherever this layout is used. You can undo the conversion.")
+        }
     }
 
     // MARK: Canvas
@@ -116,8 +140,8 @@ struct StageLayoutEditor: View {
             b.x = snapped(b.x, b.w, vertical: true, id: item.wrappedValue.id, guides: &found)
             b.y = snapped(b.y, b.h, vertical: false, id: item.wrappedValue.id, guides: &found)
         }
-        b.x = min(max(b.x, -b.w + 40), canvasSize.width - 40)
-        b.y = min(max(b.y, -b.h + 40), canvasSize.height - 40)
+        b.x = min(max(b.x, -b.w + 40), Double(canvasSize.width) - 40)
+        b.y = min(max(b.y, -b.h + 40), Double(canvasSize.height) - 40)
         guides = found
         item.wrappedValue.box = b
     }

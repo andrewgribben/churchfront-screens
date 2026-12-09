@@ -477,7 +477,7 @@ struct ScreenRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             ScreenComposite(screenID: screen.id)
-                .aspectRatio(CGFloat(screen.width) / CGFloat(max(1, screen.height)), contentMode: .fit)
+                .aspectRatio(screen.previewAspect, contentMode: .fit)
                 .frame(width: 160)
                 .clipShape(RoundedRectangle(cornerRadius: Signal.rSM))
                 .overlay(RoundedRectangle(cornerRadius: Signal.rSM).stroke(Signal.line))
@@ -562,6 +562,19 @@ struct ScreenRow: View {
                         // NDI's license asks for a link to ndi.video wherever NDI is offered.
                         Link("NDI® at ndi.video", destination: URL(string: "https://ndi.video")!)
                             .font(Signal.mono(11))
+                    }
+                    if screen.role == .stage {
+                        HStack(spacing: 8) {
+                            Text("FORMAT").font(Signal.label).tracking(12 * 0.09).foregroundStyle(Signal.inkMuted).frame(width: 70, alignment: .leading)
+                            Picker("NDI format", selection: Binding(get: { screen.ndiOrientation }, set: { screen.stageNDIOrientation = $0 })) {
+                                ForEach(StageOrientation.allCases, id: \.self) { Text($0.title).tag($0) }
+                            }.labelsHidden().fixedSize().accessibilityLabel("NDI format")
+                            Text("\(Int(NDISink.frameRate)) fps").font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle)
+                        }
+                        if store.effectiveStageLayout(for: screen).canvasOrientation != screen.ndiOrientation {
+                            Text("The active stage layout is fitted inside this format. Match its Canvas setting to fill the frame.")
+                                .font(Signal.bodySm).foregroundStyle(Signal.inkSubtle)
+                        }
                     }
                 }
                 // Every screen goes to CueLights on this Mac unless turned off here.
