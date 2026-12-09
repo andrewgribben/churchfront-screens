@@ -75,7 +75,10 @@ enum SongSearch {
         func score(_ m: LyricsMatch) -> Int {
             let lt = loose(m.title)
             var s = lt == want ? 4 : (lt.hasPrefix(want) || want.hasPrefix(lt) ? 2 : (lt.contains(want) ? 1 : 0))
-            if !wantArtist.isEmpty && loose(m.artist).contains(wantArtist) { s += 3 }
+            let la = loose(m.artist)
+            if !wantArtist.isEmpty && la.contains(wantArtist) { s += 3 }
+            // One search box: the artist typed after (or before) the title.
+            if wantArtist.isEmpty && la.count >= 3 && want.contains(la) { s += 3 }
             return s
         }
         var seen = Set<String>()
@@ -88,6 +91,20 @@ enum SongSearch {
         }
         out.forEach(recent.put)
         return (out, problems)
+    }
+
+    /// What the New Song sheet says after a search: how many matches, that nothing was found, or that the
+    /// search failed (with the source's reason). `problem` marks a failure, shown as a warning.
+    static func note(title: String, found: Int, problems: [String]) -> (text: String, problem: Bool) {
+        let why = problems.joined(separator: " ")
+        if found == 0 && !problems.isEmpty {
+            return ("The search didn't work. \(why) Check the internet connection and try again, or paste the lyrics.", true)
+        }
+        if found == 0 {
+            return ("Nothing found for \u{201C}\(title)\u{201D}. Check the spelling, try fewer words or add the artist, or paste the lyrics.", false)
+        }
+        let count = found == 1 ? "1 match." : "\(found) matches."
+        return (problems.isEmpty ? "\(count) Pick one to load its words." : "\(count) Pick one to load its words. \(why)", !problems.isEmpty)
     }
 
     /// The words of a match: the copy the search brought, else asked of its source.
@@ -109,11 +126,16 @@ enum SongSearch {
 
     /// Songs already in the library with this title, so the operator reuses one instead of making a
     /// duplicate. Brackets ("(Live)") and punctuation don't count.
+    /// `within` also takes songs whose whole name appears in a longer search ("be thou my vision michael card").
     @MainActor
-    static func inLibrary(_ title: String) -> [Presentation] {
+    static func inLibrary(_ title: String, within: Bool = false) -> [Presentation] {
         let want = ChordCharts.loose(title)
         guard !want.isEmpty else { return [] }
-        return Store.shared.presentations.filter { $0.kind == .song && ChordCharts.loose($0.name) == want }
+        return Store.shared.presentations.filter { p in
+            guard p.kind == .song else { return false }
+            let n = ChordCharts.loose(p.name)
+            return n == want || (within && n.count >= 6 && want.contains(n))
+        }
     }
 
     static func loose(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
@@ -144,8 +166,10 @@ struct LRCLIB: LyricsSource {
 
     func search(title: String, artist: String) async throws -> [LyricsMatch] {
         var c = URLComponents(string: Self.base + "/api/search")!
-        c.queryItems = [URLQueryItem(name: "track_name", value: title)]
-        if !artist.isEmpty { c.queryItems!.append(URLQueryItem(name: "artist_name", value: artist)) }
+        // With no artist, `q` matches the words against title, artist and album at once, so one search box
+        // takes "be thou my vision" or "be thou my vision michael card" alike.
+        c.queryItems = artist.isEmpty ? [URLQueryItem(name: "q", value: title)]
+            : [URLQueryItem(name: "track_name", value: title), URLQueryItem(name: "artist_name", value: artist)]
         return try Self.parse(try await Self.get(c.url!), key: key, name: name)
     }
 

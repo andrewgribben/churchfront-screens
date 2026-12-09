@@ -82,7 +82,7 @@ struct MainView: View {
         .tint(Signal.accent)
         .onChange(of: store.show.screens) { OutputWindows.shared.sync() }
         .onAppear { SidebarWidth.openNarrow(); DesignWindow.shared.opener = openWindow }
-        .sheet(isPresented: $ui.showLyricPaste) { LyricPasteSheet() }
+        .sheet(isPresented: $ui.showLyricPaste) { NewSongSheet(startOnWords: ui.newSongOnWords) }
         .sheet(isPresented: $ui.showImport) { ImportSheet() }
         .sheet(isPresented: $ui.showTiming) { if let id = ui.presentationID { TimingEditor(presentationID: id) } }
         .sheet(isPresented: $ui.showBible) { BibleSheet() }

@@ -12,6 +12,13 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   punctuation, and an arrangement when a section repeats. Lyrics pasted from anywhere get the same treatment, with
   a preview and a lines-per-slide choice before the song is made. A song already in the library is offered instead
   of a copy. The church projects the words under its own CCLI licence.
+- The New Song sheet opens on search: one box for title and artist (Return runs it), results with title, artist
+  and the first lines, songs already in the library above them, and a visible searching state and message when
+  nothing is found or the search fails. Picking a result, Paste lyrics or Type it in moves on to checking the
+  slides. File > Search for a Song (Shift-Command-N) and the library's new song button open it; File > New Song
+  from Lyrics opens straight on pasting.
+- `CUESCREENS_BRIDGE_FILE=<path>` on the app and on `cuescreens-mcp`: a test copy serves the Claude connector
+  through its own bridge file, leaving the installed app's connector alone.
 - Assistant and connector: `search_lyrics`, and `lyrics_match` / `lyrics` / `lines_per_slide` / `duplicate` on
   `create_presentation`. Claude sees each match's first line and planned sections, never the whole lyric.
 

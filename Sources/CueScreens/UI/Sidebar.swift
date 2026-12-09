@@ -879,7 +879,7 @@ enum NewItems {
     static func presentation(_ kind: PresentationKind) {
         guard ui.allows(.editLibrary) else { return }
         switch kind {
-        case .song: ui.showLyricPaste = true; return
+        case .song: ui.newSongOnWords = false; ui.showLyricPaste = true; return
         case .scripture: ui.showBible = true; return
         default: break
         }

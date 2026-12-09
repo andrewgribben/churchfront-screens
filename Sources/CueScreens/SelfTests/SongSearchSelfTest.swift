@@ -14,7 +14,12 @@ extension BugfixSelfTest {
         let name = "Stand-in"
         var songs: [LyricsMatch]
         func search(title: String, artist: String) async throws -> [LyricsMatch] {
-            songs.filter { SongSearch.loose($0.title).contains(SongSearch.loose(title)) }
+            // Like LRCLIB's `q`: the words may name the title, the artist, or both.
+            let q = SongSearch.loose(title)
+            return songs.filter { s in
+                let t = SongSearch.loose(s.title), a = SongSearch.loose(s.artist)
+                return t.contains(q) || q.contains(t) || (!a.isEmpty && q.contains(a))
+            }
         }
         func words(id: String) async throws -> String { songs.first { $0.id == "\(key):\(id)" }?.words ?? "" }
     }
@@ -99,6 +104,20 @@ extension BugfixSelfTest {
         check("song.search.ranked", found.matches.first?.id == "standin:2")
         check("song.search.deduped", found.matches.map(\.id) == ["standin:2", "standin:1"] && found.problems.isEmpty)
 
+        // What the sheet says: a count, nothing found, or why the search failed.
+        let failing = SongSearch.note(title: "be thou", found: 0, problems: ["LRCLIB: The Internet connection appears to be offline."])
+        check("song.note.failed", failing.problem && failing.text.contains("didn't work") && failing.text.contains("offline"))
+        let none = SongSearch.note(title: "be thou", found: 0, problems: [])
+        check("song.note.nothing", !none.problem && none.text.contains("Nothing found") && none.text.contains("be thou"))
+        check("song.note.found", SongSearch.note(title: "x", found: 3, problems: []).text.hasPrefix("3 matches."))
+        // One search box: the artist after the title ranks that artist first; a library song named inside a
+        // longer search is still found.
+        let both = await SongSearch.search(title: "made up morning test band")
+        check("song.search.oneBox", both.matches.first?.artist == "Test Band")
+        // A lowercase title finds the same song.
+        let lower = await SongSearch.search(title: "made up morning")
+        check("song.search.lowercase", lower.matches.contains { $0.id == "standin:2" })
+
         // The assistant's tools: search shows sections and a first line, never the whole lyric.
         let searched = await AssistantTools.run("search_lyrics", ["title": "Made Up Morning", "artist": "Test Band"], confirm: { _ in true })
         check("song.tool.search", !searched.isError && searched.text.contains("standin:2") && searched.text.contains("Bridge")
@@ -112,6 +131,8 @@ extension BugfixSelfTest {
         let again = await AssistantTools.run("create_presentation", ["name": "Made Up Morning", "kind": "song", "lyrics_match": "standin:3"], confirm: { _ in true })
         check("song.tool.reuse", again.text.contains("already_in_library") && again.text.contains(mine?.id.uuidString ?? "none")
               && store.presentations.count == before + 1)
+        check("song.inLibrary.within", SongSearch.inLibrary("made up morning test band", within: true).first?.id == mine?.id
+              && SongSearch.inLibrary("made up morning test band").isEmpty)
         check("song.inLibrary.loose", SongSearch.inLibrary("made up morning!").first?.id == mine?.id
               && SongSearch.inLibrary("Made Up Morning (Live)").first?.id == mine?.id)
         let dup = await AssistantTools.run("create_presentation", ["name": "Made Up Morning", "kind": "song", "lyrics_match": "standin:3", "duplicate": true], confirm: { _ in true })
@@ -127,7 +148,7 @@ extension BugfixSelfTest {
         for p in store.presentations where p.name.hasPrefix("Made Up") { store.delete(p.id) }
 
         // The add-song sheet draws off screen with made-up words (song-sheet.png in the library, to look at).
-        let host = NSHostingView(rootView: LyricPasteSheet(name: "Made Up Morning", text: raw).preferredColorScheme(.dark))
+        let host = NSHostingView(rootView: NewSongSheet(startOnWords: true, name: "Made Up Morning", text: raw).preferredColorScheme(.dark))
         let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 860), styleMask: [.borderless], backing: .buffered, defer: true)
         win.isReleasedWhenClosed = false
         win.contentView = host

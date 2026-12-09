@@ -25,6 +25,7 @@ If a task seems to need anything on the Never list, stop and ask the maintainers
 
 - `swift build` (SwiftPM, Swift 5 mode, macOS 14+). `Tools/make_app.sh [debug|release]` makes `Release/Churchfront Screens.app`, ad hoc signed.
 - Always test against a throwaway library: `CUESCREENS_LIBRARY=<folder>`. Set every screen's output to none in a test library, so no display gets taken over.
+- `CUESCREENS_BRIDGE_FILE=<path>` on both the app and `cuescreens-mcp` connects the connector to a test copy instead of the installed app.
 - `CUESCREENS_TOOLTEST=<calls.json>` runs `[[tool, input], ...]` through the assistant's tools without the API, writes `<calls.json>.out`, and quits.
 - Self-tests live in `Sources/CueScreens/SelfTests` and compile into debug builds only. `Tools/dev/run_selftests.sh` runs the main suite on a throwaway library; add a check for every fix or feature.
 - Comments say what the code does and why. No names, dates or ticket numbers. Record decisions in commit messages and `CHANGELOG.md`.

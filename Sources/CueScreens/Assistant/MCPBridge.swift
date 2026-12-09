@@ -17,8 +17,16 @@ final class MCPBridge {
     private let token = MCPBridge.randomToken()
     private(set) var port: UInt16 = 0
 
+    /// CUESCREENS_BRIDGE_FILE=<path> puts it somewhere else, so a test copy can serve a connector started with
+    /// the same variable while the operator's app keeps the usual one.
+    static var testFile: String? {
+        let v = ProcessInfo.processInfo.environment["CUESCREENS_BRIDGE_FILE"]?.trimmingCharacters(in: .whitespaces) ?? ""
+        return v.isEmpty ? nil : v
+    }
+
     static var infoFile: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        if let f = testFile { return URL(fileURLWithPath: f) }
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("CueScreens/bridge.json")
     }
 
@@ -29,7 +37,8 @@ final class MCPBridge {
         // Every headless test copy, not only the tool test: the bugfix test wrote bridge.json over the running
         // app's and removed it on exit (scripts lost the connector until a relaunch).
         let env = ProcessInfo.processInfo.environment
-        guard ["CUESCREENS_TOOLTEST", "CUESCREENS_BUGFIXTEST", "CUESCREENS_VIEWTEST", "CUESCREENS_SNAPSHOT"]
+        // A copy with a bridge file of its own can't take the running app's, so it may serve one.
+        guard Self.testFile != nil || ["CUESCREENS_TOOLTEST", "CUESCREENS_BUGFIXTEST", "CUESCREENS_VIEWTEST", "CUESCREENS_SNAPSHOT"]
                 .allSatisfy({ env[$0] == nil }) else { return }
         let params = NWParameters.tcp
         params.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
