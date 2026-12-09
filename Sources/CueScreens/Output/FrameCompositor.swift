@@ -77,7 +77,7 @@ final class FrameCompositor: @unchecked Sendable {
     enum Picture {
         case still(CIImage)                         // placed on the canvas, in output pixels
         case video(VideoFeed)                       // the media deck's frames
-        case camera
+        case camera(String)                         // a camera, by its device id
         case ndi
         case window                                 // another app's window, fitted
         case overlay(CIImage, videos: [PlacedFeed]) // rendered slide and the videos placed on it
@@ -89,13 +89,21 @@ final class FrameCompositor: @unchecked Sendable {
         case feed(VideoFeed)                        // the main media layer's player
         case loop(String)                           // the canvas's own clip (CanvasPlayers)
         case still(CIImage)                         // a picture, at its own size
-        case camera, ndi, window
+        case camera(String), ndi, window
     }
 
-    /// A video placed on a slide, and where it sits in output pixels.
+    /// A video placed on a slide (stretched to its box), or a camera on a stage tile (filling its box,
+    /// cropped), and where it sits in output pixels.
     struct PlacedFeed {
-        var feed: VideoFeed
+        var feed: VideoFeed?
+        var camera: String? = nil
         var rect: CGRect
+        init(feed: VideoFeed, rect: CGRect) { self.feed = feed; self.rect = rect }
+        init(camera: String, rect: CGRect) { self.camera = camera; self.rect = rect }
+        func frame(_ now: CFTimeInterval) -> CVPixelBuffer? {
+            if let feed { return feed.frame(hostTime: now) }
+            return camera.flatMap(CameraCaptures.frame)
+        }
     }
 
     /// One layer's pictures, the newest last, each part way through its change.
@@ -385,7 +393,7 @@ final class FrameCompositor: @unchecked Sendable {
         switch pic {
         case .still(let img): return img
         case .video(let feed): return feed.frame(hostTime: now).map { videoImage($0) } ?? .empty()
-        case .camera: return CameraFeed.shared.frame().map { videoImage($0) } ?? .empty()
+        case .camera(let id): return CameraCaptures.frame(id).map { videoImage($0) } ?? .empty()
         case .ndi: return NDIFeed.shared.frame().map { videoImage($0) } ?? .empty()
         case .window: return WindowFeed.shared.frame().map { videoImage($0, fit: true) } ?? .empty()
         case .canvas(let src, let c, let part):
@@ -394,7 +402,7 @@ final class FrameCompositor: @unchecked Sendable {
             case .feed(let f): img = f.frame(hostTime: now).map { CIImage(cvPixelBuffer: $0) }
             case .loop(let path): img = CanvasPlayers.shared.frame(path, hostTime: now).map { CIImage(cvPixelBuffer: $0) }
             case .still(let i): img = i
-            case .camera: img = CameraFeed.shared.frame().map { CIImage(cvPixelBuffer: $0) }
+            case .camera(let id): img = CameraCaptures.frame(id).map { CIImage(cvPixelBuffer: $0) }
             case .ndi: img = NDIFeed.shared.frame().map { CIImage(cvPixelBuffer: $0) }
             case .window: img = WindowFeed.shared.frame().map { CIImage(cvPixelBuffer: $0) }
             }
@@ -402,10 +410,21 @@ final class FrameCompositor: @unchecked Sendable {
         case .overlay(let overlay, let videos):
             var img = CIImage.empty()
             for v in videos {
-                guard let pb = v.feed.frame(hostTime: now) else { continue }
+                guard let pb = v.frame(now) else { continue }
                 let src = CIImage(cvPixelBuffer: pb)
                 let e = src.extent
                 guard e.width > 0, e.height > 0 else { continue }
+                if v.camera != nil {
+                    // A camera fills its tile, cropped, as it does on a screen.
+                    let s = max(v.rect.width / e.width, v.rect.height / e.height)
+                    let w = e.width * s, h = e.height * s
+                    img = src.transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY))
+                        .transformed(by: CGAffineTransform(scaleX: s, y: s))
+                        .transformed(by: CGAffineTransform(translationX: v.rect.midX - w / 2, y: v.rect.midY - h / 2))
+                        .cropped(to: v.rect)
+                        .composited(over: img)
+                    continue
+                }
                 img = src.transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY))
                     .transformed(by: CGAffineTransform(scaleX: v.rect.width / e.width, y: v.rect.height / e.height))
                     .transformed(by: CGAffineTransform(translationX: v.rect.minX, y: v.rect.minY))
@@ -515,11 +534,14 @@ private final class OverlayRenderer {
         held = []
         for m in heldFeeds { FillFeeds.shared.release(m) }
         heldFeeds = []
+        for id in heldCameras { CameraCaptures.existing(id)?.release() }
+        heldCameras = []
     }
 
     /// Videos placed on the slides showing, kept playing for this output.
     private var held: [MediaRef] = []
     private var heldFeeds: [MediaRef] = []
+    private var heldCameras: [String] = []              // a stage layout's camera tiles
     private var lastSlideKey: AnyHashable?
     private var lastAnnounceKey: AnyHashable?
     private var lastMediaKey: AnyHashable?
@@ -619,7 +641,7 @@ private final class OverlayRenderer {
                 }
             case .color:
                 mediaPicture = .still(CIImage(color: CIColor(cgColor: (RGBA(hex: m.path) ?? .black).color.cgColor ?? .black)).cropped(to: c.placed ? c.picture : r))
-            case .camera: mediaPicture = c.keying ? nil : .canvas(.camera, canvas, part)
+            case .camera: mediaPicture = c.keying ? nil : .canvas(.camera(CameraCaptures.id(of: m)), canvas, part)
             case .ndi: mediaPicture = c.keying ? nil : .canvas(.ndi, canvas, part)
             case .window: mediaPicture = c.keying ? nil : .canvas(.window, canvas, part)
             case .audio: mediaKey = nil
@@ -634,7 +656,7 @@ private final class OverlayRenderer {
                           let cg = still.cgImage(forProposedRect: nil, context: nil, hints: nil) {
                     mediaPicture = .still(c.overlayImage(cg, media: true))          // a video logo, as its still
                 }
-            case .camera: mediaPicture = c.keying ? nil : .camera
+            case .camera: mediaPicture = c.keying ? nil : .camera(CameraCaptures.id(of: m))
             case .ndi: mediaPicture = c.keying ? nil : .ndi
             case .window: mediaPicture = c.keying ? nil : .window
             case .color:
@@ -659,12 +681,19 @@ private final class OverlayRenderer {
         for m in held { ElementPlayers.shared.release(m) }
         held = newHeld
         let s = r.width / canvasSize.width
-        let feeds: [FrameCompositor.PlacedFeed] = placed.compactMap { m, b in
-            ElementPlayers.shared.feed(m).map {
-                FrameCompositor.PlacedFeed(feed: $0, rect: CGRect(x: r.minX + b.x * s, y: r.minY + (canvasSize.height - b.y - b.h) * s,
-                                                                  width: b.w * s, height: b.h * s))
-            }
+        func rect(_ b: Box) -> CGRect { CGRect(x: r.minX + b.x * s, y: r.minY + (canvasSize.height - b.y - b.h) * s, width: b.w * s, height: b.h * s) }
+        var feeds: [FrameCompositor.PlacedFeed] = placed.compactMap { m, b in
+            ElementPlayers.shared.feed(m).map { FrameCompositor.PlacedFeed(feed: $0, rect: rect(b)) }
         }
+
+        // A stage layout's camera tiles: each camera held while the layout shows it, its frames laid under the
+        // picture (which leaves a hole there) every frame.
+        let cams: [(String, Box)] = isStage ? FrameCompositor.cameraTiles(store.stageLayout(store.stageLayoutID(for: screen)) ?? store.show.stageLayouts.first) : []
+        let camIDs = cams.map(\.0)
+        for id in camIDs { CameraCaptures.capture(id).retain() }
+        for id in heldCameras { CameraCaptures.existing(id)?.release() }
+        heldCameras = camIDs
+        feeds += cams.map { FrameCompositor.PlacedFeed(camera: $0.0, rect: rect($0.1)) }
 
         // The upper layers change with the slide's transition when the slide
         // changed, the announcement's when that did, else the show's.
@@ -747,4 +776,14 @@ private final class OverlayRenderer {
             return (m, e.box)
         }
     }
+}
+
+extension FrameCompositor {
+    /// The cameras a stage layout's tiles show, and where.
+    static func cameraTiles(_ layout: StageLayout?) -> [(String, Box)] {
+        (layout?.items ?? []).compactMap { i in i.kind == .camera ? i.cameraID.map { ($0, i.box) } : nil }
+    }
+
+    /// Draws a view as the outputs do (for the self-tests).
+    @MainActor static func drawForTest(_ content: AnyView, scale: CGFloat) -> CGImage? { OverlayRenderer.draw(content, scale: scale) }
 }

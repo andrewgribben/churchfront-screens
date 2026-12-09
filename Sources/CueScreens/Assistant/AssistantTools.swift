@@ -491,8 +491,11 @@ enum AssistantTools {
         if path.lowercased().hasPrefix("camera") {
             let want = path.dropFirst(6).trimmingCharacters(in: CharacterSet(charactersIn: ": ")).lowercased()
             let all = CameraFeed.devices()
-            guard let d = all.first(where: { want.isEmpty || $0.localizedName.lowercased().contains(want) || $0.uniqueID == want }) else {
-                throw ToolError(message: all.isEmpty ? "No cameras or capture devices on this Mac." : "No camera called \(want). There are: \(all.map(\.localizedName).joined(separator: ", ")).")
+            let names = CameraFeed.displayNames()
+            // An exact name first ("USB Video 2" when two webcams share one), then any that contains it.
+            guard let d = all.first(where: { want.isEmpty || $0.uniqueID == want || names[$0.uniqueID]?.lowercased() == want })
+                    ?? all.first(where: { $0.localizedName.lowercased().contains(want) }) else {
+                throw ToolError(message: all.isEmpty ? "No cameras or capture devices on this Mac." : "No camera called \(want). There are: \(all.map { names[$0.uniqueID] ?? $0.localizedName }.joined(separator: ", ")).")
             }
             return CameraFeed.ref(for: d)
         }

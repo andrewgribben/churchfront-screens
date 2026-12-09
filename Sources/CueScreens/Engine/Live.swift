@@ -499,7 +499,7 @@ final class Live {
         case .camera:
             if was?.kind == .video { MediaDeck.shared.stop(after: overlap) }
             media = m
-            CameraFeed.shared.start(m)
+            CameraFeed.shared.start(m, keepOldFor: overlap)
         case .ndi:
             if was?.kind == .video { MediaDeck.shared.stop(after: overlap) }
             media = m

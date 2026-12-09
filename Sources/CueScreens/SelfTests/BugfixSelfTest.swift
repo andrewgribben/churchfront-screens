@@ -5,6 +5,7 @@ import AppKit
 import CoreImage
 import AVFoundation
 import Network
+import SwiftUI
 
 /// Regression checks: CUESCREENS_BUGFIXTEST=<report.json> (or 1, which
 /// writes bugfix-report.json in the library) on a throwaway library (CUESCREENS_LIBRARY). Writes every
@@ -41,6 +42,12 @@ enum BugfixSelfTest {
             editModeChanges(check)
             await securityGuards(check)
             await compatibility(check)
+            cameraFormats(check)
+            await sharedCameras(check)
+            await stageCameraTiles(check)
+            audioChannels(check)
+            recordingsFolder(check)
+            mediaBinInputs(check)
             r["failed"] = r.filter { ($0.value as? Bool) == false }.map(\.key).sorted()
             Store.shared.saveNow()
             if let d = try? JSONSerialization.data(withJSONObject: r, options: [.prettyPrinted, .sortedKeys]) {
@@ -630,7 +637,7 @@ enum BugfixSelfTest {
     @MainActor private static func stillFrames(_ check: (String, Bool) -> Void) async {
         Live.shared.perform(.clearAll, source: "test")
         check("236.pictures", FrameCompositor.isStill(.still(CIImage.empty())) && FrameCompositor.isStill(.overlay(CIImage.empty(), videos: []))
-              && !FrameCompositor.isStill(.camera) && !FrameCompositor.isStill(.ndi))
+              && !FrameCompositor.isStill(.camera("test:a")) && !FrameCompositor.isStill(.ndi))
         let id = UUID()
         let a = FrameCompositor(screenID: id, width: 320, height: 180, frameRate: 30, keying: false)
         let b = FrameCompositor(screenID: id, width: 320, height: 180, frameRate: 30, keying: false)
@@ -998,6 +1005,223 @@ enum BugfixSelfTest {
 
         store.delete(song.id)
         store.editShow { s in s.control = keep; s.macros = keepMacros; s.macroCollections = keepCollections; s.playlists = keepPlaylists }
+    }
+
+
+    // MARK: Video and sound inputs
+
+    /// Cameras run at the best format they have up to 1080p60, or the one picked in Settings.
+    private static func cameraFormats(_ check: (String, Bool) -> Void) {
+        let webcam = [CameraFormatOption(width: 1920, height: 1080, rates: [5...30]),
+                      CameraFormatOption(width: 1920, height: 1080, rates: [60...60]),
+                      CameraFormatOption(width: 1280, height: 720, rates: [5...60]),
+                      CameraFormatOption(width: 3840, height: 2160, rates: [30...30])]
+        let best = CameraFormats.pick(webcam, choice: nil)
+        check("240.best1080p60", best?.index == 1 && best?.fps == 60)
+        let ntsc = CameraFormats.pick([CameraFormatOption(width: 1920, height: 1080, rates: [5...59.94])], choice: nil)
+        check("240.best5994", ntsc.map { abs($0.fps - 59.94) < 0.001 } == true)
+        let chosen = CameraFormats.pick(webcam, choice: CameraFormatChoice(width: 1280, height: 720, fps: 30))
+        check("240.chosen", chosen?.index == 2 && chosen?.fps == 30)
+        let notOffered = CameraFormats.pick(webcam, choice: CameraFormatChoice(width: 2560, height: 1440, fps: 60))
+        check("240.notOfferedFallsBack", notOffered?.index == 1 && notOffered?.fps == 60)
+        let fast = CameraFormats.pick([CameraFormatOption(width: 1280, height: 720, rates: [120...120]),
+                                       CameraFormatOption(width: 640, height: 480, rates: [30...30])], choice: nil)
+        check("240.tooFastSkipped", fast?.index == 1 && fast?.fps == 30)
+        let big = CameraFormats.pick([CameraFormatOption(width: 3840, height: 2160, rates: [30...30]),
+                                      CameraFormatOption(width: 4096, height: 2160, rates: [24...24])], choice: nil)
+        check("240.only4K", big?.index == 0 && big?.fps == 30)
+        check("240.rates", CameraFormats.rates(webcam, width: 1920, height: 1080).first == 60
+              && CameraFormats.rates(webcam, width: 1920, height: 1080).contains(30)
+              && !CameraFormats.rates(webcam, width: 1920, height: 1080).contains(50))
+        check("240.sizes", CameraFormats.sizes(webcam).map(\.width) == [3840, 1920, 1280])
+        // Saved per camera on this Mac; "best" takes it back.
+        CameraFormats.set(CameraFormatChoice(width: 1280, height: 720, fps: 30), for: "test:format")
+        check("240.saved", CameraFormats.choice(for: "test:format") == CameraFormatChoice(width: 1280, height: 720, fps: 30))
+        CameraFormats.set(nil, for: "test:format")
+        check("240.cleared", CameraFormats.choice(for: "test:format") == nil)
+        let names = CameraFeed.names([("a", "USB Video"), ("b", "USB Video"), ("c", "FaceTime HD Camera")])
+        check("240.sameNames", names["a"] == "USB Video" && names["b"] == "USB Video 2" && names["c"] == "FaceTime HD Camera")
+    }
+
+    /// One capture per camera, shared by the media layer and fills; several cameras at once.
+    @MainActor private static func sharedCameras(_ check: (String, Bool) -> Void) async {
+        let a = MediaRef(path: "camera:test:a", kind: .camera, loop: true, muted: true)
+        let b = MediaRef(path: "camera:test:b", kind: .camera, loop: true, muted: true)
+        CameraFeed.shared.start(a)
+        FillFeeds.shared.retain(a)
+        FillFeeds.shared.retain(b)
+        let capA = CameraCaptures.existing("test:a")
+        check("241.oneSession", capA != nil && capA === CameraCaptures.capture("test:a") && capA?.holders == 2)
+        check("241.twoAtOnce", CameraCaptures.existing("test:b")?.holders == 1 && Set(CameraCaptures.held.map(\.deviceID)).isSuperset(of: ["test:a", "test:b"]))
+        check("241.mediaLayerFollows", CameraFeed.shared.deviceID == "test:a")
+        // The media layer moves to camera b: a is still held by the fill, b by both.
+        CameraFeed.shared.start(b)
+        check("241.switch", capA?.holders == 1 && CameraCaptures.existing("test:b")?.holders == 2)
+        CameraFeed.shared.stop()
+        FillFeeds.shared.release(a)
+        FillFeeds.shared.release(b)
+        try? await Task.sleep(nanoseconds: 2_000_000_000)          // the fills' grace
+        check("241.released", capA?.holders == 0 && CameraCaptures.existing("test:b")?.holders == 0)
+        // A canvas playing a camera holds it while it's there.
+        let cid = UUID()
+        Live.shared.playOnCanvas(cid, MediaRef(path: "camera:test:canvas", kind: .camera, loop: true, muted: true))
+        check("241.canvasHolds", CameraCaptures.existing("test:canvas")?.holders == 1)
+        Live.shared.playOnCanvas(cid, nil)
+        try? await Task.sleep(nanoseconds: 1_000_000_000 + UInt64(max(0, Store.shared.show.mediaTransition.seconds) * 1_000_000_000))
+        check("241.canvasLetGo", CameraCaptures.existing("test:canvas")?.holders == 0)
+    }
+
+    /// A stage layout's camera tiles: saved, held by a stage output while it shows them, and cut through the
+    /// drawn picture so the camera's frames show under it.
+    @MainActor private static func stageCameraTiles(_ check: (String, Bool) -> Void) async {
+        let store = Store.shared
+        var layout = StageLayout(name: "Camera Tile Test")
+        var tile = StageItem(kind: .camera, box: Box(x: 960, y: 0, w: 960, h: 540))
+        tile.cameraID = "test:tile"
+        layout.items = [StageItem(kind: .clock, box: Box(x: 0, y: 600, w: 600, h: 200)), tile]
+        layout.background = RGBA(r: 0.2, g: 0.2, b: 0.2, a: 1)
+        let data = try? JSONEncoder().encode(layout)
+        let back = data.flatMap { try? JSONDecoder().decode(StageLayout.self, from: $0) }
+        check("242.saved", back?.items.last?.kind == .camera && back?.items.last?.cameraID == "test:tile")
+        check("242.tiles", FrameCompositor.cameraTiles(layout).map { $0.0 } == ["test:tile"])
+        store.editShow { $0.stageLayouts.append(layout) }
+        // The drawn picture has a hole where the camera goes, and the background everywhere else.
+        if let cg = FrameCompositor.drawForTest(AnyView(OverlayStage(layoutID: layout.id)), scale: 0.25) {
+            func alpha(_ x: Int, _ y: Int) -> UInt8 {
+                var px = [UInt8](repeating: 0, count: 4)
+                let ctx = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                ctx?.draw(cg, in: CGRect(x: -x, y: -(cg.height - 1 - y), width: cg.width, height: cg.height))
+                return px[3]
+            }
+            check("242.hole", alpha(cg.width * 3 / 4, cg.height / 4) == 0 && alpha(cg.width / 4, cg.height / 8) == 255)
+        } else {
+            check("242.hole", false)
+        }
+        // A stage screen's output holds the camera while it shows the layout.
+        var screen = ScreenConfig(name: "Camera Tile Stage")
+        screen.role = .stage
+        screen.stageLayoutID = layout.id
+        store.editShow { $0.screens.append(screen) }
+        Live.shared.stageLayouts[screen.id] = layout.id
+        let c = FrameCompositor(screenID: screen.id, width: 320, height: 180, frameRate: 30, keying: false)
+        c.start()
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        check("242.outputHolds", CameraCaptures.existing("test:tile")?.holders == 1)
+        c.stop()
+        check("242.outputLetsGo", CameraCaptures.existing("test:tile")?.holders == 0)
+        Live.shared.stageLayouts[screen.id] = nil
+        store.editShow { sh in sh.screens.removeAll { $0.id == screen.id }; sh.stageLayouts.removeAll { $0.id == layout.id } }
+    }
+
+    /// The record and stream sound takes the chosen channels of the input (13 and 14 of an XR18's 18).
+    private static func audioChannels(_ check: (String, Bool) -> Void) {
+        check("243.parse", AudioChannelPick.parse("13-14") == AudioChannelPick(mode: .pair, left: 13, right: 14)
+              && AudioChannelPick.parse("1,4") == AudioChannelPick(mode: .pair, left: 1, right: 4)
+              && AudioChannelPick.parse("mono 3") == AudioChannelPick(mode: .mono, left: 3, right: 0)
+              && AudioChannelPick.parse("mono 3,4") == AudioChannelPick(mode: .mono, left: 3, right: 4)
+              && AudioChannelPick.parse("channels 13 and 14") == AudioChannelPick(mode: .pair, left: 13, right: 14)
+              && AudioChannelPick.parse("loud") == nil)
+        let xr = AudioChannelPick(mode: .pair, left: 13, right: 14)
+        check("243.fitted", xr.fitted(to: 18) == xr && xr.fitted(to: 2) == AudioChannelPick(mode: .pair, left: 2, right: 2)
+              && AudioChannelPick().fitted(to: 1) == AudioChannelPick(mode: .pair, left: 1, right: 1))
+        check("243.filter", xr.ffmpegFilter(deviceChannels: 18) == "pan=stereo|c0=c12|c1=c13"
+              && AudioChannelPick().ffmpegFilter(deviceChannels: 2) == nil
+              && AudioChannelPick().ffmpegFilter(deviceChannels: 18) == "pan=stereo|c0=c0|c1=c1"
+              && AudioChannelPick(mode: .mono, left: 3, right: 4).ffmpegFilter(deviceChannels: 8) == "pan=stereo|c0=0.5*c2+0.5*c3|c1=0.5*c2+0.5*c3")
+        let args = Streamer.arguments(targets: ["rtmp://example.invalid/live/key"], options: .init(), audioDevice: "X18/XR18", audioFilter: xr.ffmpegFilter(deviceChannels: 18))
+        let af = args.firstIndex(of: "-af")
+        check("243.streamArgs", af.map { args[$0 + 1] == "pan=stereo|c0=c12|c1=c13" } == true && args.contains(":X18/XR18"))
+        check("243.silentNoFilter", !Streamer.arguments(targets: ["rtmp://example.invalid/x"], options: .init(), audioDevice: nil, audioFilter: "pan=stereo|c0=c1|c1=c1").contains("-af"))
+
+        // 18 channels in, each channel's samples at (channel number) / 100: the recording gets 13 and 14.
+        func sample(channels: Int, frames: Int, int16: Bool) -> CMSampleBuffer? {
+            let bytesPer = int16 ? 2 : 4
+            var asbd = AudioStreamBasicDescription(mSampleRate: 48_000, mFormatID: kAudioFormatLinearPCM,
+                                                   mFormatFlags: (int16 ? kAudioFormatFlagIsSignedInteger : kAudioFormatFlagIsFloat) | kAudioFormatFlagIsPacked,
+                                                   mBytesPerPacket: UInt32(channels * bytesPer), mFramesPerPacket: 1, mBytesPerFrame: UInt32(channels * bytesPer),
+                                                   mChannelsPerFrame: UInt32(channels), mBitsPerChannel: UInt32(bytesPer * 8), mReserved: 0)
+            var fmt: CMAudioFormatDescription?
+            CMAudioFormatDescriptionCreate(allocator: nil, asbd: &asbd, layoutSize: 0, layout: nil, magicCookieSize: 0, magicCookie: nil, extensions: nil, formatDescriptionOut: &fmt)
+            var data = Data()
+            for _ in 0..<frames {
+                for c in 0..<channels {
+                    let v = Float(c + 1) / 100
+                    if int16 { withUnsafeBytes(of: Int16(v * 32768)) { data.append(contentsOf: $0) } }
+                    else { withUnsafeBytes(of: v) { data.append(contentsOf: $0) } }
+                }
+            }
+            var block: CMBlockBuffer?
+            CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: data.count, blockAllocator: nil, customBlockSource: nil,
+                                               offsetToData: 0, dataLength: data.count, flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &block)
+            guard let block, let fmt else { return nil }
+            _ = data.withUnsafeBytes { CMBlockBufferReplaceDataBytes(with: $0.baseAddress!, blockBuffer: block, offsetIntoDestination: 0, dataLength: data.count) }
+            var sb: CMSampleBuffer?
+            CMAudioSampleBufferCreateReadyWithPacketDescriptions(allocator: nil, dataBuffer: block, formatDescription: fmt, sampleCount: frames,
+                                                                 presentationTimeStamp: CMTime(value: 7, timescale: 1), packetDescriptions: nil, sampleBufferOut: &sb)
+            return sb
+        }
+        func stereo(_ sb: CMSampleBuffer?) -> [Float]? {
+            guard let sb, let block = CMSampleBufferGetDataBuffer(sb),
+                  let fmt = CMSampleBufferGetFormatDescription(sb), CMAudioFormatDescriptionGetStreamBasicDescription(fmt)?.pointee.mChannelsPerFrame == 2 else { return nil }
+            var out = [Float](repeating: 0, count: CMBlockBufferGetDataLength(block) / 4)
+            _ = out.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: $0.count, destination: $0.baseAddress!) }
+            return out
+        }
+        let close = { (a: Float, b: Float) in abs(a - b) < 0.001 }
+        let in18 = sample(channels: 18, frames: 64, int16: false)
+        let pair = stereo(xr.stereo(from: in18!))
+        check("243.pair", pair?.count == 128 && close(pair![0], 0.13) && close(pair![1], 0.14) && close(pair![126], 0.13) && close(pair![127], 0.14))
+        check("243.timing", xr.stereo(from: in18!).map { CMSampleBufferGetPresentationTimeStamp($0) == CMTime(value: 7, timescale: 1) && CMSampleBufferGetNumSamples($0) == 64 } == true)
+        let mono = stereo(AudioChannelPick(mode: .mono, left: 3, right: 4).stereo(from: in18!))
+        check("243.mono", mono.map { close($0[0], 0.035) && close($0[1], 0.035) } == true)
+        let int16 = stereo(AudioChannelPick(mode: .pair, left: 1, right: 4).stereo(from: sample(channels: 6, frames: 16, int16: true)!))
+        check("243.int16", int16.map { close($0[0], 0.01) && close($0[1], 0.04) } == true)
+        // Saved with the device.
+        let b = Broadcast.shared
+        let before = b.channelPicks
+        b.channelPicks["test:xr18"] = xr
+        let saved = UserDefaults.standard.data(forKey: "recordAudioChannels").flatMap { try? JSONDecoder().decode([String: AudioChannelPick].self, from: $0) }
+        check("243.savedWithDevice", saved?["test:xr18"] == xr)
+        b.channelPicks = before
+    }
+
+    /// Recordings go to the chosen folder; one that isn't there (an unplugged drive) is never made again in its place.
+    @MainActor private static func recordingsFolder(_ check: (String, Bool) -> Void) {
+        let fm = FileManager.default
+        let was = LibraryLocation.chosenRecordings
+        check("244.default", was != nil || LibraryLocation.recordingsFolder == LibraryLocation.defaultRecordingsFolder)
+        let tmp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("cs-rec-\(UUID().uuidString)")
+        try? fm.createDirectory(at: tmp, withIntermediateDirectories: true)
+        LibraryLocation.setRecordings(tmp)
+        check("244.chosen", LibraryLocation.recordingsFolder.path == tmp.path && !LibraryLocation.recordingsFolderMissing
+              && (try? LibraryLocation.recordingsFolderForRecording(ask: false))?.path == tmp.path)
+        let gone = tmp.appendingPathComponent("Unplugged Drive/Recordings")
+        LibraryLocation.setRecordings(gone)
+        check("244.missing", LibraryLocation.recordingsFolderMissing)
+        var threw = false
+        do { _ = try LibraryLocation.recordingsFolderForRecording(ask: false) } catch is LibraryLocation.RecordingsMissing { threw = true } catch {}
+        check("244.missingThrows", threw)
+        threw = false
+        do { try Broadcast.shared.startRecording(ask: false) } catch { threw = true }
+        check("244.noRecording", threw && !Broadcast.shared.recording && !fm.fileExists(atPath: gone.path))
+        LibraryLocation.setRecordings(nil)
+        check("244.backToDefault", LibraryLocation.chosenRecordings == nil && LibraryLocation.recordingsFolder == LibraryLocation.defaultRecordingsFolder)
+        if let was { UserDefaults.standard.set(was, forKey: LibraryLocation.recordingsKey) }
+        try? fm.removeItem(at: tmp)
+    }
+
+    /// The media bin's Show filter on Video keeps cameras and inputs (they are live video).
+    private static func mediaBinInputs(_ check: (String, Bool) -> Void) {
+        let cam = MediaRef(path: "camera:test:bin", kind: .camera, loop: true, muted: true)
+        let ndi = MediaRef(path: "ndi:TEST (Cam)", kind: .ndi, loop: true, muted: true)
+        let vid = MediaRef(path: "/tmp/clip.mov", kind: .video)
+        let pic = MediaRef(path: "/tmp/still.png", kind: .image)
+        let video = MediaPane.shown([cam, ndi, vid, pic], kind: .video, source: .bin)
+        check("245.videoKeepsInputs", video.map(\.path) == [cam.path, ndi.path, vid.path])
+        check("245.inputsUnfiltered", MediaPane.shown([cam, ndi], kind: .image, source: .inputs).count == 2
+              && MediaPane.shown([cam, ndi], kind: .video, source: .inputs).count == 2)
+        check("245.imageStill", MediaPane.shown([cam, vid, pic], kind: .image, source: .bin).map(\.path) == [pic.path])
     }
 
 }

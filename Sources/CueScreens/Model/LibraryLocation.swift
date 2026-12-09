@@ -27,9 +27,78 @@ enum LibraryLocation {
     /// "Documents/Churchfront Screens" (or the earlier name), for buttons and messages.
     static var defaultName: String { "Documents/" + defaultRoot.lastPathComponent }
 
-    /// Recordings go in Movies, in the app's folder there.
-    static var recordingsFolder: URL {
+    // MARK: Recordings
+
+    /// Recordings go in Movies, in the app's folder there, unless the operator chose another folder
+    /// (Settings, Library and Backups), saved on this Mac as `recordingsPath`.
+    static let recordingsKey = "recordingsPath"
+
+    static var defaultRecordingsFolder: URL {
         appFolder(in: FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask)[0])
+    }
+    static var defaultRecordingsName: String { "Movies/" + defaultRecordingsFolder.lastPathComponent }
+    static var chosenRecordings: String? { UserDefaults.standard.string(forKey: recordingsKey) }
+
+    /// Where recordings are set to go (whether or not that folder is there now).
+    static var recordingsFolder: URL {
+        chosenRecordings.map { URL(fileURLWithPath: $0) } ?? defaultRecordingsFolder
+    }
+
+    static func setRecordings(_ url: URL?) {
+        if let url, url.standardizedFileURL.path != defaultRecordingsFolder.standardizedFileURL.path {
+            UserDefaults.standard.set(url.path, forKey: recordingsKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: recordingsKey)
+        }
+    }
+
+    /// The chosen folder isn't there (a drive unplugged, a cloud folder not synced). It's never made again
+    /// in its place: on an unplugged drive that would quietly fill the Mac's own disk instead.
+    static var recordingsFolderMissing: Bool {
+        guard let path = chosenRecordings else { return false }
+        var isDir: ObjCBool = false
+        return !(FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue)
+    }
+
+    struct RecordingsMissing: LocalizedError {
+        var path: String
+        var errorDescription: String? {
+            "The recordings folder \(path) can't be found. It may be on a drive that's unplugged. Plug it in, or choose another folder in Settings, Library and Backups."
+        }
+    }
+
+    /// The folder a recording starting now goes in. When the chosen folder isn't there, the operator is
+    /// asked, as for the library: try again, choose another, or use Movies; without anyone to ask (the
+    /// assistant, tests) it's an error, and nothing is recorded anywhere unexpected.
+    static func recordingsFolderForRecording(ask: Bool = true) throws -> URL {
+        guard recordingsFolderMissing, let path = chosenRecordings else { return recordingsFolder }
+        guard ask, !isEngine, !isTest, Thread.isMainThread, NSApp != nil else { throw RecordingsMissing(path: path) }
+        while true {
+            let a = NSAlert()
+            a.messageText = "Your recordings folder isn't where it was"
+            a.informativeText = "Recordings are set to go in \(path), and that folder can't be found. It may be on a drive that's unplugged, or in a cloud folder that hasn't synced yet."
+            a.addButton(withTitle: "Try Again")
+            a.addButton(withTitle: "Choose…")
+            a.addButton(withTitle: "Use \(defaultRecordingsName)")
+            a.addButton(withTitle: "Cancel")
+            switch a.runModal() {
+            case .alertFirstButtonReturn:
+                if !recordingsFolderMissing { return recordingsFolder }
+            case .alertSecondButtonReturn:
+                let panel = NSOpenPanel()
+                panel.message = "Choose the folder for recordings"
+                panel.canChooseFiles = false; panel.canChooseDirectories = true; panel.canCreateDirectories = true
+                if panel.runModal() == .OK, let u = panel.url {
+                    setRecordings(u)
+                    return recordingsFolder
+                }
+            case .alertThirdButtonReturn:
+                setRecordings(nil)
+                return recordingsFolder
+            default:
+                throw RecordingsMissing(path: path)
+            }
+        }
     }
     static var chosen: String? { UserDefaults.standard.string(forKey: key) }
     static var isCustom: Bool { chosen != nil }
