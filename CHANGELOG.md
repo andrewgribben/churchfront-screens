@@ -80,6 +80,11 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 - Self-test runs use their own keychain entries, so they never wait on a prompt for this Mac's saved keys.
 
 ### Fixed
+- Media with see-through parts (a logo PNG on a transparent background, a solid colour with alpha, a picture fitted
+  with bars) no longer hides the video input: the camera or NDI source shows through the transparent parts, on the
+  screens, the Outputs previews and the Blackmagic and NDI outputs, and get_now's `video_input.showing_on` lists
+  those screens. Solid media (photos, JPGs, videos) still covers it. A logo fading in or out over the camera
+  fades just the logo; the camera stays whole underneath.
 - Self-test 242 (a stage output holds its camera tile's camera) failed when the debug build's saved settings had
   Show mode on: the main window's live preview of the stage screen holds the camera too. It now counts the output's
   own hold, and checks nothing still holds the camera once the screen is gone.

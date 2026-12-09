@@ -74,7 +74,7 @@ final class FrameCompositor: @unchecked Sendable {
     @MainActor private var renderer: OverlayRenderer?
 
     /// What a layer shows, for the outputs.
-    enum Picture {
+    indirect enum Picture {
         case still(CIImage)                         // placed on the canvas, in output pixels
         case video(VideoFeed)                       // the media deck's frames
         case camera(String)                         // a camera, by its device id
@@ -82,6 +82,7 @@ final class FrameCompositor: @unchecked Sendable {
         case window(WindowFeed)                     // another app's window, fitted
         case overlay(CIImage, videos: [PlacedFeed]) // rendered slide and the videos placed on it
         case canvas(CanvasSource, MediaCanvas, CanvasPart)   // this screen's slice of a canvas
+        case over(Picture, Picture)                 // media with see-through parts over the video input
     }
 
     /// What a canvas plays, for the frame outputs.
@@ -135,9 +136,15 @@ final class FrameCompositor: @unchecked Sendable {
         /// back, so the old picture stays up instead of dissolving over black; at most 2.5 s.
         mutating func holdUntilReady(_ now: CFTimeInterval) {
             guard entries.count > 1, let i = entries.indices.last, now - entries[i].created < 2.5,
-                  case .canvas(.loop(let path), _, _)? = entries[i].picture,
+                  case .canvas(.loop(let path), _, _)? = entries[i].picture.map(Self.top),
                   CanvasPlayers.shared.frame(path, hostTime: now) == nil else { return }
             entries[i].start = now
+        }
+
+        /// The media of a picture stacked over the video input; the picture itself otherwise.
+        static func top(_ p: Picture) -> Picture {
+            if case .over(let t, _) = p { return t }
+            return p
         }
 
         func progress(_ e: Entry, _ now: CFTimeInterval) -> Double {
@@ -278,6 +285,7 @@ final class FrameCompositor: @unchecked Sendable {
         case .still: return true
         case .overlay(_, let videos): return videos.isEmpty
         case .canvas(.still, _, _): return true
+        case .over(let top, let bottom): return isStill(top) && isStill(bottom)
         case .video, .camera, .ndi, .window, .canvas: return false
         }
     }
@@ -400,6 +408,7 @@ final class FrameCompositor: @unchecked Sendable {
     private func image(of pic: Picture, at now: CFTimeInterval) -> CIImage {
         switch pic {
         case .still(let img): return img
+        case .over(let top, let bottom): return image(of: top, at: now).composited(over: image(of: bottom, at: now))
         case .video(let feed): return feed.frame(hostTime: now).map { videoImage($0) } ?? .empty()
         case .camera(let id): return CameraCaptures.frame(id).map { videoImage($0) } ?? .empty()
         case .ndi(let f): return f.frame().map { videoImage($0) } ?? .empty()
@@ -638,6 +647,7 @@ private final class OverlayRenderer {
         var mediaKey: AnyHashable? = nil
         var mediaPicture: FrameCompositor.Picture? = nil
         let screenCanvas = store.mediaCanvas(forScreen: screen?.id)
+        let bottom = isStage ? (media: nil, input: nil) : live.bottomLayers(look: look, canvas: screenCanvas)
         if !isStage, look.layers.contains(.media), let canvas = screenCanvas, let m = live.media(onCanvas: canvas) {
             // This screen's slice of its canvas.
             mediaKey = AnyHashable([m.id, canvas.id])
@@ -681,14 +691,27 @@ private final class OverlayRenderer {
             case .audio: mediaKey = nil
             }
         }
-        // The video input layer, under the media layer: it shows when the media layer has nothing here.
-        if !isStage, mediaKey == nil, look.layers.contains(.videoInput), let m = live.videoInput {
-            mediaKey = AnyHashable(m.id)
+        // The video input layer, under the media layer: it shows when the media layer has nothing here, or has
+        // media with see-through parts (`Live.bottomLayers`). Then the two are one picture with one key, so a
+        // logo fading in or out over the camera leaves the camera whole underneath.
+        if let m = bottom.input {
+            var inputPicture: FrameCompositor.Picture? = nil
+            var inputKey: AnyHashable? = AnyHashable(m.id)
             switch m.kind {
-            case .camera: mediaPicture = c.keying ? nil : .camera(CameraCaptures.id(of: m))
-            case .ndi: mediaPicture = c.keying ? nil : .ndi(NDIFeed.feed(for: m))
-            case .window: mediaPicture = c.keying ? nil : .window(WindowFeed.feed(for: m))
-            default: mediaKey = nil
+            case .camera: inputPicture = c.keying ? nil : .camera(CameraCaptures.id(of: m))
+            case .ndi: inputPicture = c.keying ? nil : .ndi(NDIFeed.feed(for: m))
+            case .window: inputPicture = c.keying ? nil : .window(WindowFeed.feed(for: m))
+            default: inputKey = nil
+            }
+            if let inputKey {
+                if mediaKey == nil {
+                    mediaKey = inputKey
+                    mediaPicture = inputPicture
+                } else {
+                    mediaKey = AnyHashable([mediaKey, inputKey])
+                    if let top = mediaPicture, let under = inputPicture { mediaPicture = .over(top, under) }
+                    else { mediaPicture = mediaPicture ?? inputPicture }
+                }
             }
         }
 
