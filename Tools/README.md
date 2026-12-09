@@ -19,6 +19,8 @@ Helpers for working on the app. None of them is part of a build.
 | `bridge.py` | Calls a connector tool in the running app through its local bridge. |
 | `playback_sim.py` | A stand-in playback app that drives the app through Churchfront Sync. |
 | `pco_mock.py` | A stand-in Planning Center Services API for testing the import. |
+| `metube_mock.py` | A stand-in MeTube server for testing the download from a link. |
+| `metube_test.sh` | Runs the download from a link against `metube_mock.py` on a throwaway library and prints what failed. |
 | `midi_sections_test.swift` | Headless test for MIDI section markers and MIDI clock. |
 | `lightkey_osc_test.swift` | Headless test for Lightkey cues sent over OSC. |
 | `run_selftests.sh [SUITE ...]` | Runs the debug build's self-tests on a throwaway library (default `BUGFIX`) and prints what failed. |

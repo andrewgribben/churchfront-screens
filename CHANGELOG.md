@@ -64,6 +64,13 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   default). A chosen folder that isn't there when recording starts is asked about, as the library is, and is never
   made again on this Mac's disk in its place.
 
+- Video from a link: the app sends a link to the church's own MeTube server, waits for the download and brings the
+  file into the library's Media folder. Media, +, Video from a link, or the `metube` tool for Claude, which can also
+  add the video to a playlist. Off until a MeTube address is set in Settings, General, MeTube.
+- `Tools/dev/metube_mock.py` and `Tools/dev/metube_test.sh` check it against a stand-in server. The bugfix self-tests check
+  that the `metube` tool is listed beside `search_lyrics`, that link and address checks hold, and that a downloaded
+  file is ordinary video for the media layer, not a source on the video input layer.
+
 ### Changed
 - CLAUDE.md: song search may fetch lyrics from public web sources with documented APIs; open-source code may be
   read for its approach with attribution, never copied (this app is Apache-2.0).
