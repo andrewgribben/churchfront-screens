@@ -78,8 +78,8 @@ final class FrameCompositor: @unchecked Sendable {
         case still(CIImage)                         // placed on the canvas, in output pixels
         case video(VideoFeed)                       // the media deck's frames
         case camera(String)                         // a camera, by its device id
-        case ndi
-        case window                                 // another app's window, fitted
+        case ndi(NDIFeed)
+        case window(WindowFeed)                     // another app's window, fitted
         case overlay(CIImage, videos: [PlacedFeed]) // rendered slide and the videos placed on it
         case canvas(CanvasSource, MediaCanvas, CanvasPart)   // this screen's slice of a canvas
     }
@@ -89,7 +89,7 @@ final class FrameCompositor: @unchecked Sendable {
         case feed(VideoFeed)                        // the main media layer's player
         case loop(String)                           // the canvas's own clip (CanvasPlayers)
         case still(CIImage)                         // a picture, at its own size
-        case camera(String), ndi, window
+        case camera(String), ndi(NDIFeed), window(WindowFeed)
     }
 
     /// A video placed on a slide (stretched to its box), or a camera on a stage tile (filling its box,
@@ -402,8 +402,8 @@ final class FrameCompositor: @unchecked Sendable {
         case .still(let img): return img
         case .video(let feed): return feed.frame(hostTime: now).map { videoImage($0) } ?? .empty()
         case .camera(let id): return CameraCaptures.frame(id).map { videoImage($0) } ?? .empty()
-        case .ndi: return NDIFeed.shared.frame().map { videoImage($0) } ?? .empty()
-        case .window: return WindowFeed.shared.frame().map { videoImage($0, fit: true) } ?? .empty()
+        case .ndi(let f): return f.frame().map { videoImage($0) } ?? .empty()
+        case .window(let f): return f.frame().map { videoImage($0, fit: true) } ?? .empty()
         case .canvas(let src, let c, let part):
             let img: CIImage?
             switch src {
@@ -411,8 +411,8 @@ final class FrameCompositor: @unchecked Sendable {
             case .loop(let path): img = CanvasPlayers.shared.frame(path, hostTime: now).map { CIImage(cvPixelBuffer: $0) }
             case .still(let i): img = i
             case .camera(let id): img = CameraCaptures.frame(id).map { CIImage(cvPixelBuffer: $0) }
-            case .ndi: img = NDIFeed.shared.frame().map { CIImage(cvPixelBuffer: $0) }
-            case .window: img = WindowFeed.shared.frame().map { CIImage(cvPixelBuffer: $0) }
+            case .ndi(let f): img = f.frame().map { CIImage(cvPixelBuffer: $0) }
+            case .window(let f): img = f.frame().map { CIImage(cvPixelBuffer: $0) }
             }
             return img.map { CanvasCompositing.image($0, canvas: c, part: part, in: placed ? picture : canvasRect) } ?? .empty()
         case .overlay(let overlay, let videos):
@@ -561,7 +561,7 @@ private final class OverlayRenderer {
     /// Reads everything the overlay depends on, so observation sees it.
     private func touch() {
         let live = Live.shared, store = Store.shared
-        _ = live.slide; _ = live.announcement; _ = live.media; _ = live.props
+        _ = live.slide; _ = live.announcement; _ = live.media; _ = live.videoInput; _ = live.props
         _ = live.message; _ = live.stageMessage; _ = live.logo; _ = live.timers
         _ = live.mediaTransitionNow; _ = live.slideTransitionNow
         _ = live.canvasMedia; _ = live.stageLayouts
@@ -654,8 +654,8 @@ private final class OverlayRenderer {
             case .color:
                 mediaPicture = .still(CIImage(color: CIColor(cgColor: (RGBA(hex: m.path) ?? .black).color.cgColor ?? .black)).cropped(to: c.placed ? c.picture : r))
             case .camera: mediaPicture = c.keying ? nil : .canvas(.camera(CameraCaptures.id(of: m)), canvas, part)
-            case .ndi: mediaPicture = c.keying ? nil : .canvas(.ndi, canvas, part)
-            case .window: mediaPicture = c.keying ? nil : .canvas(.window, canvas, part)
+            case .ndi: mediaPicture = c.keying ? nil : .canvas(.ndi(NDIFeed.feed(for: m)), canvas, part)
+            case .window: mediaPicture = c.keying ? nil : .canvas(.window(WindowFeed.feed(for: m)), canvas, part)
             case .audio: mediaKey = nil
             }
         } else if !isStage, screenCanvas == nil, look.layers.contains(.media), let m = live.media ?? (live.logo ? store.show.logo : nil) {
@@ -669,8 +669,8 @@ private final class OverlayRenderer {
                     mediaPicture = .still(c.overlayImage(cg, media: true))          // a video logo, as its still
                 }
             case .camera: mediaPicture = c.keying ? nil : .camera(CameraCaptures.id(of: m))
-            case .ndi: mediaPicture = c.keying ? nil : .ndi
-            case .window: mediaPicture = c.keying ? nil : .window
+            case .ndi: mediaPicture = c.keying ? nil : .ndi(NDIFeed.feed(for: m))
+            case .window: mediaPicture = c.keying ? nil : .window(WindowFeed.feed(for: m))
             case .color:
                 mediaPicture = .still(CIImage(color: CIColor(cgColor: (RGBA(hex: m.path) ?? .black).color.cgColor ?? .black)).cropped(to: c.placed ? c.picture : r))
             case .image:
@@ -679,6 +679,16 @@ private final class OverlayRenderer {
                     mediaPicture = .still(c.overlayImage(cg, media: true))
                 }
             case .audio: mediaKey = nil
+            }
+        }
+        // The video input layer, under the media layer: it shows when the media layer has nothing here.
+        if !isStage, mediaKey == nil, look.layers.contains(.videoInput), let m = live.videoInput {
+            mediaKey = AnyHashable(m.id)
+            switch m.kind {
+            case .camera: mediaPicture = c.keying ? nil : .camera(CameraCaptures.id(of: m))
+            case .ndi: mediaPicture = c.keying ? nil : .ndi(NDIFeed.feed(for: m))
+            case .window: mediaPicture = c.keying ? nil : .window(WindowFeed.feed(for: m))
+            default: mediaKey = nil
             }
         }
 

@@ -604,11 +604,16 @@ struct Playlist: Codable, Hashable, Identifiable {
 
 // MARK: - Layers, screens and looks
 
+/// The layers, bottom to top, in the order they stack.
 enum Layer: String, Codable, CaseIterable, Identifiable {
+    /// A live source (a camera, an NDI source or a window) under everything else. Media covers it; Clear All
+    /// leaves it up unless the show's `clearAllClearsVideoInput` is on.
+    case videoInput = "video"
     case media, slide, announcements, props, messages
     var id: String { rawValue }
     var title: String {
         switch self {
+        case .videoInput: "Video input"
         case .media: "Media"
         case .slide: "Slide"
         case .announcements: "Announcements"
@@ -680,7 +685,7 @@ struct ScreenLook: Codable, Hashable {
     var themeID: UUID? = nil             // overrides the presentation's theme
     var stageLayoutID: UUID? = nil       // a stage screen's layout in this look; nil keeps the screen's own
     var lowerThirdID: UUID? = nil        // this screen shows the words as this lower third (wins over themeID)
-    var songsWordsOnly: Bool = false     // while a song is live, leave out the media layer (a key shows lyrics; other items full screen)
+    var songsWordsOnly: Bool = false     // while a song is live, leave out the media and video input layers (a key shows lyrics; other items full screen)
 }
 
 struct Look: Codable, Hashable, Identifiable {
@@ -1018,6 +1023,7 @@ enum Action: Codable, Hashable {
     case stopTimer(UUID)
     case resetTimer(UUID)
     case playMedia(MediaRef)
+    case playVideoInput(MediaRef)               // a camera, NDI source or window on the video input layer
     case canvasMedia(canvas: UUID, media: MediaRef?)   // a canvas's own media; nil clears it (back to the main layer)
     case spanCanvas(canvas: UUID, on: Bool?)    // media across the canvas's screens, or each its own; nil toggles
     case playAudioPlaylist(UUID)                // the audio bin's music, with crossfades
@@ -1059,6 +1065,7 @@ enum Action: Codable, Hashable {
         case .stopTimer: "Stop timer"
         case .resetTimer: "Reset timer"
         case .playMedia(let m): "Play \(m.name)"
+        case .playVideoInput(let m): "Video input: \(m.name)"
         case .canvasMedia(let c, let m): m.map { "Play \($0.name) on \(Store.shared.canvas(c)?.name ?? "a canvas")" } ?? "Clear \(Store.shared.canvas(c)?.name ?? "a canvas")"
         case .spanCanvas(let c, let on): "\(Store.shared.canvas(c)?.name ?? "Canvas"): " + (on.map { $0 ? "span across screens" : "each screen its own" } ?? "toggle spanning")
         case .playAudioPlaylist: "Play music"
@@ -1274,6 +1281,10 @@ struct ShowConfig: Codable {
     var actionColors: [String: RGBA] = [:]        // each kind of slide action's chip colour, by ActionCategory raw value; missing ones take the default
     var playlistFolders: [ItemCollection] = []    // folders of playlists (items are playlist ids, in order)
     var softLoops: [String] = []                  // video files that loop with a 2 s soft crossfade (`SoftLoop`)
+    var clearAllClearsVideoInput = false          // Clear All and Clear to logo also take the video input layer down
+    /// Looks in this show know the video input layer. A show saved before it existed has none; on loading, each
+    /// of its looks shows video input wherever it showed media (where a camera used to play), and this turns true.
+    var videoInputLooks = true
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -1309,6 +1320,20 @@ struct ShowConfig: Codable {
         directorLinks = (try? c.decode([String: UUID].self, forKey: .directorLinks)) ?? [:]
         typeThemes = try? c.decode([String: UUID].self, forKey: .typeThemes)
         showProfile = (try? c.decode(ShowProfile.self, forKey: .showProfile)) ?? ShowProfile()
+        clearAllClearsVideoInput = (try? c.decode(Bool.self, forKey: .clearAllClearsVideoInput)) ?? false
+        if (try? c.decode(Bool.self, forKey: .videoInputLooks)) != true { Self.addVideoInput(to: &looks) }
+        videoInputLooks = true
+    }
+
+    /// An older show's looks: the video input layer wherever the media layer was, so a camera that played on the
+    /// media layer still shows on the same screens from the new layer.
+    static func addVideoInput(to looks: inout [Look]) {
+        for i in looks.indices {
+            for (screen, var sl) in looks[i].screens where sl.layers.contains(.media) {
+                sl.layers.insert(.videoInput)
+                looks[i].screens[screen] = sl
+            }
+        }
     }
 }
 

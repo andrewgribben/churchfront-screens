@@ -131,6 +131,7 @@ struct CommandChip: View {
         case .setLook: "rectangle.3.group"
         case .setStageLayout: "music.mic"
         case .playMedia(let m): m.kind == .audio ? "music.note" : "film"
+        case .playVideoInput: "video"
         case .canvasMedia: "rectangle.split.3x1"
         case .spanCanvas: "rectangle.3.group"
         case .playAudioPlaylist, .nextTrack, .stopAudio: "music.note.list"
@@ -319,6 +320,7 @@ extension Action {
         case .setLook, .setStageLayout, .canvasMedia, .spanCanvas, .showMode: .screens
         case .clearAll, .clear, .clearToLogo: .clear
         case .playMedia(let m): m.kind == .audio ? .music : .media
+        case .playVideoInput: .media
         case .pauseMedia, .resumeMedia: .media
         case .playAudioPlaylist, .nextTrack, .stopAudio: .music
         case .startTimer, .stopTimer, .resetTimer: .timer

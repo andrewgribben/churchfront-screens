@@ -667,7 +667,7 @@ extension Store {
     /// camera for songs, full screen graphics for everything else).
     @MainActor func liveLook(for screenID: UUID) -> ScreenLook {
         var l = currentLook.look(for: screenID)
-        if l.songsWordsOnly, Live.shared.presentation(for: Live.shared.slide)?.kind == .song { l.layers.remove(.media) }
+        if l.songsWordsOnly, Live.shared.presentation(for: Live.shared.slide)?.kind == .song { l.layers.remove(.media); l.layers.remove(.videoInput) }
         return l
     }
 }

@@ -14,6 +14,7 @@ extension Action {
         case .setStageLayout, .stageMessage, .hideStageMessage: return "Stage"
         case .canvasMedia, .spanCanvas: return "Screens"
         case .playMedia(let m): return m.kind == .audio ? "Audio" : "Media"
+        case .playVideoInput: return "Video input"
         case .pauseMedia, .resumeMedia: return "Media"
         case .playAudioPlaylist, .nextTrack, .stopAudio: return "Music"
         case .startTimer, .stopTimer, .resetTimer: return "Timer"
@@ -52,6 +53,7 @@ extension Action {
         case .spanCanvas(let c, let on):
             return on == false ? "\(canvasName(c)): each screen its own media" : "\(canvasName(c)): media across its screens"
         case .playMedia(let m): return "Play \(m.name)" + (m.loop ? ", looping" : "")
+        case .playVideoInput(let m): return "Put \(m.name) on the video input"
         case .playAudioPlaylist(let id): return "Play the \(s.audioPlaylists.first { $0.id == id }?.name ?? "chosen") music"
         case .stopAudio: return "Fade out the music"
         case .nextTrack: return "Skip to the next song in the music"

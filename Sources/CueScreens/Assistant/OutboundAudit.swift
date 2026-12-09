@@ -45,7 +45,7 @@ extension Action {
         case .next, .previous, .nextItem, .previousItem, .triggerSlide, .triggerPlaylistItem, .triggerGroup,
              .clearAll, .clear, .clearToLogo, .setLook, .setStageLayout, .macro, .toggleProp, .showMessage,
              .hideMessage, .stageMessage, .hideStageMessage, .startTimer, .stopTimer, .resetTimer, .playMedia,
-             .canvasMedia, .spanCanvas, .playAudioPlaylist, .nextTrack, .stopAudio, .pauseMedia, .resumeMedia,
+             .playVideoInput, .canvasMedia, .spanCanvas, .playAudioPlaylist, .nextTrack, .stopAudio, .pauseMedia, .resumeMedia,
              .wait, .showMode:
             return nil
         }

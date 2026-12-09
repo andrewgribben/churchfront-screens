@@ -59,6 +59,7 @@ struct AddActionMenu: View {
                     Button("Reset timer") { add(.resetTimer(t.id)) }
                 }
                 if let m = store.show.media.first { Button("Play media") { add(.playMedia(m)) } }
+                if let d = CameraFeed.devices().first { Button("Video input") { add(.playVideoInput(CameraFeed.ref(for: d))) } }
                 Button("Pause media") { add(.pauseMedia) }
                 Button("Resume media") { add(.resumeMedia) }
                 if let m = store.show.macros.first { Button("Run macro") { add(.macro(m.id)) } }
@@ -158,6 +159,13 @@ struct ActionEditor: View {
             Picker("", selection: Binding(get: { m }, set: { action = .playMedia($0) })) {
                 ForEach(store.show.media) { Text($0.name).tag($0) }
                 if !store.show.media.contains(m) { Text(m.name).tag(m) }
+            }.labelsHidden()
+        case .playVideoInput(let m):
+            // The cameras on this Mac and the bin's live sources (NDI, windows).
+            let sources = CameraFeed.devices().map(CameraFeed.ref(for:)) + store.show.media.filter { [.ndi, .window].contains($0.kind) }
+            Picker("", selection: Binding(get: { m.path }, set: { p in if let s = sources.first(where: { $0.path == p }) { action = .playVideoInput(s) } })) {
+                ForEach(sources, id: \.path) { Text($0.name).tag($0.path) }
+                if !sources.contains(where: { $0.path == m.path }) { Text(m.name).tag(m.path) }
             }.labelsHidden()
         case .wait(let s):
             HStack {

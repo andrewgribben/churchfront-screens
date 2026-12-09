@@ -50,6 +50,7 @@ enum BugfixSelfTest {
             audioChannels(check)
             recordingsFolder(check)
             mediaBinInputs(check)
+            await videoInputLayer(check)
             await songSearch(check)
             r["failed"] = r.filter { ($0.value as? Bool) == false }.map(\.key).sorted()
             Store.shared.saveNow()
@@ -774,7 +775,7 @@ enum BugfixSelfTest {
     @MainActor private static func stillFrames(_ check: (String, Bool) -> Void) async {
         Live.shared.perform(.clearAll, source: "test")
         check("236.pictures", FrameCompositor.isStill(.still(CIImage.empty())) && FrameCompositor.isStill(.overlay(CIImage.empty(), videos: []))
-              && !FrameCompositor.isStill(.camera("test:a")) && !FrameCompositor.isStill(.ndi))
+              && !FrameCompositor.isStill(.camera("test:a")) && !FrameCompositor.isStill(.ndi(NDIFeed.shared)))
         let id = UUID()
         let a = FrameCompositor(screenID: id, width: 320, height: 180, frameRate: 30, keying: false)
         let b = FrameCompositor(screenID: id, width: 320, height: 180, frameRate: 30, keying: false)
@@ -1368,5 +1369,136 @@ enum BugfixSelfTest {
         check("245.imageStill", MediaPane.shown([cam, vid, pic], kind: .image, source: .bin).map(\.path) == [pic.path])
     }
 
+
+    /// The video input layer: a camera under the media that Clear All leaves up (unless the show says otherwise),
+    /// that media covers and uncovers, that looks show or leave out, and that older shows' looks gain where they
+    /// showed media.
+    @MainActor private static func videoInputLayer(_ check: (String, Bool) -> Void) async {
+        let store = Store.shared, live = Live.shared
+        guard let screen = store.show.screens.first(where: { $0.role == .audience }),
+              let li = store.show.looks.firstIndex(where: { $0.id == store.currentLook.id }) else {
+            check("246.setup", false); return
+        }
+        let beforeLook = store.show.looks[li]
+        let beforeSetting = store.show.clearAllClearsVideoInput
+        let fade = { UInt64((live.mediaOverlap + 0.6) * 1_000_000_000) }
+        live.perform(.clearAll, source: "test")
+        live.perform(.clear(.videoInput), source: "test")
+        store.editShow { $0.clearAllClearsVideoInput = false; $0.looks[li].screens[screen.id] = ScreenLook(layers: [.videoInput, .media, .slide]) }
+
+        // The bottom of the stack, in order.
+        check("246.order", Layer.allCases.first == .videoInput && Layer.allCases.dropFirst().first == .media && Layer.videoInput.title == "Video input")
+
+        // A camera on the layer runs through the video input's own hold on the shared capture.
+        let cam = MediaRef(path: "camera:test:input", kind: .camera, loop: true, muted: true)
+        live.perform(.playVideoInput(cam), source: "test")
+        check("246.plays", live.videoInput?.path == cam.path && live.media == nil && CameraFeed.input.deviceID == "test:input")
+        check("246.oneHold", CameraCaptures.existing("test:input")?.holders == 1)
+        // The media layer showing the same camera shares the capture.
+        CameraFeed.shared.start(cam)
+        check("246.sharedCapture", CameraCaptures.existing("test:input")?.holders == 2)
+        CameraFeed.shared.stop()
+        check("246.showsThrough", live.bottomPicture(forScreen: screen.id).map { $0.isVideoInput && $0.media.path == cam.path } == true)
+
+        // Clear All and Clear to logo leave it up.
+        live.perform(.clearAll, source: "test")
+        check("246.clearAllLeavesIt", live.videoInput?.path == cam.path && CameraFeed.input.deviceID == "test:input")
+        live.perform(.clearToLogo, source: "test")
+        check("246.clearToLogoLeavesIt", live.videoInput?.path == cam.path)
+        live.perform(.clearAll, source: "test")
+
+        // Media covers it and uncovers it.
+        let color = MediaRef(path: "#203040", kind: .color)
+        live.perform(.playMedia(color), source: "test")
+        check("246.mediaCovers", live.bottomPicture(forScreen: screen.id).map { !$0.isVideoInput && $0.media.path == color.path } == true
+              && live.videoInput?.path == cam.path)
+        live.perform(.clear(.media), source: "test")
+        check("246.mediaUncovers", live.bottomPicture(forScreen: screen.id)?.isVideoInput == true)
+
+        // Looks: one without the layer doesn't show it; one with it but without media shows it under media.
+        store.editShow { $0.looks[li].screens[screen.id] = ScreenLook(layers: [.media, .slide]) }
+        check("246.lookExcludes", live.bottomPicture(forScreen: screen.id) == nil)
+        store.editShow { $0.looks[li].screens[screen.id] = ScreenLook(layers: [.videoInput, .slide]) }
+        live.perform(.playMedia(color), source: "test")
+        check("246.lookIncludes", live.bottomPicture(forScreen: screen.id)?.isVideoInput == true)
+        live.perform(.clear(.media), source: "test")
+        // A song on a words-only key leaves it out with the media.
+        store.editShow { $0.looks[li].screens[screen.id] = ScreenLook(layers: [.videoInput, .media, .slide], songsWordsOnly: true) }
+        let song = Presentation(name: "Input Key Song", kind: .song, groups: [SlideGroup(name: "V", color: .white, slides: [.text("la")])])
+        store.update(song)
+        live.perform(.triggerSlide(presentation: song.id, index: 0), source: "test")
+        check("246.wordsOnlyLeavesItOut", !store.liveLook(for: screen.id).layers.contains(.videoInput))
+        live.perform(.clear(.slide), source: "test")
+        store.editShow { $0.looks[li].screens[screen.id] = ScreenLook(layers: [.videoInput, .media, .slide]) }
+
+        // get_now says what it plays and where.
+        let now = AssistantTools.liveState()["video_input"] as? [String: Any]
+        check("246.getNow", (now?["source"] as? String) != nil && (now?["showing_on"] as? [String])?.contains(screen.name) == true)
+        // The engine's copy carries it.
+        check("246.engineState", ScreensState(live).videoInput?.path == cam.path && ScreensState(live).showsAnything)
+
+        // Its own clear takes it down, and lets the camera go after the fade.
+        live.perform(.clear(.videoInput), source: "test")
+        check("246.clearStops", live.videoInput == nil && live.bottomPicture(forScreen: screen.id) == nil)
+        try? await Task.sleep(nanoseconds: fade())
+        check("246.cameraLetGo", CameraFeed.input.deviceID == nil && (CameraCaptures.existing("test:input")?.holders ?? 0) == 0)
+
+        // With the setting on, Clear All clears it too.
+        store.editShow { $0.clearAllClearsVideoInput = true }
+        live.perform(.playVideoInput(cam), source: "test")
+        live.perform(.clearAll, source: "test")
+        check("246.settingClears", live.videoInput == nil)
+        live.perform(.playVideoInput(cam), source: "test")
+        live.perform(.clearToLogo, source: "test")
+        check("246.settingClearsToLogo", live.videoInput == nil)
+        live.perform(.clearAll, source: "test")
+        store.editShow { $0.clearAllClearsVideoInput = false }
+
+        // A file asked onto the video input goes to the media layer, its only place.
+        live.perform(.playVideoInput(color), source: "test")
+        check("246.fileToMedia", live.videoInput == nil && live.media?.path == color.path)
+        live.perform(.clearAll, source: "test")
+
+        // Commands and the tools' names for the layer.
+        check("246.clearCommand", CommandParser.parse("clear input") == [.clear(.videoInput)] && CommandParser.parse("clear video input") == [.clear(.videoInput)]
+              && CommandParser.parse("clear video") == [.clear(.media)])
+        let onMedia = CommandParser.layerSuffix("Cam 1 on media"), onInput = CommandParser.layerSuffix("Zoom on the video input")
+        check("246.layerSuffix", onMedia.0 == "Cam 1" && onMedia.1 == .media && onInput.0 == "Zoom" && onInput.1 == .videoInput
+              && CommandParser.layerSuffix("Front").1 == nil && CommandParser.layerSuffix("on media").0.isEmpty)
+        check("246.toolNames", AssistantTools.layer(named: "video") == .videoInput && AssistantTools.layer(named: "video_input") == .videoInput
+              && AssistantTools.layer(named: "media") == .media && AssistantTools.layer(named: "overlays") == .props)
+        check("246.binClick", MediaPane.click(cam) == .playVideoInput(cam) && MediaPane.click(color) == .playMedia(color)
+              && MediaPane.click(NDIFeed.ref(for: "TEST (Cam)")).isVideoInputPlay)
+        // From the network a camera stays refused, on either layer.
+        check("246.networkRefused", TextCommand.capturesThisMac(.playVideoInput(cam)))
+
+        // Older shows: each look gains the layer wherever it showed media, once.
+        let a = UUID(), b = UUID()
+        let old = """
+        {"looks": [{"id": "\(UUID().uuidString)", "name": "Old", "screens": ["\(a.uuidString)", {"layers": ["media", "slide"]}, "\(b.uuidString)", {"layers": ["slide"]}]}]}
+        """
+        let decoded = try? JSONDecoder().decode(ShowConfig.self, from: Data(old.utf8))
+        check("246.oldShowLoads", decoded?.looks.count == 1 && decoded?.videoInputLooks == true)
+        check("246.oldLookGainsIt", decoded?.looks.first?.look(for: a).layers == [.videoInput, .media, .slide]
+              && decoded?.looks.first?.look(for: b).layers == [.slide])
+        // Saved again, a look that leaves it out keeps it out.
+        var saved = decoded ?? ShowConfig()
+        if !saved.looks.isEmpty { saved.looks[0].screens[a]?.layers.remove(.videoInput) }
+        let again = (try? JSONEncoder().encode(saved)).flatMap { try? JSONDecoder().decode(ShowConfig.self, from: $0) }
+        check("246.newLookKept", again?.looks.first?.look(for: a).layers == [.media, .slide])
+        // An old action and an old engine state still read.
+        var oldState = (try? JSONEncoder().encode(ScreensState(live))).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        oldState.removeValue(forKey: "videoInput")
+        let oldData = (try? JSONSerialization.data(withJSONObject: oldState)) ?? Data()
+        check("246.oldEngineState", !oldState.isEmpty && (try? JSONDecoder().decode(ScreensState.self, from: oldData))?.videoInput == nil
+              && (try? JSONDecoder().decode(ScreensState.self, from: oldData)) != nil)
+        let action = (try? JSONEncoder().encode(Action.playVideoInput(cam))).flatMap { try? JSONDecoder().decode(Action.self, from: $0) }
+        check("246.actionSaves", action == .playVideoInput(cam))
+
+        store.editShow { $0.looks[li] = beforeLook; $0.clearAllClearsVideoInput = beforeSetting }
+    }
+}
+private extension Action {
+    var isVideoInputPlay: Bool { if case .playVideoInput = self { return true } else { return false } }
 }
 #endif
