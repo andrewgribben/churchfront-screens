@@ -331,14 +331,8 @@ enum PraiseCharts {
     }
 
     /// PraiseCharts writes a section as long lines. Long lines go two to a
-    /// slide; short ones up to four.
-    static func slideLines(_ lyrics: String) -> Int {
-        let lines = lyrics.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty && LyricParser.sectionName($0) == nil }
-        guard !lines.isEmpty else { return 0 }
-        let avg = lines.map(\.count).reduce(0, +) / lines.count
-        return avg > 34 ? 2 : 4
-    }
+    /// slide; short ones up to four (the same rule as song search).
+    static func slideLines(_ lyrics: String) -> Int { SongShaper.autoLines(lyrics) }
 }
 
 /// True the first time only.

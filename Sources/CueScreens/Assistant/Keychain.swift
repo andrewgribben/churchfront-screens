@@ -5,7 +5,20 @@ import Security
 enum Keychain {
     private static let service = "com.churchfront.cuescreens"
 
+    #if DEBUG
+    /// A headless test copy (CUESCREENS_*TEST, CUESCREENS_SNAPSHOT) keeps keys in memory: it never reads the
+    /// operator's login keychain (a fresh debug build waits there on a keychain prompt nobody is at the Mac to
+    /// answer) and never writes over the running app's keys.
+    nonisolated(unsafe) private static var testKeys: [String: String]? = {
+        let env = ProcessInfo.processInfo.environment.keys
+        return env.contains { ($0.hasPrefix("CUESCREENS_") && $0.hasSuffix("TEST")) || $0 == "CUESCREENS_SNAPSHOT" } ? [:] : nil
+    }()
+    #endif
+
     static func get(_ account: String) -> String? {
+        #if DEBUG
+        if let keys = testKeys { return keys[account].flatMap { $0.isEmpty ? nil : $0 } }
+        #endif
         if let s = read(account, service: service) { return s }
         // Saved before the rename: copy it under the new name, once (the old entry stays,
         // and a key cleared later doesn't come back from it).
@@ -32,6 +45,9 @@ enum Keychain {
     }
 
     static func set(_ account: String, _ value: String) {
+        #if DEBUG
+        if testKeys != nil { testKeys![account] = value.trimmingCharacters(in: .whitespacesAndNewlines); return }
+        #endif
         let base: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,

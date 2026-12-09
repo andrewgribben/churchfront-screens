@@ -5,6 +5,20 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 
 ## Unreleased
 
+### Added
+- Song search in the New Song sheet: type a title (and artist) to find the words on LRCLIB (lrclib.net, a free open
+  lyrics database with a documented API), pick a match, and the app lays the song out: sections found from the
+  words (Verse 1, Chorus, Pre-Chorus, Bridge, Tag), two to four short lines a slide split evenly, no end
+  punctuation, and an arrangement when a section repeats. Lyrics pasted from anywhere get the same treatment, with
+  a preview and a lines-per-slide choice before the song is made. A song already in the library is offered instead
+  of a copy. The church projects the words under its own CCLI licence.
+- Assistant and connector: `search_lyrics`, and `lyrics_match` / `lyrics` / `lines_per_slide` / `duplicate` on
+  `create_presentation`. Claude sees each match's first line and planned sections, never the whole lyric.
+
+### Changed
+- CLAUDE.md: song search may fetch lyrics from public web sources with documented APIs; open-source code may be
+  read for its approach with attribution, never copied (this app is Apache-2.0).
+
 ## 0.2.0 - 2026-12-01
 
 ### Added

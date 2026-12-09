@@ -222,7 +222,7 @@ enum ToolSelfTest {
                 ("connections-settings", AnyView(ConnectionsSettings())), ("modes-settings", AnyView(LooksSettings())),
                 ("themes", AnyView(ThemesSettings())), ("stage", AnyView(StageSettings())), ("macros-settings", AnyView(MacrosSettings())),
                 ("items", AnyView(ItemsSettings())), ("general", AnyView(GeneralSettings())), ("screens", AnyView(ScreenSetupView())),
-                ("modes-sheet", AnyView(ModesEditorSheet())), ("macros-tool", AnyView(ScrollView { MacrosTool() })),
+                ("modes-sheet", AnyView(ModesEditorSheet())), ("new-song", AnyView(LyricPasteSheet())), ("macros-tool", AnyView(ScrollView { MacrosTool() })),
                 ("settings-all", AnyView(SettingsView())), ("main", AnyView(MainView())),
             ]
             if let m = store.show.macros.first { views.append(("macro-sheet", AnyView(MacroEditorSheet(macroID: m.id)))) }
