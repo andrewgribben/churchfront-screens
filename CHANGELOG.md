@@ -6,6 +6,14 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- Make Prop: any picture or video in the media browser (the media bin, a collection or a folder) becomes an overlay
+  in one step, from its menu or by dropping it on the Overlays panel's drop zone (into the collection shown). The prop
+  is named after the file and holds one media element: a 16:9 file, or one larger than the 1920x1080 canvas, fills
+  the canvas fitted to its own shape; a smaller one keeps its own pixel size, centred. Pictures keep their
+  transparency; videos are muted and loop. It is then an ordinary prop, moved and sized in Settings > Overlays and
+  toggled from the Overlays panel.
+- Assistant and connector: make_prop does the same from a media bin item or a file path, optionally into a prop
+  collection. It makes the prop without showing it.
 - A Video input layer at the bottom of the stack (video input, media, slide, announcements, overlays, messages)
   for a live camera, NDI source or window. Anything on the media layer (a slide's background, a video, the logo)
   covers it, and it shows through again when the media layer is cleared, with the media layer's fades. Clear All

@@ -88,6 +88,7 @@ struct PropsTool: View {
     var store = Store.shared
     var live = Live.shared
     @State private var collection: UUID?
+    @State private var dropping = false
     var body: some View {
         let current = store.show.propCollections.first { $0.id == collection }
         CollectionBar(noun: "overlays", path: \.propCollections, selected: $collection).padding(.bottom, 6)
@@ -117,6 +118,21 @@ struct PropsTool: View {
             }
         }
         if !store.show.props.isEmpty { dragHint.padding(.top, 6) }
+        Text("Drop a picture or video here to make it an overlay.")
+            .font(Signal.sans(11)).foregroundStyle(dropping ? Signal.ink : Signal.inkSubtle)
+            .frame(maxWidth: .infinity, minHeight: 36)
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(dropping ? Brand.refresh : Signal.line, style: StrokeStyle(lineWidth: dropping ? 2 : 1, dash: [4])))
+            .padding(.top, 6)
+            .dropDestination(for: SlideCommand.self) { items, _ in makeProps(items) } isTargeted: { dropping = $0 }
+    }
+
+    /// Pictures and videos dropped from the media browser or Finder become props, in the collection on show.
+    private func makeProps(_ items: [SlideCommand]) -> Bool {
+        let media = items.compactMap(\.media).filter(MediaProps.canMake)
+        guard !media.isEmpty else { return false }
+        let into = collection
+        Task { for m in media { await MediaProps.make(from: m, collection: into) } }
+        return true
     }
 }
 

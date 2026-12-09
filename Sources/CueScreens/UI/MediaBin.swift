@@ -493,7 +493,7 @@ struct MediaPane: View {
         .onTapGesture { live.perform(Self.click(m)) }
         .slideCommand(SlideCommand(title: m.name, media: m))
         .contextMenu { menu(m) }
-        .help("Click to play. Drag onto a slide to play it with that slide.")
+        .help("Click to play. Drag onto a slide to play it with that slide, or onto the Overlays panel to make it a prop.")
     }
 
     private func picture(_ m: MediaRef) -> NSImage? {
@@ -550,6 +550,10 @@ struct MediaPane: View {
             Button("Play on the video input layer") { live.perform(.playVideoInput(m)) }
         }
         Button("Use as logo") { store.editShow { $0.logo = m } }
+        if MediaProps.canMake(m) {
+            // One media element named after the file, on the Overlays panel to toggle like any other prop.
+            Button("Make Prop") { Task { await MediaProps.make(from: m) } }
+        }
         if m.kind != .audio {
             Menu("Play on a screen") {
                 ForEach(store.show.screens.filter { $0.role == .audience && $0.enabled }) { sc in
