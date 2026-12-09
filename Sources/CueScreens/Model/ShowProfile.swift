@@ -87,11 +87,12 @@ enum ShowGate: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// Show mode as it stood before it could be changed.
+    /// Show mode as it stood before it could be changed. Overlays are open: Show mode's operator
+    /// panel lists them under the macros, and a church that wants them out of Show mode hides them.
     var standard: GateState {
         switch self {
         case .ask, .lookMenu, .screensButton, .outputsSwitch, .bottomDock,
-             .timers, .overlays, .macros, .sync, .record: .hidden
+             .timers, .macros, .sync, .record: .hidden
         default: .open
         }
     }

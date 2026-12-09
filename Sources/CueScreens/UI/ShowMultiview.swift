@@ -3,8 +3,8 @@ import AppKit
 
 /// Show mode's right side. During a service the operator cues from the playlist and watches what
 /// goes out, so the whole column is a multiview: every screen stacked full width in the screen order,
-/// each at its own shape, with a red edge while it is on air. Macros fold into a drawer at the bottom
-/// (number keys fire them either way), and the output meter runs across under the screens.
+/// each at its own shape, with a red edge while it is on air. Macros and overlays fold into a drawer at
+/// the bottom (number keys fire macros either way), and the output meter runs across under the screens.
 struct ShowMultiview: View {
     var store = Store.shared
     var live = Live.shared
@@ -175,7 +175,12 @@ struct ShowMultiview: View {
         Button { withAnimation(.easeOut(duration: 0.18)) { macrosOpen.toggle() } } label: {
             HStack(spacing: 6) {
                 Image(systemName: "bolt.fill").font(.system(size: 10))
-                Text("Macros").font(Signal.sans(12, .semibold))
+                Text(withOverlays ? "Macros and overlays" : "Macros").font(Signal.sans(12, .semibold))
+                // Overlays up stay in sight with the drawer shut, so nothing is left on by mistake.
+                let up = withOverlays ? store.show.props.filter { live.props.contains($0.id) }.count : 0
+                if up > 0 {
+                    Text("\(up) overlay\(up == 1 ? "" : "s") on").font(Signal.sans(10, .semibold)).foregroundStyle(Brand.refresh)
+                }
                 Spacer()
                 Text("1–9").font(Signal.mono(10)).foregroundStyle(Signal.inkSubtle)
                     .padding(.horizontal, 5).padding(.vertical, 1)
@@ -188,6 +193,10 @@ struct ShowMultiview: View {
         }
         .buttonStyle(.plain)
         .background(Signal.surfaceHeader)
-        .help("Macros. Number keys 1 to 9 fire them with the drawer open or closed.")
+        .help(withOverlays ? "Macros and overlays. Number keys 1 to 9 fire macros with the drawer open or closed."
+                           : "Macros. Number keys 1 to 9 fire them with the drawer open or closed.")
     }
+
+    /// The drawer lists overlays too when there are some and the church leaves them in Show mode.
+    private var withOverlays: Bool { !store.show.props.isEmpty && UIState.shared.shows(.overlays) }
 }

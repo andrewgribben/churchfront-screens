@@ -92,31 +92,7 @@ struct PropsTool: View {
     var body: some View {
         let current = store.show.propCollections.first { $0.id == collection }
         CollectionBar(noun: "overlays", path: \.propCollections, selected: $collection).padding(.bottom, 6)
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 8)], spacing: 8) {
-            ForEach(Array(CollectionBar.visible(store.show.props, in: current).enumerated()), id: \.element.id) { i, p in
-                let on = live.props.contains(p.id)
-                Button { live.perform(.toggleProp(p.id)) } label: {
-                    VStack(spacing: 4) {
-                        CanvasFit(background: .black) {
-                            ZStack(alignment: .topLeading) {
-                                ForEach(p.elements) { ElementView(element: $0, theme: store.defaultTheme, useThemeBox: false) }
-                            }
-                            .frame(width: canvasSize.width, height: canvasSize.height, alignment: .topLeading)
-                        }
-                        .aspectRatio(16 / 9, contentMode: .fit)
-                        .overlay(alignment: .topLeading) { if current != nil { CollectionNumber(n: i + 1).padding(4) } }
-                        Text(p.name).font(Brand.font(11, .semibold))
-                    }
-                    .padding(6)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(on ? Brand.refresh.opacity(0.25) : Brand.raised))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(on ? Brand.refresh : .clear, lineWidth: 2))
-                }
-                .buttonStyle(.plain)
-                .help(on ? "Showing now. Click to take this overlay off the screens" : "Show this overlay on the screens")
-                .contextMenu { CollectionMembership(path: \.propCollections, itemID: p.id) }
-                .slideCommand(SlideCommand(title: p.name, actions: [.toggleProp(p.id)]))
-            }
-        }
+        PropGrid(collection: current)
         if !store.show.props.isEmpty { dragHint.padding(.top, 6) }
         Text("Drop a picture or video here to make it an overlay.")
             .font(Signal.sans(11)).foregroundStyle(dropping ? Signal.ink : Signal.inkSubtle)
@@ -133,6 +109,51 @@ struct PropsTool: View {
         let into = collection
         Task { for m in media { await MediaProps.make(from: m, collection: into) } }
         return true
+    }
+}
+
+/// The overlays as tiles, each a picture of the prop and its name, lit while it is up; a click
+/// shows or hides it. The Overlays tab and Show mode's operator panel both use it.
+struct PropGrid: View {
+    /// The collection on show, or nil for every overlay.
+    var collection: ItemCollection?
+    /// Narrowest a tile gets before the grid drops a column.
+    var minimum: CGFloat = 120
+    var store = Store.shared
+    var live = Live.shared
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: minimum), spacing: 8)], spacing: 8) {
+            ForEach(Array(CollectionBar.visible(store.show.props, in: collection).enumerated()), id: \.element.id) { i, p in
+                let on = live.props.contains(p.id)
+                Button { live.perform(.toggleProp(p.id)) } label: {
+                    VStack(spacing: 4) {
+                        CanvasFit(background: .black) {
+                            ZStack(alignment: .topLeading) {
+                                ForEach(p.elements) { ElementView(element: $0, theme: store.defaultTheme, useThemeBox: false) }
+                            }
+                            .frame(width: canvasSize.width, height: canvasSize.height, alignment: .topLeading)
+                        }
+                        .aspectRatio(16 / 9, contentMode: .fit)
+                        .overlay(alignment: .topLeading) { if collection != nil { CollectionNumber(n: i + 1).padding(4) } }
+                        .overlay(alignment: .topTrailing) {
+                            if on {
+                                Text("ON").font(Signal.mono(9, .bold)).foregroundStyle(.white)
+                                    .padding(.horizontal, 5).frame(height: 15)
+                                    .background(Capsule().fill(Brand.refresh)).padding(4)
+                            }
+                        }
+                        Text(p.name).font(Brand.font(11, .semibold)).lineLimit(1)
+                    }
+                    .padding(6)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(on ? Brand.refresh.opacity(0.25) : Brand.raised))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(on ? Brand.refresh : .clear, lineWidth: 2))
+                }
+                .buttonStyle(.plain)
+                .help(on ? "Showing now. Click to take this overlay off the screens" : "Show this overlay on the screens")
+                .contextMenu { CollectionMembership(path: \.propCollections, itemID: p.id) }
+                .slideCommand(SlideCommand(title: p.name, actions: [.toggleProp(p.id)]))
+            }
+        }
     }
 }
 
@@ -386,11 +407,10 @@ struct ClearPanel: View {
     }
 }
 
-/// Show mode's operator panel is macros only. The clear commands pinned at the top, one line
-/// saying which moment is up and any running timer, then each macro collection as a group of big
+/// Show mode's operator panel: macros, then overlays. Each macro collection is a group of big
 /// buttons (Before service, During service, After service), with a collection called "More" (and
-/// any macro in no collection) in a menu at the foot. Looks, themes, timers, stage and MIDI live
-/// inside the macros, set up in Edit mode or by the assistant.
+/// any macro in no collection) last, then the overlays as tiles that show and hide them. Looks,
+/// themes, timers, stage and MIDI live inside the macros, set up in Edit mode or by the assistant.
 struct OperatorPanel: View {
     var ui = UIState.shared
     var store = Store.shared
@@ -400,6 +420,8 @@ struct OperatorPanel: View {
     @AppStorage("operatorMacroList") private var listView = false
     @AppStorage("operatorFolded") private var foldedRaw = ""
     @State private var query = ""
+    /// The overlay collection on show under the macros, or nil for every overlay.
+    @State private var propCollection: UUID?
 
     struct Section { var name: String; var macros: [Macro] }
 
@@ -443,6 +465,7 @@ struct OperatorPanel: View {
             toolbar.padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 8)
             ScrollView {
                 VStack(alignment: .leading, spacing: listView ? 10 : 14) {
+                    Group {
                     if store.show.macros.isEmpty {
                         Text("No macros yet. Switch to Edit mode, or ask Claude to build them.")
                             .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).padding(.top, 8)
@@ -474,15 +497,61 @@ struct OperatorPanel: View {
                             }
                         }
                     }
+                    }
+                    .disabled(ui.gate(.macros) == .locked)
+                    overlays
                 }
                 .padding(.horizontal, 12).padding(.bottom, 16)
                 .background(GeometryReader { g in Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { _, w in width = w } })
             }
             .scrollIndicators(.visible)
             .frame(maxHeight: .infinity)
-            .disabled(ui.gate(.macros) == .locked)
         }
         .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    /// Fold key for the Overlays group, apart from any macro collection's name.
+    static let overlaysFold = "\u{1}overlays"
+
+    /// The overlays under the macros, so props go up and come down without leaving Show mode:
+    /// the same tiles as the Overlays tab, its collection picker when there are collections, and
+    /// a count of what's up in the header, folded or not. The church's Overlays gate hides or
+    /// locks it, apart from the macros.
+    @ViewBuilder private var overlays: some View {
+        let props = store.show.props
+        if !props.isEmpty || ui.customizingShow {
+            let isFolded = folded.contains(Self.overlaysFold)
+            let up = props.filter { live.props.contains($0.id) }.count
+            let current = store.show.propCollections.first { $0.id == propCollection }
+            VStack(alignment: .leading, spacing: 6) {
+                Button { toggleFold(Self.overlaysFold) } label: {
+                    HStack(spacing: 6) {
+                        Caps("Overlays")
+                        if up > 0 {
+                            Text("\(up) on").font(Signal.sans(10, .semibold)).foregroundStyle(Brand.refresh)
+                        }
+                        Spacer(minLength: 4)
+                        if isFolded { Text("\(props.count)").font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle) }
+                        Image(systemName: isFolded ? "chevron.right" : "chevron.down")
+                            .font(.system(size: 9, weight: .bold)).foregroundStyle(Signal.inkSubtle)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).help(isFolded ? "Show the overlays" : "Fold the overlays away")
+                if !isFolded {
+                    if props.isEmpty {
+                        Text("No overlays yet. Make them in Edit mode's Overlays tab.")
+                            .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle)
+                    } else {
+                        if !store.show.propCollections.isEmpty {
+                            CollectionBar(noun: "overlays", path: \.propCollections, selected: $propCollection)
+                        }
+                        PropGrid(collection: current, minimum: width < 250 ? 180 : 110)
+                    }
+                }
+            }
+            .showGate(.overlays)
+        }
     }
 
     private var toolbar: some View {
