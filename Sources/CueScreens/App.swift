@@ -331,8 +331,9 @@ struct CueScreensCommands: Commands {
             Button("New Presentation") { NewItems.presentation(.other) }
         }
         CommandGroup(after: .newItem) {
-            Button("New Song from Lyrics...") { if UIState.shared.allows(.editLibrary) { UIState.shared.showLyricPaste = true } }
-                .keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("Search for a Song...") { NewItems.searchSong() }
+            .keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("New Song from Lyrics...") { NewItems.pasteSong() }
             Button("Import...") { if UIState.shared.allows(.editLibrary) { UIState.shared.showImport = true } }
                 .keyboardShortcut("i", modifiers: [.command])
             Button("Adjust Timing...") { UIState.shared.showTiming = true }

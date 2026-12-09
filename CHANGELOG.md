@@ -6,6 +6,26 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- Song search in the New Song sheet: type a title (and artist) to find the words on LRCLIB (lrclib.net, a free open
+  lyrics database with a documented API), pick a match, and the app lays the song out: sections found from the
+  words (Verse 1, Chorus, Pre-Chorus, Bridge, Tag), two to four short lines a slide split evenly, no end
+  punctuation, and an arrangement when a section repeats. Lyrics pasted from anywhere get the same treatment, with
+  a preview and a lines-per-slide choice before the song is made. A song already in the library is offered instead
+  of a copy. The church projects the words under its own CCLI licence.
+- The New Song sheet opens on search: one box for title and artist (Return runs it), results with title, artist
+  and the first lines, songs already in the library above them, and a visible searching state and message when
+  nothing is found or the search fails. Picking a result, Paste lyrics or Type it in moves on to checking the
+  slides. File > Search for a Song (Shift-Command-N) and the library's new song button open it; File > New Song
+  from Lyrics opens straight on pasting.
+- The library's + menu starts with Search for a song… and Paste song lyrics…, the playlists + menu with Search for a
+  song…, and the Songs heading's + searches. Every way in brings the main window to the front (reopening it if it was
+  closed, or out of the Dock) and makes the app active before the sheet opens, and the sheet takes the keyboard with
+  the search box focused. Before, opened while another app's window was in front, the sheet hung off a main window
+  that stayed behind it, and with the main window closed nothing appeared.
+- `CUESCREENS_BRIDGE_FILE=<path>` on the app and on `cuescreens-mcp`: a test copy serves the Claude connector
+  through its own bridge file, leaving the installed app's connector alone.
+- Assistant and connector: `search_lyrics`, and `lyrics_match` / `lyrics` / `lines_per_slide` / `duplicate` on
+  `create_presentation`. Claude sees each match's first line and planned sections, never the whole lyric.
 - Stage designs and Stage NDI outputs support portrait 1080 × 1920 at 30 fps. Convert an existing design
   with its Canvas picker, then select the matching NDI format in Settings, Video Outputs.
 - Camera formats: each camera runs at the best it offers up to 1080p60 (largest size up to 1920 by 1080, then the
@@ -24,6 +44,8 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   made again on this Mac's disk in its place.
 
 ### Changed
+- CLAUDE.md: song search may fetch lyrics from public web sources with documented APIs; open-source code may be
+  read for its approach with attribution, never copied (this app is Apache-2.0).
 - Each camera has one capture session, shared by everything that shows it (the media layer, canvases, object fills,
   stage tiles), and several cameras run at once. A camera a canvas plays on its own (the stream's input) now runs.
 - Two cameras with the same name are numbered ("USB Video", "USB Video 2").

@@ -121,7 +121,7 @@ final class Connector {
 
     Song lyrics and copyright:
     - You may write out lyrics only for songs in the public domain (traditional hymns such as Amazing Grace, Holy Holy Holy, It Is Well, Come Thou Fount, Be Thou My Vision). Many modern arrangements of hymns add copyrighted choruses; leave those parts out unless the operator provides them.
-    - For copyrighted worship songs, never write the lyrics from memory, even partly. Use the version already in the library. If it isn't there, make the presentation with the song's name and empty group slides in its usual structure (Verse 1, Chorus, Bridge), and ask the operator to paste the lyrics or import them from SongSelect or ProPresenter, which the church licenses through CCLI. When they paste lyrics, build the slides from exactly what they gave you.
+    - For copyrighted worship songs, never write the lyrics from memory, even partly. Use the version already in the library. If it isn't there, search_lyrics finds the words on the web for the church to project under its CCLI licence: pick the match whose artist and first line fit, then create_presentation with lyrics_match, and the app builds the slides from the source's words. If nothing fits, make the presentation with the song's name and empty group slides in its usual structure (Verse 1, Chorus, Bridge), and ask the operator to paste the lyrics or import them from SongSelect or ProPresenter. When they paste lyrics, pass them to create_presentation as lyrics, exactly as given.
 
     Write plainly and warmly, like a helpful tech director. No em dashes.
     """

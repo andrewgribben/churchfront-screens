@@ -9,10 +9,12 @@ Never:
 - Download, install, update or run a competitor's app to study it, or drive its window with UI scripting.
 - Copy code, interface text, icons, images, layouts, sample content or documentation from a competitor, or from leaked or private sources.
 - Get around a license check, encryption or DRM, or use content from a service (tracks, lyrics, charts, media) in a way its terms do not allow.
+  Exception, allowed by this fork's maintainer: song search (`Import/SongSearch.swift`) may fetch a song's lyrics from public web sources for the church's own projection under its CCLI licence. Use only sources with a public, documented API whose terms allow it; identify the client honestly, honour rate limits, and never get around a login, paywall, CAPTCHA or anti-bot check.
 - Use a competitor's private or undocumented APIs.
 
 Allowed:
 - Public documentation, published API specs, help articles, product pages and public videos, to learn what a feature does. Describe the behavior in your own words, then design our own version.
+- Reading an open-source project's published source code to learn its approach, with attribution: credit the project and the file or URL in a code comment and the commit or pull request. Mind the licence: this app is Apache-2.0, so never copy code from a GPL (or other incompatible) project verbatim or translate it line by line; write our own implementation of the idea.
 - Official, documented integrations and APIs, used as their terms allow.
 - Reading files the user created and owns (an exported presentation, a stem folder) to import them. Ask the maintainers before starting new work that figures out an undocumented file format.
 - Public-domain or properly licensed starter and test content. Never real song lyrics in tests.
@@ -23,6 +25,7 @@ If a task seems to need anything on the Never list, stop and ask the maintainers
 
 - `swift build` (SwiftPM, Swift 5 mode, macOS 14+). `Tools/make_app.sh [debug|release]` makes `Release/Churchfront Screens.app`, ad hoc signed.
 - Always test against a throwaway library: `CUESCREENS_LIBRARY=<folder>`. Set every screen's output to none in a test library, so no display gets taken over.
+- `CUESCREENS_BRIDGE_FILE=<path>` on both the app and `cuescreens-mcp` connects the connector to a test copy instead of the installed app.
 - `CUESCREENS_TOOLTEST=<calls.json>` runs `[[tool, input], ...]` through the assistant's tools without the API, writes `<calls.json>.out`, and quits.
 - Self-tests live in `Sources/CueScreens/SelfTests` and compile into debug builds only. `Tools/dev/run_selftests.sh` runs the main suite on a throwaway library; add a check for every fix or feature.
 - Comments say what the code does and why. No names, dates or ticket numbers. Record decisions in commit messages and `CHANGELOG.md`.
