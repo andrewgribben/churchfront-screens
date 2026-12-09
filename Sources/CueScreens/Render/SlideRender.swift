@@ -735,7 +735,7 @@ struct MediaLayerView: View {
         case .color:
             (RGBA(hex: media.path) ?? .black).color
         case .camera:
-            CameraLayerView().frame(width: canvasSize.width, height: canvasSize.height)
+            CameraLayerView(media: media).frame(width: canvasSize.width, height: canvasSize.height)
         case .ndi:
             NDILayerView().frame(width: canvasSize.width, height: canvasSize.height)
         case .window:

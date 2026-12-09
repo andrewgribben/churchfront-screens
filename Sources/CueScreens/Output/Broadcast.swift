@@ -8,7 +8,8 @@ import Observation
 /// frames a second, with sound from an audio input (the console's USB, Dante
 /// Virtual Soundcard, a capture card).
 ///
-/// Recording is built in (H.264 and AAC in a .mov, in ~/Movies/CueScreens).
+/// Recording is built in (H.264 and AAC in a .mov, in Movies/Churchfront Screens or the folder chosen in
+/// Settings, Library and Backups).
 /// Streaming sends the same picture to YouTube, Facebook, Resi or any RTMP
 /// address through ffmpeg (Homebrew's, or one placed beside the app). Stream
 /// keys live in the keychain.
@@ -36,6 +37,34 @@ final class Broadcast {
     // nil = no sound. Kept on this Mac since it moved to Settings, Audio.
     var audioDeviceID: String? = UserDefaults.standard.string(forKey: "recordAudioDevice") {
         didSet { UserDefaults.standard.set(audioDeviceID, forKey: "recordAudioDevice") }
+    }
+    /// Which of each input's channels the recording and stream take, by device id (the first two when a device
+    /// has none saved). Kept on this Mac with the device choice.
+    var channelPicks: [String: AudioChannelPick] = (UserDefaults.standard.data(forKey: "recordAudioChannels")
+        .flatMap { try? JSONDecoder().decode([String: AudioChannelPick].self, from: $0) }) ?? [:] {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(channelPicks), forKey: "recordAudioChannels") }
+    }
+
+    /// The channels taken from a device, fitted to how many it has.
+    func channels(for id: String?) -> AudioChannelPick {
+        guard let id else { return AudioChannelPick() }
+        return (channelPicks[id] ?? AudioChannelPick()).fitted(to: Self.channelCount(id))
+    }
+
+    /// The channels the chosen input's sound is taken from.
+    var audioChannels: AudioChannelPick {
+        get { channels(for: audioDeviceID) }
+        set { if let id = audioDeviceID { channelPicks[id] = newValue.fitted(to: Self.channelCount(id)) } }
+    }
+
+    /// How many input channels a device has (an XR18's USB has 18). 2 when it can't be told.
+    static func channelCount(_ id: String) -> Int {
+        if let d = AudioInputs.inputs().first(where: { $0.uid == id }) { return d.channels }
+        if let d = AVCaptureDevice(uniqueID: id),
+           let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(d.activeFormat.formatDescription)?.pointee, asbd.mChannelsPerFrame > 0 {
+            return Int(asbd.mChannelsPerFrame)
+        }
+        return 2
     }
     var destination: Destination = .youtube
     var customServer = UserDefaults.standard.string(forKey: "broadcastCustomServer") ?? "" {
@@ -191,7 +220,7 @@ final class Broadcast {
         c.start()
         compositor = c
         if let id = audioDeviceID, let dev = AVCaptureDevice(uniqueID: id) {
-            let a = AudioCapture(device: dev)
+            let a = AudioCapture(device: dev, channels: channels(for: id), deviceChannels: Self.channelCount(id))
             try a.start()
             audio = a
             let ls = LevelSink()
@@ -216,10 +245,12 @@ final class Broadcast {
         inputLevels = (-80, -80)
     }
 
-    func startRecording() throws {
+    /// `ask`: the operator is there to be asked about a recordings folder that can't be found.
+    func startRecording(ask: Bool = true) throws {
         guard !recording else { return }
+        // The folder first, so a missing drive doesn't leave the pipeline running for nothing.
+        let dir = try LibraryLocation.recordingsFolderForRecording(ask: ask)
         try ensurePipeline()
-        let dir = LibraryLocation.recordingsFolder
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH.mm.ss"
         let url = dir.appendingPathComponent("\(screen?.name ?? "Program") \(f.string(from: Date())).mov")
@@ -268,7 +299,9 @@ final class Broadcast {
         try ensurePipeline()
         outKbps = 0; encoderDrops = 0; framesDropped = 0
         let opts = Streamer.Options(fps: enabled ? preset.fps : 30, kbps: enabled ? bitrateKbps : 6000, scale: enabled ? preset.scale : nil)
-        let s = try Streamer(ffmpeg: ff, targets: urls, options: opts, audioDevice: audioDeviceID.flatMap { AVCaptureDevice(uniqueID: $0)?.localizedName },
+        let audioName = audioDeviceID.flatMap { AVCaptureDevice(uniqueID: $0)?.localizedName }
+        let audioFilter = audioDeviceID.flatMap { id in audioName.map { _ in channels(for: id).ffmpegFilter(deviceChannels: Self.channelCount(id)) } } ?? nil
+        let s = try Streamer(ffmpeg: ff, targets: urls, options: opts, audioDevice: audioName, audioFilter: audioFilter,
                              onProgress: { kbps, drops, local in
                                  Task { @MainActor in let b = Broadcast.shared; b.outKbps = kbps; b.encoderDrops = drops; b.framesDropped = local }
                              }) { [weak self] message in
@@ -383,30 +416,11 @@ final class Streamer: FrameSink, @unchecked Sendable {
     private var localDrops = 0
     private let onProgress: (@Sendable (Double, Int, Int) -> Void)?
 
-    init(ffmpeg: String, targets: [String], options: Options = Options(), audioDevice: String?,
+    init(ffmpeg: String, targets: [String], options: Options = Options(), audioDevice: String?, audioFilter: String? = nil,
          onProgress: (@Sendable (Double, Int, Int) -> Void)? = nil, onFail: @escaping @Sendable (String) -> Void) throws {
         self.onProgress = onProgress
         process.executableURL = URL(fileURLWithPath: ffmpeg)
-        var args = ["-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1",
-                    "-f", "rawvideo", "-pix_fmt", "bgra", "-s", "1920x1080", "-r", "\(options.fps)", "-thread_queue_size", "64", "-i", "pipe:0"]
-        if let audioDevice {
-            args += ["-f", "avfoundation", "-thread_queue_size", "1024", "-i", ":" + audioDevice]
-        } else {
-            args += ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"]   // platforms want an audio track
-        }
-        let k = options.kbps
-        args += ["-map", "0:v", "-map", "1:a"]
-        if let scale = options.scale { args += ["-vf", "scale=" + scale] }
-        args += ["-c:v", "h264_videotoolbox", "-b:v", "\(k)k", "-maxrate", "\(k)k", "-bufsize", "\(k * 2)k", "-g", "\(options.fps * 2)", "-pix_fmt", "yuv420p",
-                 "-c:a", "aac", "-b:a", "160k", "-ar", "48000"]
-        if targets.count == 1, let target = targets.first {
-            args += ["-f", target.hasPrefix("rtmp") ? "flv" : "mpegts", target]
-        } else {
-            // One encode, sent to each destination; one that fails doesn't stop the others.
-            args += ["-flags", "+global_header", "-f", "tee",
-                     targets.map { "[f=\($0.hasPrefix("rtmp") ? "flv" : "mpegts"):onfail=ignore]\($0)" }.joined(separator: "|")]
-        }
-        process.arguments = args
+        process.arguments = Self.arguments(targets: targets, options: options, audioDevice: audioDevice, audioFilter: audioFilter)
         process.standardInput = input
         let out = Pipe()
         process.standardOutput = out
@@ -431,6 +445,31 @@ final class Streamer: FrameSink, @unchecked Sendable {
             if p.terminationStatus != 0 { onFail(msg.isEmpty ? "ffmpeg stopped (\(p.terminationStatus))" : String(msg.suffix(300))) }
         }
         try process.run()
+    }
+
+    /// ffmpeg's arguments. `audioFilter` picks and places the input's channels (its pan filter).
+    static func arguments(targets: [String], options: Options, audioDevice: String?, audioFilter: String?) -> [String] {
+        var args = ["-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1",
+                    "-f", "rawvideo", "-pix_fmt", "bgra", "-s", "1920x1080", "-r", "\(options.fps)", "-thread_queue_size", "64", "-i", "pipe:0"]
+        if let audioDevice {
+            args += ["-f", "avfoundation", "-thread_queue_size", "1024", "-i", ":" + audioDevice]
+        } else {
+            args += ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"]   // platforms want an audio track
+        }
+        let k = options.kbps
+        args += ["-map", "0:v", "-map", "1:a"]
+        if let scale = options.scale { args += ["-vf", "scale=" + scale] }
+        if audioDevice != nil, let audioFilter { args += ["-af", audioFilter] }
+        args += ["-c:v", "h264_videotoolbox", "-b:v", "\(k)k", "-maxrate", "\(k)k", "-bufsize", "\(k * 2)k", "-g", "\(options.fps * 2)", "-pix_fmt", "yuv420p",
+                 "-c:a", "aac", "-b:a", "160k", "-ar", "48000"]
+        if targets.count == 1, let target = targets.first {
+            args += ["-f", target.hasPrefix("rtmp") ? "flv" : "mpegts", target]
+        } else {
+            // One encode, sent to each destination; one that fails doesn't stop the others.
+            args += ["-flags", "+global_header", "-f", "tee",
+                     targets.map { "[f=\($0.hasPrefix("rtmp") ? "flv" : "mpegts"):onfail=ignore]\($0)" }.joined(separator: "|")]
+        }
+        return args
     }
 
     func deliver(_ buffer: CVPixelBuffer) {
@@ -468,15 +507,175 @@ final class Streamer: FrameSink, @unchecked Sendable {
 
 protocol AudioSink: AnyObject { func deliver(audio: CMSampleBuffer) }
 
-/// Sound from an input device, for recordings.
+/// Which two of an input's channels the recording and stream take (numbered from 1, as on the console).
+/// A stereo pair puts one channel on the left and one on the right (usually neighbours, like 13 and 14 of an
+/// XR18's USB); two mono channels are mixed together into the middle (each at half, so the sum doesn't clip),
+/// with the second left out for a single mono channel.
+struct AudioChannelPick: Codable, Hashable {
+    enum Mode: String, Codable, CaseIterable { case pair, mono }
+    var mode: Mode = .pair
+    var left = 1                 // the pair's left; mono: the first channel
+    var right = 2                // the pair's right; mono: the second (0: none)
+
+    init(mode: Mode = .pair, left: Int = 1, right: Int = 2) { self.mode = mode; self.left = left; self.right = right }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        mode = (try? c.decode(Mode.self, forKey: .mode)) ?? .pair
+        left = (try? c.decode(Int.self, forKey: .left)) ?? 1
+        right = (try? c.decode(Int.self, forKey: .right)) ?? 2
+    }
+
+    /// Kept to the channels a device has: one with a single channel takes it on both sides.
+    func fitted(to channels: Int) -> AudioChannelPick {
+        let n = max(1, channels)
+        var p = self
+        p.left = min(max(1, left), n)
+        if mode == .pair {
+            p.right = n == 1 ? 1 : min(max(1, right), n)
+        } else {
+            p.right = right <= 0 || n == 1 ? 0 : min(right, n)
+        }
+        return p
+    }
+
+    /// The first two channels as left and right, which is what a two channel device gives anyway.
+    func isPassThrough(deviceChannels: Int) -> Bool { deviceChannels == 2 && mode == .pair && left == 1 && right == 2 }
+
+    var text: String {
+        switch mode {
+        case .pair:
+            if left == right { return "Channel \(left) on both sides" }
+            return left + 1 == right ? "Channels \(left) and \(right), stereo" : "Channel \(left) left, channel \(right) right"
+        case .mono: return right > 0 ? "Channels \(left) and \(right), mono" : "Channel \(left), mono"
+        }
+    }
+
+    /// The left and right of one frame from `value(channel)` (channels from 0).
+    @inline(__always) func mix(_ value: (Int) -> Float) -> (Float, Float) {
+        switch mode {
+        case .pair: return (value(left - 1), value(right - 1))
+        case .mono:
+            let m = right > 0 ? (value(left - 1) + value(right - 1)) * 0.5 : value(left - 1)
+            return (m, m)
+        }
+    }
+
+    /// ffmpeg's pan filter for the stream's sound; nil when the device's own two channels go as they are.
+    func ffmpegFilter(deviceChannels: Int) -> String? {
+        let p = fitted(to: deviceChannels)
+        if p.isPassThrough(deviceChannels: deviceChannels) { return nil }
+        let l = p.left - 1, r = p.right - 1
+        switch p.mode {
+        case .pair: return "pan=stereo|c0=c\(l)|c1=c\(r)"
+        case .mono:
+            let m = p.right > 0 ? "0.5*c\(l)+0.5*c\(r)" : "c\(l)"
+            return "pan=stereo|c0=\(m)|c1=\(m)"
+        }
+    }
+
+    /// "13-14" or "13,14" (a stereo pair), "mono 13" or "mono 13,14".
+    static func parse(_ s: String) -> AudioChannelPick? {
+        var t = s.lowercased().trimmingCharacters(in: .whitespaces)
+        let mono = t.hasPrefix("mono")
+        if mono { t = String(t.dropFirst(4)) }
+        t = t.replacingOccurrences(of: "channels", with: "").replacingOccurrences(of: "channel", with: "").replacingOccurrences(of: "ch", with: "")
+        let nums = t.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }.filter { $0 > 0 }
+        guard let a = nums.first, nums.count <= 2 else { return nil }
+        if mono { return AudioChannelPick(mode: .mono, left: a, right: nums.count > 1 ? nums[1] : 0) }
+        return AudioChannelPick(mode: .pair, left: a, right: nums.count > 1 ? nums[1] : a + 1)
+    }
+
+    /// The chosen channels of a sound buffer from the device, as a stereo buffer (32 bit float, interleaved),
+    /// timed as the original. Reads float, 16, 24 and 32 bit integer, interleaved or not.
+    func stereo(from sample: CMSampleBuffer) -> CMSampleBuffer? {
+        guard let fmt = CMSampleBufferGetFormatDescription(sample),
+              let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(fmt)?.pointee,
+              asbd.mFormatID == kAudioFormatLinearPCM, asbd.mChannelsPerFrame > 0 else { return nil }
+        let frames = CMSampleBufferGetNumSamples(sample)
+        guard frames > 0 else { return nil }
+        var size = 0
+        _ = CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(sample, bufferListSizeNeededOut: &size, bufferListOut: nil, bufferListSize: 0,
+                                                                    blockBufferAllocator: nil, blockBufferMemoryAllocator: nil, flags: 0, blockBufferOut: nil)
+        guard size > 0 else { return nil }
+        let raw = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 16)
+        defer { raw.deallocate() }
+        let abl = raw.bindMemory(to: AudioBufferList.self, capacity: 1)
+        var block: CMBlockBuffer?
+        guard CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(sample, bufferListSizeNeededOut: nil, bufferListOut: abl, bufferListSize: size,
+                blockBufferAllocator: nil, blockBufferMemoryAllocator: nil, flags: kCMSampleBufferFlag_AudioBufferList_Assure16ByteAlignment,
+                blockBufferOut: &block) == noErr else { return nil }
+        let buffers = UnsafeMutableAudioBufferListPointer(abl)
+        let channels = Int(asbd.mChannelsPerFrame)
+        let split = asbd.mFormatFlags & kAudioFormatFlagIsNonInterleaved != 0
+        let isFloat = asbd.mFormatFlags & kAudioFormatFlagIsFloat != 0
+        let bits = Int(asbd.mBitsPerChannel)
+        let step = split ? Int(asbd.mBytesPerFrame) : Int(asbd.mBytesPerFrame) / channels      // bytes per sample
+        guard step > 0 else { return nil }
+        let pick = fitted(to: channels)
+        var out = [Float](repeating: 0, count: frames * 2)
+        for f in 0..<frames {
+            let (l, r) = pick.mix { c in
+                guard c >= 0, c < channels else { return 0 }
+                let buf = split ? buffers[c] : buffers[0]
+                guard let p = buf.mData else { return 0 }
+                let at = (split ? f : f * channels + c) * step
+                guard at + step <= Int(buf.mDataByteSize) else { return 0 }
+                if isFloat && bits == 32 { return p.loadUnaligned(fromByteOffset: at, as: Float.self) }
+                if isFloat && bits == 64 { return Float(p.loadUnaligned(fromByteOffset: at, as: Double.self)) }
+                switch (bits, step) {
+                case (16, _): return Float(p.loadUnaligned(fromByteOffset: at, as: Int16.self)) / 32768
+                case (24, 3):
+                    let b = p.advanced(by: at).assumingMemoryBound(to: UInt8.self)
+                    let v = Int32(bitPattern: (UInt32(b[0]) << 8) | (UInt32(b[1]) << 16) | (UInt32(b[2]) << 24))
+                    return Float(v) / 2147483648
+                case (_, 4): return Float(p.loadUnaligned(fromByteOffset: at, as: Int32.self)) / 2147483648
+                default: return 0
+                }
+            }
+            out[f * 2] = l; out[f * 2 + 1] = r
+        }
+        return Self.stereoBuffer(out, frames: frames, rate: asbd.mSampleRate, at: CMSampleBufferGetPresentationTimeStamp(sample))
+    }
+
+    /// Interleaved 32 bit float stereo samples as a sound buffer.
+    static func stereoBuffer(_ samples: [Float], frames: Int, rate: Double, at pts: CMTime) -> CMSampleBuffer? {
+        var asbd = AudioStreamBasicDescription(mSampleRate: rate, mFormatID: kAudioFormatLinearPCM,
+                                               mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
+                                               mBytesPerPacket: 8, mFramesPerPacket: 1, mBytesPerFrame: 8, mChannelsPerFrame: 2,
+                                               mBitsPerChannel: 32, mReserved: 0)
+        var fmt: CMAudioFormatDescription?
+        guard CMAudioFormatDescriptionCreate(allocator: nil, asbd: &asbd, layoutSize: 0, layout: nil, magicCookieSize: 0, magicCookie: nil,
+                                             extensions: nil, formatDescriptionOut: &fmt) == noErr, let fmt else { return nil }
+        let bytes = frames * 8
+        var block: CMBlockBuffer?
+        guard CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: bytes, blockAllocator: nil, customBlockSource: nil,
+                                                 offsetToData: 0, dataLength: bytes, flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &block) == noErr,
+              let block else { return nil }
+        let ok = samples.withUnsafeBytes { CMBlockBufferReplaceDataBytes(with: $0.baseAddress!, blockBuffer: block, offsetIntoDestination: 0, dataLength: bytes) }
+        guard ok == noErr else { return nil }
+        var sb: CMSampleBuffer?
+        guard CMAudioSampleBufferCreateReadyWithPacketDescriptions(allocator: nil, dataBuffer: block, formatDescription: fmt, sampleCount: frames,
+                                                                   presentationTimeStamp: pts, packetDescriptions: nil, sampleBufferOut: &sb) == noErr else { return nil }
+        return sb
+    }
+}
+
+/// Sound from an input device, for recordings: the chosen two of its channels, as stereo.
 final class AudioCapture: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, @unchecked Sendable {
     private let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "cuescreens.audio")
     private let lock = NSLock()
     private var sinks: [AudioSink] = []
     let device: AVCaptureDevice
+    let channels: AudioChannelPick
+    private let passThrough: Bool
 
-    init(device: AVCaptureDevice) { self.device = device }
+    init(device: AVCaptureDevice, channels: AudioChannelPick = AudioChannelPick(), deviceChannels: Int = 2) {
+        self.device = device
+        self.channels = channels
+        passThrough = channels.isPassThrough(deviceChannels: deviceChannels)
+    }
 
     func start() throws {
         let input = try AVCaptureDeviceInput(device: device)
@@ -495,7 +694,9 @@ final class AudioCapture: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         lock.lock(); let targets = sinks; lock.unlock()
-        for s in targets { s.deliver(audio: sampleBuffer) }
+        // Every channel the device has comes in (18 from an XR18); the sinks get the chosen two.
+        guard let sound = passThrough ? sampleBuffer : channels.stereo(from: sampleBuffer) else { return }
+        for s in targets { s.deliver(audio: sound) }
     }
 }
 

@@ -39,8 +39,9 @@ struct BroadcastWorkspace: View {
 
     private func revealRecordings() {
         let dir = LibraryLocation.recordingsFolder
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        NSWorkspace.shared.open(dir)
+        // A chosen folder that isn't there isn't made again (it may be on an unplugged drive).
+        if !LibraryLocation.recordingsFolderMissing { try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
+        NSWorkspace.shared.open(LibraryLocation.recordingsFolderMissing ? dir.deletingLastPathComponent() : dir)
     }
 }
 
@@ -355,7 +356,10 @@ struct BroadcastSetupPage: View {
                         ForEach(Broadcast.audioDevices, id: \.uniqueID) { Text($0.localizedName).tag($0.uniqueID) }
                     }.labelsHidden()
                 }
-                Text("Usually the console's stream mix, over Dante or USB. The same choice is on Setup, Audio.")
+                if let id = b.audioDeviceID {
+                    FieldRow("Channels") { AudioChannelPicker(deviceID: id) }
+                }
+                Text("Usually the console's stream mix, over Dante or USB (an XR18's USB sends 18 channels: pick the two with the stream mix). The same choice is on Setup, Audio.")
                     .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
             }
         }

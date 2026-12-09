@@ -5,6 +5,32 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 
 ## Unreleased
 
+### Added
+- Camera formats: each camera runs at the best it offers up to 1080p60 (largest size up to 1920 by 1080, then the
+  fastest rate up to 60), set on the device's format and frame duration. Settings, Video Inputs (and Setup, Video in)
+  picks another size and rate per camera, kept on this Mac. Capture used to ask for a 1080p preset and leave the
+  rate to the camera, which ran USB webcams at 30.
+- Camera tiles in stage layouts: a Camera item shows a chosen camera live, so a Multiview can show two webcams beside
+  the Projector and Stream screens. On NDI and DeckLink stage outputs the camera's frames are laid in every frame.
+  Also in get_object and set_object (cameraID).
+- Record and stream sound channels: a stereo pair or mono channels from any of the input's channels (13 and 14 of
+  an XR18's 18), saved with the input, in the Record tool, Settings, Audio and Stream setup. The recording and the
+  ffmpeg stream both take them. The broadcast tool sets them (audio_channels) and its status lists each input's
+  channel count, the cameras and their formats, and the recordings folder.
+- Recordings folder: Settings, Library and Backups chooses where recordings go (Movies/Churchfront Screens by
+  default). A chosen folder that isn't there when recording starts is asked about, as the library is, and is never
+  made again on this Mac's disk in its place.
+
+### Changed
+- Each camera has one capture session, shared by everything that shows it (the media layer, canvases, object fills,
+  stage tiles), and several cameras run at once. A camera a canvas plays on its own (the stream's input) now runs.
+- Two cameras with the same name are numbered ("USB Video", "USB Video 2").
+- Self-test runs use their own keychain entries, so they never wait on a prompt for this Mac's saved keys.
+
+### Fixed
+- The media bin's Show filter on Video hid cameras and NDI sources, so Cameras and inputs looked empty. Live inputs
+  count as video, and Cameras and inputs isn't filtered.
+
 ## 0.2.0 - 2026-12-01
 
 ### Added

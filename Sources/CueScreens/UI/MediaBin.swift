@@ -324,6 +324,17 @@ struct MediaPane: View {
 
     // MARK: What's here
 
+    /// What the Show filter leaves. Cameras, capture inputs, NDI and windows are moving pictures, so Video keeps
+    /// them; and Cameras and inputs isn't filtered at all (Video used to leave it looking empty).
+    static func shown(_ list: [MediaRef], kind: Kind, source: Source) -> [MediaRef] {
+        if source == .inputs { return list }
+        switch kind {
+        case .all: return list
+        case .video: return list.filter { $0.kind == .video || FillFeeds.isFeed($0) }
+        case .image: return list.filter { $0.kind == .image }
+        }
+    }
+
     private var subfolders: [String] {
         guard case .folder(let p) = source else { return [] }
         let all = library.listing(p).folders
@@ -340,11 +351,7 @@ struct MediaPane: View {
             list = ids.compactMap { i in store.show.media.first { $0.id == i } }
         case .folder(let p): list = library.listing(p).files.filter { $0.kind != .audio }
         }
-        switch kind {
-        case .all: break
-        case .video: list = list.filter { $0.kind == .video }
-        case .image: list = list.filter { $0.kind == .image }
-        }
+        list = Self.shown(list, kind: kind, source: source)
         if !search.isEmpty { list = list.filter { $0.name.localizedCaseInsensitiveContains(search) } }
         return list
     }
