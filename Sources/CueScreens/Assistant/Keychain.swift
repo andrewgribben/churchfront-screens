@@ -5,7 +5,7 @@ import Security
 enum Keychain {
     /// Self-test runs keep to their own entries: they never read this Mac's real keys (a debug build reading
     /// them waits on a keychain prompt, which stopped the suite on a Mac with keys saved).
-    private static let isTest = ProcessInfo.processInfo.environment.keys.contains { $0.hasPrefix("CUESCREENS_") && $0.hasSuffix("TEST") }
+    static let isTest = ProcessInfo.processInfo.environment.keys.contains { $0.hasPrefix("CUESCREENS_") && $0.hasSuffix("TEST") }
     private static let service = isTest ? "com.churchfront.cuescreens.selftest" : "com.churchfront.cuescreens"
 
     static func get(_ account: String) -> String? {

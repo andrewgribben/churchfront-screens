@@ -233,7 +233,13 @@ final class FrameCompositor: @unchecked Sendable {
     /// Renders the overlay now, on the main actor, without the timer.
     /// For tests and one-off snapshots.
     @MainActor func refreshOverlay() {
-        if let renderer { renderer.renderNow() } else { OverlayRenderer(compositor: self).renderNow() }
+        if let renderer {
+            renderer.renderNow()
+        } else {
+            let snapshot = OverlayRenderer(compositor: self)
+            snapshot.renderNow()
+            snapshot.stop()
+        }
     }
 
     private func tick() {
@@ -347,9 +353,11 @@ final class FrameCompositor: @unchecked Sendable {
     }
 
     /// Where the 1920 by 1080 canvas sits in the picture, letterboxed (words and overlays keep their places).
-    var canvasRect: CGRect {
-        let s = min(picture.width / canvasSize.width, picture.height / canvasSize.height)
-        let w = canvasSize.width * s, h = canvasSize.height * s
+    var canvasRect: CGRect { canvasRect(for: canvasSize) }
+
+    func canvasRect(for designSize: CGSize) -> CGRect {
+        let s = min(picture.width / designSize.width, picture.height / designSize.height)
+        let w = designSize.width * s, h = designSize.height * s
         return CGRect(x: picture.midX - w / 2, y: picture.midY - h / 2, width: w, height: h)
     }
 
@@ -480,8 +488,8 @@ final class FrameCompositor: @unchecked Sendable {
     }
 
     /// Places the rendered overlay (already canvas sized in pixels) on the canvas.
-    fileprivate func overlayImage(_ cg: CGImage, media: Bool = false) -> CIImage {
-        let r = media ? mediaRect : canvasRect
+    fileprivate func overlayImage(_ cg: CGImage, media: Bool = false, designSize: CGSize = canvasSize) -> CIImage {
+        let r = media ? mediaRect : canvasRect(for: designSize)
         let img = CIImage(cgImage: cg)
         let sx = r.width / CGFloat(cg.width), sy = r.height / CGFloat(cg.height)
         return img.transformed(by: CGAffineTransform(scaleX: sx, y: sy))
@@ -599,9 +607,11 @@ private final class OverlayRenderer {
     private func render(transition: Double?) {
         let c = compositor
         let live = Live.shared, store = Store.shared
-        let r = c.canvasRect
         let look = store.liveLook(for: c.screenID)
         let screen = self.screen
+        let stageLayout = isStage ? store.effectiveStageLayout(for: screen) : nil
+        let designSize = stageLayout?.size ?? canvasSize
+        let r = c.canvasRect(for: designSize)
 
         // Everything above the media layer, drawn by SwiftUI with the placed
         // videos left out (they are laid in frame by frame underneath).
@@ -610,16 +620,18 @@ private final class OverlayRenderer {
         // `ImageRenderer` hands back an old, uncleared picture for a view that
         // draws nothing (a cleared output showed words from minutes before).
         let snapshot = isStage ? nil : OverlaySnapshot.take(screenID: c.screenID)
-        let scale = r.width / canvasSize.width
+        let scale = r.width / designSize.width
         var overlay = CIImage.empty()
-        if isStage || snapshot?.isEmpty == false {
-            let content: AnyView = isStage
-                ? AnyView(CompositeOverlay(screenID: c.screenID, includeMedia: false).frame(width: canvasSize.width, height: canvasSize.height)
-                            .environment(\.buildNow, Date()).environment(\.screenContext, c.screenID))
-                : AnyView(SnapshotOverlay(snapshot: snapshot!).environment(\.buildNow, Date()).environment(\.screenContext, c.screenID))
-            if let cg = Self.draw(content, scale: scale) {
-                overlay = c.overlayImage(cg)
-            }
+        var content: AnyView?
+        if let stageLayout {
+            content = AnyView(OverlayStage(layout: stageLayout))
+        } else if let snapshot, !snapshot.isEmpty {
+            content = AnyView(SnapshotOverlay(snapshot: snapshot))
+        }
+        if let content,
+           let cg = Self.draw(AnyView(content.environment(\.buildNow, Date()).environment(\.screenContext, c.screenID)),
+                              scale: scale, designSize: designSize) {
+            overlay = c.overlayImage(cg, designSize: designSize)
         }
 
         // The media layer, keyed by what it shows.
@@ -680,15 +692,17 @@ private final class OverlayRenderer {
         for (m, b) in placed { _ = ElementPlayers.shared.retain(m, size: CGSize(width: b.w, height: b.h)) }
         for m in held { ElementPlayers.shared.release(m) }
         held = newHeld
-        let s = r.width / canvasSize.width
-        func rect(_ b: Box) -> CGRect { CGRect(x: r.minX + b.x * s, y: r.minY + (canvasSize.height - b.y - b.h) * s, width: b.w * s, height: b.h * s) }
+        func rect(_ b: Box) -> CGRect {
+            CGRect(x: r.minX + b.x * scale, y: r.minY + (designSize.height - b.y - b.h) * scale,
+                   width: b.w * scale, height: b.h * scale)
+        }
         var feeds: [FrameCompositor.PlacedFeed] = placed.compactMap { m, b in
             ElementPlayers.shared.feed(m).map { FrameCompositor.PlacedFeed(feed: $0, rect: rect(b)) }
         }
 
         // A stage layout's camera tiles: each camera held while the layout shows it, its frames laid under the
         // picture (which leaves a hole there) every frame.
-        let cams: [(String, Box)] = isStage ? FrameCompositor.cameraTiles(store.stageLayout(store.stageLayoutID(for: screen)) ?? store.show.stageLayouts.first) : []
+        let cams = FrameCompositor.cameraTiles(stageLayout)
         let camIDs = cams.map(\.0)
         for id in camIDs { CameraCaptures.capture(id).retain() }
         for id in heldCameras { CameraCaptures.existing(id)?.release() }
@@ -755,14 +769,14 @@ private final class OverlayRenderer {
 
     /// Draws `content` (canvas sized) into a bitmap made and cleared here,
     /// never into one `ImageRenderer` keeps and reuses.
-    static func draw(_ content: AnyView, scale: CGFloat) -> CGImage? {
-        let w = Int((canvasSize.width * scale).rounded()), h = Int((canvasSize.height * scale).rounded())
+    static func draw(_ content: AnyView, scale: CGFloat, designSize: CGSize) -> CGImage? {
+        let w = Int((designSize.width * scale).rounded()), h = Int((designSize.height * scale).rounded())
         guard w > 0, h > 0,
               let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: FrameCompositor.sRGB,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
         ctx.clear(CGRect(x: 0, y: 0, width: w, height: h))
-        let renderer = ImageRenderer(content: content.frame(width: canvasSize.width, height: canvasSize.height))
-        renderer.proposedSize = ProposedViewSize(canvasSize)
+        let renderer = ImageRenderer(content: content.frame(width: designSize.width, height: designSize.height))
+        renderer.proposedSize = ProposedViewSize(designSize)
         renderer.render { _, paint in
             ctx.scaleBy(x: scale, y: scale)
             paint(ctx)
@@ -785,5 +799,7 @@ extension FrameCompositor {
     }
 
     /// Draws a view as the outputs do (for the self-tests).
-    @MainActor static func drawForTest(_ content: AnyView, scale: CGFloat) -> CGImage? { OverlayRenderer.draw(content, scale: scale) }
+    @MainActor static func drawForTest(_ content: AnyView, scale: CGFloat, designSize: CGSize) -> CGImage? {
+        OverlayRenderer.draw(content, scale: scale, designSize: designSize)
+    }
 }

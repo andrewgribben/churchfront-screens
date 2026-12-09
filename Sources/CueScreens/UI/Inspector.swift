@@ -164,9 +164,9 @@ struct Inspector: View {
             Group {
                 if uniform {
                     Color.black.aspectRatio(16 / 9, contentMode: .fit)
-                        .overlay(ScreenComposite(screenID: s.id).aspectRatio(CGFloat(s.width) / CGFloat(max(1, s.height)), contentMode: .fit))
+                        .overlay(ScreenComposite(screenID: s.id).aspectRatio(s.previewAspect, contentMode: .fit))
                 } else {
-                    ScreenComposite(screenID: s.id).aspectRatio(CGFloat(s.width) / CGFloat(max(1, s.height)), contentMode: .fit)
+                    ScreenComposite(screenID: s.id).aspectRatio(s.previewAspect, contentMode: .fit)
                 }
             }
                 .clipShape(RoundedRectangle(cornerRadius: 3))
