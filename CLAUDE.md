@@ -8,7 +8,7 @@ Never:
 - Open, unpack, decompile, disassemble, class-dump or read files inside another company's app bundle (strings and localization files, nibs, assets, frameworks, plists), even when the app is installed on this Mac.
 - Download, install, update or run a competitor's app to study it, or drive its window with UI scripting.
 - Copy code, interface text, icons, images, layouts, sample content or documentation from a competitor, or from leaked or private sources.
-- Get around a license check, encryption or DRM, or use content from a service (tracks, lyrics, charts, media) in a way its terms do not allow.
+- Get around a license check, encryption or DRM.
   Exception, allowed by this fork's maintainer: song search (`Import/SongSearch.swift`) may fetch a song's lyrics from public web sources for the church's own projection under its CCLI licence. Use only sources with a public, documented API whose terms allow it; identify the client honestly, honour rate limits, and never get around a login, paywall, CAPTCHA or anti-bot check.
 - Use a competitor's private or undocumented APIs.
 
