@@ -6,6 +6,12 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- Show mode lists the overlays under the macros in its operator panel (the drawer is now "Macros and overlays"),
+  with the same tiles as Edit mode's Overlays tab: a click shows or hides a prop, one that is up is lit and marked
+  ON, and the collection picker appears when there are prop collections. The group folds like a macro group, and
+  its header (and the drawer's, when shut) counts the overlays that are up. The Overlays gate in Customize Show
+  mode now governs it, so it is open as standard (it had no effect in Show mode before) and a church can still
+  lock it or hide it; locking the macros leaves the overlays working.
 - Make Prop: any picture or video in the media browser (the media bin, a collection or a folder) becomes an overlay
   in one step, from its menu or by dropping it on the Overlays panel's drop zone (into the collection shown). The prop
   is named after the file and holds one media element: a 16:9 file, or one larger than the 1920x1080 canvas, fills
