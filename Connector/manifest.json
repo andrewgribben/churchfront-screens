@@ -93,6 +93,10 @@
       "description": "Bring songs over from ProPresenter or lyric files"
     },
     {
+      "name": "metube",
+      "description": "Download a video from a link through the church's MeTube server and add it to a service"
+    },
+    {
       "name": "set_look",
       "description": "Choose which layers each screen shows"
     },

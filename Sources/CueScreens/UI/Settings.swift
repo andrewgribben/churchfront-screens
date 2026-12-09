@@ -883,6 +883,7 @@ struct GeneralSettings: View {
             }
             Text("Backups and missing media: Library and Backups.").font(.caption).foregroundStyle(.secondary)
             PlanningCenterSettings()
+            MeTubeSettings()
             PraiseChartsSettings()
             Section("About") {
                 Text(Notices.text).font(Signal.sans(11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -971,6 +972,33 @@ struct PlanningCenterSettings: View {
                 status = "Connected: " + types.map(\.name).joined(separator: ", ")
             } catch { status = error.localizedDescription }
             working = false
+        }
+    }
+}
+
+/// MeTube: the address of the church's own server, kept in this Mac's settings.
+struct MeTubeSettings: View {
+    @AppStorage(MeTube.addressKey) private var address = ""
+    @State private var status = ""
+    @State private var working = false
+
+    var body: some View {
+        Section("MeTube") {
+            Text("Download videos from a link through your own MeTube server: Media, +, Video from a link, or ask Claude. Leave empty to turn it off. Only download videos you have the right to use.")
+                .font(Signal.sans(12)).foregroundStyle(.secondary)
+            TextField("Address", text: $address, prompt: Text("https://metube.example.org"))
+            HStack {
+                Button("Test") {
+                    working = true
+                    Task { @MainActor in
+                        do { status = "Connected: MeTube \(try await MeTube.version())" } catch { status = error.localizedDescription }
+                        working = false
+                    }
+                }
+                .disabled(MeTube.parse(address) == nil || working)   // reads the field, so the button follows typing
+                Spacer()
+                Text(working ? "Checking…" : status).foregroundStyle(.secondary)
+            }
         }
     }
 }
