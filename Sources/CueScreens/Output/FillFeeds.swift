@@ -4,8 +4,8 @@ import CoreVideo
 import SwiftUI
 
 /// Cameras, NDI sources and app windows as object fills: each source a fill shows runs its own
-/// feed, kept while anything shows it and stopped a moment after the last one goes. A camera the media layer is
-/// already running is shared rather than opened twice.
+/// feed, kept while anything shows it and stopped a moment after the last one goes. A camera is its one
+/// `CameraCapture`, shared with the media layer and stage tiles rather than opened twice.
 @MainActor
 final class FillFeeds {
     static let shared = FillFeeds()
@@ -28,12 +28,7 @@ final class FillFeeds {
         case .camera:
             let feed = CameraFeed()
             feed.start(m)
-            h = Held(frame: { [weak feed] in
-                // The media layer's session, when it runs this camera; else our own.
-                let id = m.path.hasPrefix("camera:") ? String(m.path.dropFirst(7)) : m.path
-                if CameraFeed.shared.deviceID == id, let f = CameraFeed.shared.frame() { return f }
-                return feed?.frame()
-            }, stop: { feed.stop() })
+            h = Held(frame: { feed.frame() }, stop: { feed.stop() })
         case .ndi:
             let feed = NDIFeed()
             feed.start(m)

@@ -79,6 +79,9 @@ extension Live {
     func playOnCanvas(_ id: UUID, _ m: MediaRef?) {
         if let m { canvasMedia[id] = m } else { canvasMedia[id] = nil }
         if let m, m.kind == .video { CanvasPlayers.shared.prepare(m.path) }
+        // A camera a canvas plays on its own runs while it's there (only the media layer's camera ran before).
+        let store = Store.shared
+        CanvasCameras.update(canvasMedia, fade: ([clearFade.seconds, store.show.mediaTransition.seconds] + store.show.screens.compactMap { $0.mediaTransition?.seconds }).max() ?? 0)
     }
 }
 
@@ -182,7 +185,7 @@ struct CanvasPartView: View {
         case .color:
             (RGBA(hex: media.path) ?? .black).color
         case .camera:
-            CameraLayerView()
+            CameraLayerView(media: media)
         case .ndi:
             NDILayerView()
         case .window:

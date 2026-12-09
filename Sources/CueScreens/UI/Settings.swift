@@ -7,11 +7,12 @@ import AVFoundation
 /// timers, messages, overlays) sits below, on its way to its own windows.
 struct SettingsView: View {
     enum Page: String, CaseIterable, Identifiable {
-        case video, audio, automation, connections, library, general, looks, macros, items
+        case video, cameras, audio, automation, connections, library, general, looks, macros, items
         var id: String { rawValue }
         var title: String {
             switch self {
             case .video: "Video Outputs"
+            case .cameras: "Video Inputs"
             case .audio: "Audio"
             case .automation: "Automation and Control"
             case .connections: "Connections"
@@ -25,6 +26,7 @@ struct SettingsView: View {
         var icon: String {
             switch self {
             case .video: "display.2"
+            case .cameras: "video"
             case .audio: "hifispeaker.2"
             case .automation: "dot.radiowaves.left.and.right"
             case .connections: "link"
@@ -35,7 +37,7 @@ struct SettingsView: View {
             case .items: "timer"
             }
         }
-        static let system: [Page] = [.video, .audio, .automation, .connections, .library, .general]
+        static let system: [Page] = [.video, .cameras, .audio, .automation, .connections, .library, .general]
         static let show: [Page] = [.looks, .macros, .items]
     }
 
@@ -54,6 +56,7 @@ struct SettingsView: View {
             Group {
                 switch page {
                 case .video: ScreenSetupView()
+                case .cameras: CameraSettings()
                 case .audio: AudioSettings()
                 case .automation: ControlSettingsView()
                 case .connections: ConnectionsSettings()
@@ -246,6 +249,9 @@ struct AudioSettings: View {
                 if broadcast.recording || broadcast.streaming {
                     Text("Stop first to change it").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
                 }
+            }
+            if let id = broadcast.audioDeviceID {
+                row("Channels") { AudioChannelPicker(deviceID: id) }
             }
             if broadcast.audioDeviceID != nil && (broadcast.recording || broadcast.streaming) {
                 LevelMeter(levels: broadcast.inputLevels).frame(width: 240, height: 12)

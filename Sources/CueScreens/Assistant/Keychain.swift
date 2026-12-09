@@ -3,7 +3,10 @@ import Security
 
 /// API keys live in the login keychain, never in the library or show.json.
 enum Keychain {
-    private static let service = "com.churchfront.cuescreens"
+    /// Self-test runs keep to their own entries: they never read this Mac's real keys (a debug build reading
+    /// them waits on a keychain prompt, which stopped the suite on a Mac with keys saved).
+    private static let isTest = ProcessInfo.processInfo.environment.keys.contains { $0.hasPrefix("CUESCREENS_") && $0.hasSuffix("TEST") }
+    private static let service = isTest ? "com.churchfront.cuescreens.selftest" : "com.churchfront.cuescreens"
 
     #if DEBUG
     /// A headless test copy (CUESCREENS_*TEST, CUESCREENS_SNAPSHOT) keeps keys in memory: it never reads the
@@ -20,6 +23,7 @@ enum Keychain {
         if let keys = testKeys { return keys[account].flatMap { $0.isEmpty ? nil : $0 } }
         #endif
         if let s = read(account, service: service) { return s }
+        if isTest { return nil }
         // Saved before the rename: copy it under the new name, once (the old entry stays,
         // and a key cleared later doesn't come back from it).
         let flag = "keychainMigrated." + account

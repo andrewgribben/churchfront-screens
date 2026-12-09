@@ -329,7 +329,7 @@ struct ObjectInspector: View {
                     Section("From the media bin") { ForEach(bin) { m in Button(m.name) { element.source = .media(m) } } }
                 }
                 Section("Cameras and live video") {
-                    ForEach(CameraFeed.devices(), id: \.uniqueID) { d in Button(d.localizedName) { element.source = .media(CameraFeed.ref(for: d)) } }
+                    ForEach(CameraFeed.devices(), id: \.uniqueID) { d in Button(CameraFeed.displayName(d.uniqueID) ?? d.localizedName) { element.source = .media(CameraFeed.ref(for: d)) } }
                     ForEach(NDIFeed.shared.sources(), id: \.self) { n in Button("NDI: \(NDIFeed.shortName(n))") { element.source = .media(NDIFeed.ref(for: n)) } }
                     ForEach(store.show.media.filter { $0.kind == .window }) { m in Button("Window: \(m.name)") { element.source = .media(m) } }
                 }
