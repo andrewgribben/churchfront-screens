@@ -389,7 +389,11 @@ struct MediaPane: View {
         }
     }
 
-    private func isLive(_ m: MediaRef) -> Bool { live.media?.path == m.path || live.audio?.path == m.path }
+    private func isLive(_ m: MediaRef) -> Bool { live.media?.path == m.path || live.audio?.path == m.path || live.videoInput?.path == m.path }
+
+    /// A click: a camera or NDI source goes on the video input layer (under the media, kept through Clear All);
+    /// everything else on the media layer. The menu puts a source on the other layer.
+    static func click(_ m: MediaRef) -> Action { m.kind == .camera || m.kind == .ndi ? .playVideoInput(m) : .playMedia(m) }
 
     private func tile(_ m: MediaRef) -> some View {
         let h = tileWidth * 9 / 16
@@ -424,7 +428,7 @@ struct MediaPane: View {
                 .foregroundStyle(isLive(m) ? Signal.ink : Signal.inkMuted)
         }
         .contentShape(Rectangle())
-        .onTapGesture { live.perform(.playMedia(m)) }
+        .onTapGesture { live.perform(Self.click(m)) }
         .slideCommand(SlideCommand(title: m.name, media: m))
         .contextMenu { menu(m) }
         .help(m.path)
@@ -484,7 +488,7 @@ struct MediaPane: View {
         .padding(.horizontal, 12).frame(height: 36)
         .background(isLive(m) ? Signal.accentSoft.opacity(0.5) : .clear)
         .contentShape(Rectangle())
-        .onTapGesture { live.perform(.playMedia(m)) }
+        .onTapGesture { live.perform(Self.click(m)) }
         .slideCommand(SlideCommand(title: m.name, media: m))
         .contextMenu { menu(m) }
         .help("Click to play. Drag onto a slide to play it with that slide.")
@@ -537,6 +541,11 @@ struct MediaPane: View {
             Button("Remove from this collection") {
                 store.editShow { s in if let i = s.mediaCollections.firstIndex(where: { $0.id == id }) { s.mediaCollections[i].items.removeAll { $0 == m.id } } }
             }
+        }
+        if m.kind == .camera || m.kind == .ndi {
+            Button("Play on the media layer") { live.perform(.playMedia(m)) }
+        } else if m.kind == .window {
+            Button("Play on the video input layer") { live.perform(.playVideoInput(m)) }
         }
         Button("Use as logo") { store.editShow { $0.logo = m } }
         if m.kind != .audio {

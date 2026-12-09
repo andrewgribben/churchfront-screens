@@ -305,13 +305,14 @@ struct ClearPanel: View {
     }
 
     private var columns: Int { compact ? (width < 330 ? 2 : 3) : (width < 330 ? 2 : 3) }
-    private var layerRows: CGFloat { CGFloat((7 + columns - 1) / columns) }
+    private var layerRows: CGFloat { CGFloat((8 + columns - 1) / columns) }
 
     private var layers: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: columns), spacing: 6) {
             clearButton("Slide", "text.alignleft", .clear(.slide), on: live.slide != nil)
             clearButton("Media", "film", .clear(.media), on: live.media != nil)
             clearButton("Announce", "megaphone", .clear(.announcements), on: live.announcement != nil)
+            clearButton("Input", "video", .clear(.videoInput), on: live.videoInput != nil)
             clearButton("Overlays", "square.on.square", .clear(.props), on: !live.props.isEmpty)
             clearButton("Messages", "text.bubble", .clear(.messages), on: live.message != nil)
             clearButton("To logo", "seal", .clearToLogo, on: live.logo)
@@ -341,12 +342,13 @@ struct ClearPanel: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Clear every layer on every screen")
+        .help(Store.shared.show.clearAllClearsVideoInput ? "Clear every layer on every screen" : "Clear every layer on every screen except the video input (Settings can change that)")
         .slideCommand(SlideCommand(title: "Clear all", actions: [.clearAll]))
     }
 
     private var anythingLive: Bool {
         live.slide != nil || live.media != nil || live.announcement != nil || !live.props.isEmpty || live.message != nil
+            || (Store.shared.show.clearAllClearsVideoInput && live.videoInput != nil)
     }
 
     private func clearButton(_ title: String, _ icon: String, _ action: Action, on: Bool) -> some View {

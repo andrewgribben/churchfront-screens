@@ -737,9 +737,9 @@ struct MediaLayerView: View {
         case .camera:
             CameraLayerView(media: media).frame(width: canvasSize.width, height: canvasSize.height)
         case .ndi:
-            NDILayerView().frame(width: canvasSize.width, height: canvasSize.height)
+            NDILayerView(feed: NDIFeed.feed(for: media)).frame(width: canvasSize.width, height: canvasSize.height)
         case .window:
-            WindowLayerView().frame(width: canvasSize.width, height: canvasSize.height)
+            WindowLayerView(feed: WindowFeed.feed(for: media)).frame(width: canvasSize.width, height: canvasSize.height)
         case .audio:
             EmptyView()
         }

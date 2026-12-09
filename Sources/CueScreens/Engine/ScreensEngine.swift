@@ -40,6 +40,7 @@ struct ScreensState: Codable, Equatable {
     var slide: Live.Cue?
     var announcement: Live.Cue?
     var media: MediaRef?
+    var videoInput: MediaRef?
     var canvasMedia: [UUID: MediaRef] = [:]
     var audio: MediaRef?
     var props: [UUID] = []
@@ -59,7 +60,7 @@ struct ScreensState: Codable, Equatable {
 
     @MainActor init(_ live: Live) {
         slide = live.slide; announcement = live.announcement
-        media = live.media; canvasMedia = live.canvasMedia; audio = live.audio
+        media = live.media; videoInput = live.videoInput; canvasMedia = live.canvasMedia; audio = live.audio
         props = live.props.sorted { $0.uuidString < $1.uuidString }
         message = live.message; stageMessage = live.stageMessage; logo = live.logo
         slideTransition = live.slideTransitionNow; mediaTransition = live.mediaTransitionNow; announceTransition = live.announceTransitionNow
@@ -69,7 +70,7 @@ struct ScreensState: Codable, Equatable {
     }
 
     /// Something is on a layer.
-    var showsAnything: Bool { slide != nil || announcement != nil || media != nil || !props.isEmpty || message != nil || logo || audio != nil }
+    var showsAnything: Bool { slide != nil || announcement != nil || media != nil || videoInput != nil || !props.isEmpty || message != nil || logo || audio != nil }
 
     /// Makes `live` show this. Nothing a slide fires (macros, MIDI, Lightkey cues) runs
     /// again: only the layers change, each with the transition the app used.
@@ -83,6 +84,12 @@ struct ScreensState: Codable, Equatable {
         } else if live.media != nil {
             live.mediaTransitionNow = mediaTransition
             live.stopMedia()
+        }
+        if let v = videoInput {
+            live.playVideoInput(v, transition: mediaTransition)   // the same source keeps running
+        } else if live.videoInput != nil {
+            live.mediaTransitionNow = mediaTransition
+            live.stopVideoInput()
         }
         for (c, m) in canvasMedia where !(live.canvasMedia[c]?.showsSame(as: m) ?? false) {
             live.perform(.canvasMedia(canvas: c, media: m), source: "engine")
@@ -294,7 +301,7 @@ final class ScreensEngine: NSObject, NSApplicationDelegate {
             // For tests and the support file: what the screens show.
             let p = live.presentation(for: live.slide)
             return ["slide": p.map { "\($0.name) #\((live.slide?.index ?? 0) + 1)" } ?? "", "text": live.currentSlide?.slide.plainText ?? "",
-                    "media": live.media?.name ?? "", "outputs": OutputWindows.shared.activeCount, "showScreens": live.showScreens,
+                    "media": live.media?.name ?? "", "videoInput": live.videoInput?.name ?? "", "outputs": OutputWindows.shared.activeCount, "showScreens": live.showScreens,
                     "received": received, "pid": Int(getpid())]
         case "quit":
             return ["ok": true]

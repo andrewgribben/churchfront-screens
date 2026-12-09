@@ -348,6 +348,7 @@ enum RemoteAPI {
             "logo": live.logo,
             "announcement": live.presentation(for: live.announcement)?.name ?? "",
             "media": live.media?.name ?? "",
+            "videoInput": live.videoInput?.name ?? "",
             "props": store.show.props.filter { live.props.contains($0.id) }.map(\.name),
         ]
         // Director (or another playback app) over Churchfront Sync: CueLights holds song lights while it isn't playing.

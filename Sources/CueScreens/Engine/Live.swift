@@ -48,6 +48,9 @@ final class Live {
     /// When each layer's slide went live, for text builds.
     @ObservationIgnored var slideShownAt = Date.distantPast
     @ObservationIgnored var announceShownAt = Date.distantPast
+    /// The video input layer, under the media layer: a camera, NDI source or window that stays up through
+    /// Clear All (unless the show says otherwise) and shows wherever nothing on the media layer covers it.
+    var videoInput: MediaRef? = nil
     var media: MediaRef? = nil
     var canvasMedia: [UUID: MediaRef] = [:] { didSet { if canvasMedia != oldValue { releaseUnusedCanvasPlayers() } } }      // each canvas's own media
     var audio: MediaRef? = nil
@@ -213,10 +216,12 @@ final class Live {
             runGeneration += 1                  // macros and slide actions already running stop
             mediaTransitionNow = clearFade
             clearSlide(); clearAnnouncement(); stopMedia(); stopAudio()
+            if store.show.clearAllClearsVideoInput { stopVideoInput() }
             props = []; message = nil; logo = false; canvasMedia = [:]
             TestPatterns.shared.clear()
         case .clear(let layer):
             switch layer {
+            case .videoInput: mediaTransitionNow = clearFade; stopVideoInput()
             case .slide: clearSlide()
             case .announcements: clearAnnouncement()
             case .media: mediaTransitionNow = clearFade; stopMedia(); canvasMedia = [:]     // the music keeps playing: Stop music is its own
@@ -227,6 +232,9 @@ final class Live {
             runGeneration += 1
             mediaTransitionNow = clearFade
             clearSlide(); clearAnnouncement(); stopMedia(); props = []; message = nil
+            // The logo is on the media layer, over the video input: it stays running under the logo (and shows
+            // when the logo is cleared) unless the show has Clear All take it down too.
+            if store.show.clearAllClearsVideoInput { stopVideoInput() }
             logo = store.show.logo != nil
         case .setLook(let id):
             // A look sets the stage layouts again: a slide's stage layout lasts until the next look.
@@ -270,6 +278,7 @@ final class Live {
             let wasRunning = timers[id]?.running ?? false
             timers[id] = TimerRun(running: wasRunning, startedAt: wasRunning ? Date() : nil, banked: 0, target: wasRunning ? nextServiceTarget(id) : nil)
         case .playMedia(let m): playMedia(m)
+        case .playVideoInput(let m): playVideoInput(m)
         case .canvasMedia(let c, let m): playOnCanvas(c, m)
         case .spanCanvas(let c, let on):
             Store.shared.editShow { s in
@@ -529,6 +538,57 @@ final class Live {
         if was?.kind == .camera { later(overlap) { if self.media?.kind != .camera { CameraFeed.shared.stop() } } }
         if was?.kind == .ndi { later(overlap) { if self.media?.kind != .ndi { NDIFeed.shared.stop() } } }
         if was?.kind == .window { later(overlap) { if self.media?.kind != .window { WindowFeed.shared.stop() } } }
+    }
+
+    // MARK: Video input
+
+    /// Puts a live source on the video input layer. A camera's capture is the one shared with the media layer
+    /// and stage tiles (`CameraCaptures`); NDI and windows have their own receiver, so the media layer can show
+    /// another source over it. Anything else (a file) goes to the media layer, its only place.
+    func playVideoInput(_ m: MediaRef, transition: Transition? = nil) {
+        guard [.camera, .ndi, .window].contains(m.kind) else { playMedia(m, transition: transition); return }
+        if m.showsSame(as: videoInput) { return }
+        let was = videoInput
+        if let transition { mediaTransitionNow = transition } else if media == nil { mediaTransitionNow = store.show.mediaTransition }
+        let overlap = mediaOverlap
+        videoInput = m
+        switch m.kind {
+        case .camera: CameraFeed.input.start(m, keepOldFor: overlap)
+        case .ndi: NDIFeed.input.start(m)
+        case .window: WindowFeed.input.start(m)
+        default: break
+        }
+        if was?.kind == .ndi, m.kind != .ndi { later(overlap) { if self.videoInput?.kind != .ndi { NDIFeed.input.stop() } } }
+        if was?.kind == .window, m.kind != .window { later(overlap) { if self.videoInput?.kind != .window { WindowFeed.input.stop() } } }
+        if was?.kind == .camera, m.kind != .camera { later(overlap) { if self.videoInput?.kind != .camera { CameraFeed.input.stop() } } }
+    }
+
+    /// What sits at the bottom of an audience screen: the media layer's picture (its canvas's media, the main
+    /// media or the logo) when its look shows media and there is one, else the video input when its look shows
+    /// that. So media covers the video input, and clearing the media uncovers it.
+    func bottomPicture(look: ScreenLook, canvas: MediaCanvas?) -> (media: MediaRef, isVideoInput: Bool)? {
+        if look.layers.contains(.media), let m = canvas.map({ media(onCanvas: $0) }) ?? (media ?? (logo ? store.show.logo : nil)) {
+            return (m, false)
+        }
+        if look.layers.contains(.videoInput), let v = videoInput { return (v, true) }
+        return nil
+    }
+
+    func bottomPicture(forScreen id: UUID) -> (media: MediaRef, isVideoInput: Bool)? {
+        bottomPicture(look: store.liveLook(for: id), canvas: store.mediaCanvas(forScreen: id))
+    }
+
+    /// Takes the video input layer down, after the fade.
+    func stopVideoInput() {
+        guard let was = videoInput else { return }
+        let overlap = mediaOverlap
+        videoInput = nil
+        switch was.kind {
+        case .camera: later(overlap) { if self.videoInput?.kind != .camera { CameraFeed.input.stop() } }
+        case .ndi: later(overlap) { if self.videoInput?.kind != .ndi { NDIFeed.input.stop() } }
+        case .window: later(overlap) { if self.videoInput?.kind != .window { WindowFeed.input.stop() } }
+        default: break
+        }
     }
 
     /// Clearing media always fades it out (a dissolve, as long as the show's

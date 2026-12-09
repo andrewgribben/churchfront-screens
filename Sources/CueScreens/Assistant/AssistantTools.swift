@@ -100,7 +100,7 @@ enum AssistantTools {
                  ["presentation": str, "media": str,
                   "slides": ["type": "array", "items": int, "description": "1 based, play order; omit for every slide"]],
                  ["presentation", "media"]),
-            tool("live", "Control the screens right now. One command per call, in plain words the app understands: next, previous, next item, previous item, clear all, clear slide, clear media, clear props, clear messages, logo, look <name>, macro <name>, prop <name>, message <name> key=value;key=value, hide message, stage <text>, hide stage, timer start|stop|pause|reset|restart [<name>], timer add|subtract <minutes> [<name>] (more or less time on a running countdown), stage layout <name> [on <screen>], outputs on|off|toggle, show mode on|off, edit mode, group <name>, go to <group>, slide <n>, item <n> [slide <m>], playlist <name> item <n> [slide <m>], presentation <name> [<n>], next item, previous item, media <bin item>, music <audio playlist>|next|stop|fade, stop music, clear audio, clear announcements, bible <reference>, ndi [source], camera [name], window <app>, pause, play, canvas <canvas> <media name> (media across the screens on a canvas, or one screen's own), canvas <canvas> clear. Which screens show a message, prop or the stage text is set by the look (set_look, or set_object look) and the stage layouts (set_object stage_layout).",
+            tool("live", "Control the screens right now. One command per call, in plain words the app understands: next, previous, next item, previous item, clear all (leaves the video input layer up unless the show's clearAllClearsVideoInput setting is on), clear slide, clear media, clear input (the video input layer), clear props, clear messages, logo, look <name>, macro <name>, prop <name>, message <name> key=value;key=value, hide message, stage <text>, hide stage, timer start|stop|pause|reset|restart [<name>], timer add|subtract <minutes> [<name>] (more or less time on a running countdown), stage layout <name> [on <screen>], outputs on|off|toggle, show mode on|off, edit mode, group <name>, go to <group>, slide <n>, item <n> [slide <m>], playlist <name> item <n> [slide <m>], presentation <name> [<n>], next item, previous item, media <bin item>, music <audio playlist>|next|stop|fade, stop music, clear audio, clear announcements, bible <reference>, camera [name] and ndi [source] (on the video input layer, the bottom layer under the media: it stays live through clear all and shows wherever the look includes video and nothing on the media layer covers it; add \"on media\" to put the source on the media layer instead), window <app> (on the media layer; add \"on input\" for the video input layer), pause, play, canvas <canvas> <media name> (media across the screens on a canvas, or one screen's own), canvas <canvas> clear. Which screens show a message, prop or the stage text is set by the look (set_look, or set_object look) and the stage layouts (set_object stage_layout).",
                  ["command": str], ["command"]),
             tool("open", "Show a presentation or playlist on the operator's screen (does not change what is live).",
                  ["presentation": str, "playlist": str]),
@@ -112,7 +112,7 @@ enum AssistantTools {
                  ["name": str, "kind": ["type": "string", "enum": ["countdown", "countdownToTime", "elapsed", "toNextService"]],
                   "minutes": ["type": "number"], "time": ["type": "string", "description": "HH:MM, 24 hour, for countdownToTime"]],
                  ["name", "kind"]),
-            tool("set_screen", "Add or change an output screen. Output is none, window, the name of a display, or blackmagic <n> (a DeckLink output by its number in get_show; add key to use that card's hardware keyer, fill on its first connector and key on its second), or blackmagic fill <n> key <m> (fill and key on two outputs, such as two connectors of a DeckLink Duo 2 or Quad 2; for lower thirds into an ATEM, set the ATEM's key to pre-multiplied), with an optional mode such as 1080p5994 (default 1080p2997), or ndi [name] (optionally with alpha), which sends the screen to the network as an NDI source. An NDI source or camera on the media layer is the live command \"ndi <source>\" or \"camera <name>\".",
+            tool("set_screen", "Add or change an output screen. Output is none, window, the name of a display, or blackmagic <n> (a DeckLink output by its number in get_show; add key to use that card's hardware keyer, fill on its first connector and key on its second), or blackmagic fill <n> key <m> (fill and key on two outputs, such as two connectors of a DeckLink Duo 2 or Quad 2; for lower thirds into an ATEM, set the ATEM's key to pre-multiplied), with an optional mode such as 1080p5994 (default 1080p2997), or ndi [name] (optionally with alpha), which sends the screen to the network as an NDI source. An NDI source or camera goes live with the live command \"ndi <source>\" or \"camera <name>\", on the video input layer (set_look's video layer picks the screens that show it).",
                  ["name": str, "role": ["type": "string", "enum": ["audience", "stage"]], "output": str, "enabled": bool,
                   "width": ["type": "integer", "description": "The screen's size in pixels (default 1920 by 1080), such as 2064 by 1032 for a 2:1 LED wall"],
                   "height": ["type": "integer"],
@@ -141,7 +141,7 @@ enum AssistantTools {
                  ["presentation": str, "path": ["type": "string", "description": "Full path to the chart file; omit to find the song's chart in ProPresenter's libraries or the Chord Charts folder"]], ["presentation"]),
             tool("set_song_key", "Set the key a song is played in. The stage display transposes its chord chart to it; a song without a chart yet keeps the key for when one is added. Empty key returns to the chart's key.",
                  ["presentation": str, "key": ["type": "string", "description": "C, Db, D, Eb, E, F, F#, G, Ab, A, Bb or B"]], ["presentation", "key"]),
-            tool("set_look", "Create or change a look (which layers each screen shows; called a mode in some older notes): for each audience screen, which layers it shows (media, slide, announcements, props (overlays), messages) and an optional theme.",
+            tool("set_look", "Create or change a look (which layers each screen shows; called a mode in some older notes): for each audience screen, which layers it shows (video: the video input layer, a live camera or NDI source under everything that Clear All leaves up; media; slide; announcements; props (overlays); messages) and an optional theme. Give video for the stream screen to keep the camera up there and leave it out for the projector. Layers stack bottom to top in that order; media covers video when the media layer has something. Looks saved before the video input layer existed show it wherever they show media.",
                  ["name": str,
                   "screens": ["type": "array", "items": ["type": "object", "properties": [
                       "screen": str, "layers": ["type": "array", "items": ["type": "string", "enum": Layer.allCases.map(\.rawValue)]],
@@ -997,6 +997,14 @@ enum AssistantTools {
         return Outcome(text: note, summary: "Set canvas \(saved.name) (\(saved.sizeText))")
     }
 
+    /// A layer by the name the tools use: its stored name, or "video_input", "input" or "camera" for the video input.
+    static func layer(named s: String) -> Layer? {
+        let k = s.lowercased().replacingOccurrences(of: " ", with: "_")
+        if ["video", "video_input", "videoinput", "input", "camera", "cameras"].contains(k) { return .videoInput }
+        if ["overlays", "overlay", "prop"].contains(k) { return .props }
+        return Layer(rawValue: k) ?? Layer.allCases.first { $0.rawValue.lowercased() == k }
+    }
+
     static func setLook(_ input: [String: Any]) throws -> Outcome {
         let store = Store.shared
         let name = input["name"] as? String ?? "Look"
@@ -1006,7 +1014,7 @@ enum AssistantTools {
             guard let screen = store.show.screens.first(where: { $0.name.caseInsensitiveCompare(sname) == .orderedSame }) else {
                 throw ToolError(message: "No screen called \(sname).")
             }
-            let layers = Set((entry["layers"] as? [String] ?? []).compactMap(Layer.init(rawValue:)))
+            let layers = Set((entry["layers"] as? [String] ?? []).compactMap(layer(named:)))
             // Keeps the screen's stage layout and lower third in this look (set_look used to wipe them).
             var sl = look.screens[screen.id] ?? ScreenLook()
             sl.layers = layers
@@ -1066,6 +1074,15 @@ enum AssistantTools {
         }
         if let n = live.nextSlide { d["next"] = n.slide.plainText }
         if let m = live.media { d["media"] = m.name }
+        if let v = live.videoInput {
+            // The bottom layer, under the media: the screens whose look shows it and that no media covers show it now.
+            let store = Store.shared
+            let showing = store.show.screens.filter { sc in
+                sc.role == .audience && sc.enabled && live.bottomPicture(forScreen: sc.id)?.isVideoInput == true
+            }.map(\.name)
+            d["video_input"] = ["source": v.name, "kind": v.kind.rawValue, "showing_on": showing,
+                                "clear_all_clears_it": Store.shared.show.clearAllClearsVideoInput] as [String: Any]
+        }
         if let a = AudioDeck.shared.playing {
             d["music"] = a.name
             d["music_level_db"] = Int(max(AudioDeck.shared.levels.0, AudioDeck.shared.levels.1))
@@ -1166,6 +1183,8 @@ enum AssistantTools {
                 case .ndi(let n, let a): out = "ndi \(n)" + (a ? " alpha" : "")
                 }
                 var d: [String: Any] = ["name": sc.name, "role": sc.role.rawValue, "output": out, "enabled": sc.enabled]
+                // The layers the current look shows on this screen, bottom to top (video is the video input layer).
+                if sc.role == .audience { d["layers"] = Layer.allCases.filter { Store.shared.currentLook.look(for: sc.id).layers.contains($0) }.map(\.rawValue) }
                 if let c = Store.shared.canvas(sc.canvasID) {
                     let p = sc.canvasPart ?? CanvasPart()
                     d["canvas"] = c.name; d["part"] = ["x": p.x, "y": p.y, "w": p.w, "h": p.h]

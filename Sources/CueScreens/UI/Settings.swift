@@ -435,6 +435,14 @@ struct LooksSettings: View {
                         }
                     }
                 }
+                Divider()
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Video input layer").bold()
+                    Toggle("Clear All clears this layer", isOn: Binding(get: { store.show.clearAllClearsVideoInput },
+                                                                         set: { v in store.editShow { $0.clearAllClearsVideoInput = v } }))
+                    Text("The video input layer sits under the media and plays a camera or NDI source. Off (the usual): Clear All and Clear to logo leave it up, so the camera stays live wherever a look shows it. Its own Clear button, and the clear input command, take it down.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 520, alignment: .leading)
+                }
             }
         }
     }

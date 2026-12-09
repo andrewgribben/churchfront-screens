@@ -12,7 +12,7 @@ enum ObjectTools {
     nonisolated static let collections: [(kind: String, key: String, what: String)] = [
         ("playlist", "playlists", "service orders"),
         ("theme", "themes", "text styles for slides: font, size, colour, box, background, effects"),
-        ("look", "looks", "what each screen shows: its layers, theme, stage layout and lower third"),
+        ("look", "looks", "what each screen shows: its layers (video: the video input layer under the media; media, slide, announcements, props, messages), theme, stage layout and lower third"),
         ("screen", "screens", "outputs (the friendly set_screen covers outputs and masks). Stage NDI uses stageNDIOrientation: landscape (default) or portrait"),
         ("stage_layout", "stageLayouts", "stage display designs. orientation is landscape (default, 1920x1080) or portrait (1080x1920). The Stage Canvas picker converts existing coordinates. Each item: kind (currentSlide, nextSlide, currentText, nextText, notes, clock, timer, stageMessage, groupName, nextGroup, playlistItem, videoCountdown, playback, screen: another screen's output, camera: a camera live), box {x,y,w,h on the layout canvas}, size, color, showChords, numbers, timerID, screenID (for screen), cameraID (for camera: the camera's id, from the broadcast tool's status; several cameras can show at once, and one also on the media layer runs once for both), and optional style (left out = built-in default): font (family), weight (100-900), hAlign (leading|center|trailing), vAlign (top|middle|bottom), uppercase, chordColor, chordScale (chords against the words, 0.7), fill (box behind), cornerRadius, borderColor, borderWidth, padding (8), labelColor (timer name, playback times), showLabel (timer name), overrunColor (timer past zero), accentColor (playback next section), prefix (text before, e.g. next group \"Next: \"), showKey (key beside the group name), clockFormat (e.g. h:mm, HH:mm:ss)"),
         ("prop", "props", "overlays: logos, bugs, full screen props"),
@@ -34,6 +34,7 @@ enum ObjectTools {
     nonisolated static let settings: [(key: String, what: String)] = [
         ("control", "MIDI, network control, Churchfront Tracks sync, guide track (the remote password is never shown or set here)"),
         ("logo", "the media shown by Clear to logo"),
+        ("clearAllClearsVideoInput", "true: Clear All and Clear to logo also take the video input layer (a camera or NDI source) down. false (the default): they leave it up, and clear input takes it down"),
         ("slideTransition", "the show's text transition"),
         ("mediaTransition", "the show's media transition"),
         ("typeThemes", "each presentation kind's default theme id"),

@@ -300,6 +300,7 @@ struct LookPicture: View {
 
     static func tint(_ l: Layer) -> Color {
         switch l {
+        case .videoInput: Signal.hex("#4F7F99")
         case .media: Signal.accentStrong
         case .slide: Signal.ink
         case .announcements: Signal.warning
@@ -379,6 +380,11 @@ struct LookCellInspector: View {
                         }
                         .frame(height: 26)
                     }
+                    // For the whole show, not this look: Clear All leaves the camera up unless this is on.
+                    Toggle("Clear All clears the video input", isOn: Binding(get: { store.show.clearAllClearsVideoInput },
+                                                                               set: { v in store.editShow { $0.clearAllClearsVideoInput = v } }))
+                        .font(Signal.sans(12)).controlSize(.small)
+                        .help("Off: Clear All and Clear to logo leave the video input layer (a camera or NDI source) up on every look that shows it. This setting is for the whole show.")
                 }
                 VStack(alignment: .leading, spacing: 10) {
                     if screen.role == .stage {

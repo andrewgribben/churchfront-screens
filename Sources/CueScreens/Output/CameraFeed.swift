@@ -271,6 +271,8 @@ enum CameraCaptures {
 /// the media layer's); the capture itself is the camera's `CameraCapture`, shared with anything else showing it.
 final class CameraFeed: @unchecked Sendable {
     static let shared = CameraFeed()
+    /// The video input layer's camera, held apart from the media layer's so each layer can show its own.
+    static let input = CameraFeed()
 
     private let lock = NSLock()
     private var held: CameraCapture?

@@ -95,6 +95,7 @@ button:active { transform: scale(.98); }
     <button class="b" data-c="clear all">Clear all</button>
     <button class="b" data-c="clear slide">Slide</button>
     <button class="b" data-c="clear media">Media</button>
+    <button class="b" data-c="clear input">Video input</button>
     <button class="b" data-c="clear props">Overlays</button>
     <button class="b" data-c="clear messages">Messages</button>
     <button class="b" data-c="clear announcements">Announcements</button>
