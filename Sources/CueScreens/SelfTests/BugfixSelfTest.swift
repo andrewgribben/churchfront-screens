@@ -3,6 +3,7 @@
 import Foundation
 import AppKit
 import CoreImage
+import CoreVideo
 import AVFoundation
 import Network
 import SwiftUI
@@ -39,6 +40,7 @@ enum BugfixSelfTest {
             await softLoops(check)
             playheads(check)
             await stillFrames(check)
+            portraitStage(check)
             editModeChanges(check)
             await securityGuards(check)
             await compatibility(check)
@@ -59,6 +61,140 @@ enum BugfixSelfTest {
     }
 
     private static func slide(_ s: String) -> Slide { .text(s) }
+
+    private static func portraitStage(_ check: (String, Bool) -> Void) {
+        let store = Store.shared, live = Live.shared
+        let originalShow = store.show, originalMedia = live.media
+        defer {
+            live.media = originalMedia
+            store.editShow { $0 = originalShow }
+        }
+
+        let projector = ScreenConfig(name: "Test projector", enabled: false)
+        let stream = ScreenConfig(name: "Test stream", enabled: false)
+        let background = RGBA(r: 0, g: 0, b: 1)
+        var layout = StageLayout(name: "Test multiview", background: background)
+        let cameraIDs = ["test:portrait-top", "test:portrait-second"]
+        let cameras = cameraIDs.map(CameraCaptures.capture)
+        for (camera, color) in zip(cameras, [CIColor(red: 1, green: 0, blue: 0), CIColor(red: 1, green: 1, blue: 1)]) {
+            var buffer: CVPixelBuffer?
+            CVPixelBufferCreate(kCFAllocatorDefault, 64, 36, kCVPixelFormatType_32BGRA,
+                                [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer)
+            if let buffer {
+                FrameCompositor.context.render(CIImage(color: color), to: buffer,
+                                               bounds: CGRect(x: 0, y: 0, width: 64, height: 36),
+                                               colorSpace: FrameCompositor.sRGB)
+            }
+            camera.retain()
+            camera.setTestFrame(buffer)
+        }
+        defer { for camera in cameras { camera.setTestFrame(nil); camera.release() } }
+        for (index, screen) in [nil, nil, projector.id, stream.id].enumerated() {
+            var item = StageItem(kind: screen == nil ? .camera : .screen,
+                                 box: Box(x: 736, y: 12 + Double(index) * 268, w: 448, h: 252),
+                                 size: 52)
+            item.screenID = screen
+            if screen == nil { item.cameraID = cameraIDs[index] }
+            layout.items.append(item)
+        }
+        var label = StageItem(kind: .clock, box: Box(x: 1216, y: 638, w: 340, h: 72), size: 48)
+        label.clockFormat = "'Projector'"
+        layout.items.append(label)
+        label.id = UUID()
+        label.box.y = 906
+        label.clockFormat = "'Stream'"
+        layout.items.append(label)
+        let legacy = layout
+        let encoder = JSONEncoder(), decoder = JSONDecoder()
+        let decodedLegacy = (try? encoder.encode(legacy)).flatMap { try? decoder.decode(StageLayout.self, from: $0) }
+        check("portraitStage.legacyLayout", decodedLegacy == legacy && decodedLegacy?.size == CGSize(width: 1920, height: 1080))
+
+        var stage = ScreenConfig(name: "Test multiview", role: .stage, output: .ndi(name: "Test multiview", alpha: false),
+                                 width: 1080, height: 1920, stageLayoutID: layout.id, enabled: false, lightsShare: "off")
+        let decodedScreen = (try? encoder.encode(stage)).flatMap { try? decoder.decode(ScreenConfig.self, from: $0) }
+        check("portraitStage.legacyNDIFallback", decodedScreen?.ndiOrientation == .landscape
+              && decodedScreen?.previewSize == CGSize(width: 1920, height: 1080))
+
+        layout.convert(to: .portrait)
+        let roundTrip = (try? encoder.encode(layout)).flatMap { try? decoder.decode(StageLayout.self, from: $0) }
+        check("portraitStage.portraitLayoutPersists", roundTrip == layout && layout.size == CGSize(width: 1080, height: 1920))
+        let boxes = layout.items.prefix(4).map { $0.box.rect }
+        check("portraitStage.stackedTiles",
+              layout.items.map(\.id) == legacy.items.map(\.id) && layout.items.map(\.screenID) == legacy.items.map(\.screenID)
+              && layout.items.compactMap(\.cameraID) == cameraIDs
+              && boxes.allSatisfy { abs($0.midX - 540) < 0.001 && abs($0.width / $0.height - 16.0 / 9) < 0.001 }
+              && zip(boxes, boxes.dropFirst()).allSatisfy { $0.maxY < $1.minY }
+              && layout.items.allSatisfy { CGRect(origin: .zero, size: layout.size).contains($0.box.rect) })
+        check("portraitStage.usesPortraitHeight", boxes.first!.minY < 200 && boxes.last!.maxY > 1720)
+        var repaired = originalShow
+        repaired.stageLayouts = [layout]
+        Defaults.repair(&repaired)
+        check("portraitStage.survivesLibraryRepair", repaired.stageLayouts == [layout])
+
+        let landscapeOutput = NDIOutputs.compositor(screenID: stage.id, format: stage.ndiOrientation, alpha: false)
+        stage.stageNDIOrientation = .portrait
+        let portraitScreen = (try? encoder.encode(stage)).flatMap { try? decoder.decode(ScreenConfig.self, from: $0) }
+        let portraitOutput = NDIOutputs.compositor(screenID: stage.id, format: stage.ndiOrientation, alpha: false)
+        var audience = projector
+        audience.stageNDIOrientation = .portrait
+        check("portraitStage.outputFormats", portraitScreen == stage && stage.previewAspect == 9.0 / 16
+              && stage.ndiOrientation == .portrait && audience.ndiOrientation == .landscape
+              && landscapeOutput.frameRate == 30 && portraitOutput.frameRate == 30)
+        let sink = NDISink(handle: nil, format: .landscape)
+        let landscapeKeepsStillAlive = sink.repeatStillEvery == 1
+        sink.setFormat(.portrait)
+        check("portraitStage.sendsStillFramesAtFullRate", landscapeKeepsStillAlive && sink.repeatStillEvery == nil)
+        store.editShow {
+            $0.screens = [stage, projector, stream]
+            $0.stageLayouts = [layout]
+        }
+        live.media = MediaRef(path: "#00ff00", kind: .color)
+
+        // Read the same BGRA buffer that NDI would get, with neither a sender nor a running timer.
+        typealias Pixel = SIMD3<UInt8>
+        func pixel(_ frame: CVPixelBuffer, _ x: Int, _ y: Int) -> Pixel? {
+            guard CVPixelBufferLockBaseAddress(frame, .readOnly) == kCVReturnSuccess else { return nil }
+            defer { CVPixelBufferUnlockBaseAddress(frame, .readOnly) }
+            guard let base = CVPixelBufferGetBaseAddress(frame) else { return nil }
+            let p = base.advanced(by: y * CVPixelBufferGetBytesPerRow(frame) + x * 4).assumingMemoryBound(to: UInt8.self)
+            return Pixel(p[2], p[1], p[0])
+        }
+        portraitOutput.refreshOverlay()
+        if let frame = portraitOutput.renderFrame() {
+            check("portraitStage.portraitBuffer", CVPixelBufferGetWidth(frame) == 1080 && CVPixelBufferGetHeight(frame) == 1920)
+            let samples = boxes.map { pixel(frame, Int($0.minX + 15), Int($0.minY + 15)) }
+            check("portraitStage.cameraTilesRender", Array(samples.prefix(2)) == [Pixel(255, 0, 0), Pixel(255, 255, 255)])
+            check("portraitStage.uprightContent",
+                  Array(samples.suffix(2)) == [Pixel(0, 255, 0), Pixel(0, 255, 0)]
+                  && pixel(frame, 0, 0) == Pixel(0, 0, 255) && pixel(frame, 1079, 1919) == Pixel(0, 0, 255))
+        } else {
+            check("portraitStage.portraitBuffer", false)
+            check("portraitStage.cameraTilesRender", false)
+            check("portraitStage.uprightContent", false)
+        }
+        landscapeOutput.refreshOverlay()
+        if let frame = landscapeOutput.renderFrame() {
+            check("portraitStage.portraitDesignFitsLandscape", pixel(frame, 0, 540) == Pixel(0, 0, 0)
+                  && pixel(frame, 960, 0) == Pixel(0, 0, 255))
+        } else {
+            check("portraitStage.portraitDesignFitsLandscape", false)
+        }
+        store.editShow { $0.stageLayouts = [legacy] }
+        landscapeOutput.refreshOverlay()
+        if let frame = landscapeOutput.renderFrame() {
+            check("portraitStage.landscapeBuffer", CVPixelBufferGetWidth(frame) == 1920 && CVPixelBufferGetHeight(frame) == 1080
+                  && pixel(frame, 751, 27) == Pixel(255, 0, 0) && pixel(frame, 0, 0) == Pixel(0, 0, 255))
+        } else {
+            check("portraitStage.landscapeBuffer", false)
+        }
+        portraitOutput.refreshOverlay()
+        if let frame = portraitOutput.renderFrame() {
+            check("portraitStage.mismatchedCanvasFits", pixel(frame, 0, 0) == Pixel(0, 0, 0)
+                  && pixel(frame, 0, 959) == Pixel(0, 0, 255))
+        } else {
+            check("portraitStage.mismatchedCanvasFits", false)
+        }
+    }
 
     // Bug 1: the live cue stays on its slide when the presentation changes.
     private static func cuesFollowEdits(_ check: (String, Bool) -> Void) async {
@@ -1087,7 +1223,7 @@ enum BugfixSelfTest {
         check("242.tiles", FrameCompositor.cameraTiles(layout).map { $0.0 } == ["test:tile"])
         store.editShow { $0.stageLayouts.append(layout) }
         // The drawn picture has a hole where the camera goes, and the background everywhere else.
-        if let cg = FrameCompositor.drawForTest(AnyView(OverlayStage(layoutID: layout.id)), scale: 0.25) {
+        if let cg = FrameCompositor.drawForTest(AnyView(OverlayStage(layout: layout)), scale: 0.25, designSize: layout.size) {
             func alpha(_ x: Int, _ y: Int) -> UInt8 {
                 var px = [UInt8](repeating: 0, count: 4)
                 let ctx = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
@@ -1100,9 +1236,8 @@ enum BugfixSelfTest {
             check("242.hole", false)
         }
         // A stage screen's output holds the camera while it shows the layout.
-        var screen = ScreenConfig(name: "Camera Tile Stage")
-        screen.role = .stage
-        screen.stageLayoutID = layout.id
+        // Disable the fixture screen so the app's previews don't also hold its camera.
+        let screen = ScreenConfig(name: "Camera Tile Stage", role: .stage, stageLayoutID: layout.id, enabled: false)
         store.editShow { $0.screens.append(screen) }
         Live.shared.stageLayouts[screen.id] = layout.id
         let c = FrameCompositor(screenID: screen.id, width: 320, height: 180, frameRate: 30, keying: false)

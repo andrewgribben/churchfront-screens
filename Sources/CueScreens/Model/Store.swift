@@ -247,6 +247,10 @@ final class Store {
     }
     func stageLayout(_ id: UUID?) -> StageLayout? { show.stageLayouts.first { $0.id == id } }
 
+    @MainActor func effectiveStageLayout(for screen: ScreenConfig?) -> StageLayout {
+        stageLayout(stageLayoutID(for: screen)) ?? show.stageLayouts.first ?? Defaults.stageLayout()
+    }
+
     // MARK: Editing
 
     /// Marks the slides whose cues changed with who changed them, unless the change sets it itself.
@@ -340,11 +344,19 @@ final class Store {
     func showChanged() {
         if show.softLoops != lastShow.softLoops { SoftLoop.shared.setEnabled(show.softLoops) }
         let before = lastShow
+        let ndiSizeChanged = show.screens.contains { screen in
+            guard case .ndi = screen.output,
+                  let old = before.screens.first(where: { $0.id == screen.id }) else { return false }
+            return old.ndiOrientation != screen.ndiOrientation
+        }
         if undoPaused == 0 { Self.stampSteps(&show, from: before) }
         recordUndo("show", name: ChangeEntry.describe(before, show), before: Snapshot(show: before, presentations: presentations)) { $0.restoreShow(before) }
         lastShow = show
         showDirty = true
-        onMain { Live.shared.playlistsChanged() }     // playlist item indexes follow their items
+        onMain {
+            Live.shared.playlistsChanged()     // playlist item indexes follow their items
+            if ndiSizeChanged { OutputWindows.shared.syncNDI() }
+        }
         scheduleSave()
         Store.changed?(.show)
     }
@@ -418,6 +430,7 @@ final class Store {
             if let now = show.screens.first(where: { $0.id == s.screens[i].id }) {
                 s.screens[i].output = now.output
                 s.screens[i].enabled = now.enabled
+                s.screens[i].stageNDIOrientation = now.stageNDIOrientation
                 s.screens[i].lightsShare = now.lightsShare
             } else {
                 s.screens[i].output = .none
@@ -665,7 +678,7 @@ extension Store {
     /// The web remote's password lives in the login keychain, like the API keys. One saved in the app's
     /// preferences by an earlier version moves over on first load.
     static func loadRemotePassword() -> String {
-        if let old = UserDefaults.standard.string(forKey: "remotePassword") {
+        if !Keychain.isTest, let old = UserDefaults.standard.string(forKey: "remotePassword") {
             if !old.isEmpty { Keychain.set(Keychain.webRemote, old) }
             UserDefaults.standard.removeObject(forKey: "remotePassword")
         }

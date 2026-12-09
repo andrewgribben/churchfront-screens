@@ -223,6 +223,14 @@ final class CameraCapture: NSObject, @unchecked Sendable, AVCaptureVideoDataOutp
         lock.lock(); defer { lock.unlock() }
         return last
     }
+
+    #if DEBUG
+    func setTestFrame(_ buffer: CVPixelBuffer?) {
+        precondition(deviceID.hasPrefix("test:"))
+        lock.lock(); defer { lock.unlock() }
+        last = buffer
+    }
+    #endif
 }
 
 /// Every camera's capture, made the first time something asks and kept for the app's life (preview

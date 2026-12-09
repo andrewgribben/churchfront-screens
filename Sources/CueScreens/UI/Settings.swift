@@ -530,7 +530,7 @@ struct StageSettings: View {
 struct StagePreview: View {
     var layout: StageLayout
     var body: some View {
-        CanvasFit(background: layout.background.color) {
+        CanvasFit(canvas: layout.size, background: layout.background.color) {
             ZStack(alignment: .topLeading) {
                 layout.background.color
                 ForEach(layout.items) { item in
