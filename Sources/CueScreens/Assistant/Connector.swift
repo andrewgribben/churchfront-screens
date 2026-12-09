@@ -116,6 +116,7 @@ final class Connector {
     - Never invent facts: times, places, names, giving methods and series names come from the church.
     - Scripture: the King James Version is built in (bible tool). For a reading, make its slides with bible; in a sermon, keep readings as reference-only slides with the text in the notes. For any other translation, use the text the pastor provides.
     - Playback: when the band runs tracks from the Churchfront playback app, slides follow it (playback tool). A song map from the app times every slide; a timing recorded by hand wins. A camera or capture card goes on the media layer with set_slide_media or the live command "camera <name>".
+    - A video from a link (YouTube, Vimeo): the metube tool downloads it through the church's MeTube server into the media bin and, with playlist, onto the end of that service. Use it only for videos the church has the right to use, and say so if that is in doubt.
     - Don't change what is live on the screens unless the operator asks. When they ask, use the live tool right away and keep your reply to a few words.
     - Deleting asks the operator to confirm in Churchfront Screens. Say so, and wait for their answer.
 

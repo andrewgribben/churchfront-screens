@@ -146,6 +146,7 @@ struct MediaPane: View {
     @AppStorage("mediaSource") private var sourceKey = "bin"
     @AppStorage("mediaTileWidth") private var tileWidth = 150.0
     @AppStorage("mediaList") private var asList = false
+    @AppStorage(MeTube.addressKey) private var metubeAddress = ""
     @State private var kind: Kind = .all
     @State private var search = ""
     @State private var expanded: Set<String> = []
@@ -283,6 +284,7 @@ struct MediaPane: View {
             }
             Menu {
                 Button("Add files…") { pick() }
+                if MeTube.parse(metubeAddress) != nil { Button("Video from a link…") { fromLink() } }
                 Button("App window…") { pickingWindow = true }
                 Divider()
                 Button("New collection") { newCollection() }
@@ -607,6 +609,23 @@ struct MediaPane: View {
         panel.allowsMultipleSelection = true
         panel.allowedContentTypes = [.image, .movie, .audio]
         if panel.runModal() == .OK { add(panel.urls) }
+    }
+
+    /// Downloads a link's video through MeTube into the bin (and the open collection), in the background.
+    private func fromLink() {
+        guard let link = askForName("Video from a link", "MeTube downloads it and it shows here when it's ready.", "") else { return }
+        let source = source
+        Live.shared.log("MeTube: downloading \(link)")
+        Task { @MainActor in
+            do {
+                let refs = try await MeTube.fetch(link)
+                if case .collection(let id) = source { addTo(id, refs) }
+                Live.shared.log("MeTube: added \(refs.map(\.name).joined(separator: ", "))")
+            } catch {
+                Live.shared.log("MeTube: \(error.localizedDescription)")
+                let a = NSAlert(); a.messageText = "The video wasn't downloaded"; a.informativeText = error.localizedDescription; a.runModal()
+            }
+        }
     }
 
     private func linkFolder() {

@@ -5,6 +5,12 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 
 ## Unreleased
 
+### Added
+- Video from a link: the app sends a link to the church's own MeTube server, waits for the download and brings the
+  file into the library's Media folder. Media, +, Video from a link, or the `metube` tool for Claude, which can also
+  add the video to a playlist. Off until a MeTube address is set in Settings, General, MeTube.
+- `Tools/dev/metube_mock.py` and `Tools/dev/metube_test.sh` check it against a stand-in server.
+
 ## 0.2.0 - 2026-12-01
 
 ### Added
