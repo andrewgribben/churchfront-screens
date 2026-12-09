@@ -208,6 +208,9 @@ struct Sidebar: View {
 
             HStack {
                 Menu {
+                    Button { NewItems.searchSong() } label: { Label("Search for a song…", systemImage: "magnifyingglass") }
+                    Button { NewItems.pasteSong() } label: { Label("Paste song lyrics…", systemImage: "doc.on.clipboard") }
+                    Divider()
                     ForEach(PresentationKind.allCases, id: \.self) { k in
                         Button { newPresentation(k) } label: { Label("New \(k.title)", systemImage: k.icon) }
                     }
@@ -215,7 +218,7 @@ struct Sidebar: View {
                     Button("New playlist") { newPlaylist() }
                 } label: { Image(systemName: "plus") }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .help("New song, message, announcement, scripture, other or playlist")
+                .help("Search for a song, or make a new message, announcement, scripture, other or playlist")
                 Button { if ui.allows(.editLibrary) { ui.showImport = true } } label: { Image(systemName: "square.and.arrow.down") }
                     .help("Import ProPresenter, text, ChordPro or OpenLyrics files, pictures, PDFs and exported playlists")
                 Button { export(picks) } label: { Image(systemName: "square.and.arrow.up") }
@@ -253,7 +256,7 @@ struct Sidebar: View {
             }
             Button { kind.map(newPresentation) ?? newPlaylist() } label: { Image(systemName: "plus").font(.system(size: 10, weight: .semibold)) }
                 .buttonStyle(.plain).foregroundStyle(Signal.inkMuted)
-                .help(kind.map { "New \($0.title.lowercased())" } ?? "New playlist")
+                .help(kind.map { $0 == .song ? "Search for a song" : "New \($0.title.lowercased())" } ?? "New playlist")
         }
     }
 
@@ -873,13 +876,34 @@ enum NewItems {
     static var ui: UIState { UIState.shared }
     static var store: Store { Store.shared }
 
+    /// The New Song sheet, opened on search.
+    static func searchSong() { newSong(onWords: false) }
+    /// The New Song sheet, opened on the words for pasting or typing lyrics.
+    static func pasteSong() { newSong(onWords: true) }
+
+    /// The sheet hangs off the operator window, so that window comes to the front (reopened if it was closed)
+    /// and the app is made active first. Otherwise, opened from the menu bar while another of our windows or
+    /// another app was in front, the sheet would appear on a window that stays behind it.
+    private static func newSong(onWords: Bool) {
+        guard ui.allows(.editLibrary) else { return }
+        OperatorWindow.bringForward()
+        askForSong(onWords: onWords)
+    }
+
+    /// Sets the sheet to show, on search or on the words. An open sheet stays as it is.
+    static func askForSong(onWords: Bool) {
+        guard !ui.showLyricPaste else { return }
+        ui.newSongOnWords = onWords
+        ui.showLyricPaste = true
+    }
+
     /// A new presentation of a type, started the way that type is made:
     /// a song from its lyrics, scripture from the Bible, the rest with the
     /// groups they usually have.
     static func presentation(_ kind: PresentationKind) {
         guard ui.allows(.editLibrary) else { return }
         switch kind {
-        case .song: ui.newSongOnWords = false; ui.showLyricPaste = true; return
+        case .song: searchSong(); return
         case .scripture: ui.showBible = true; return
         default: break
         }

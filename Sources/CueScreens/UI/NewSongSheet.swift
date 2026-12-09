@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// The New Song sheet, in two steps. It opens on search: one box for the title and artist, Return or Search
@@ -48,6 +49,7 @@ struct NewSongSheet: View {
         }
         .padding(20)
         .frame(width: step == .search ? 680 : 920)
+        .background(SheetToFront())
     }
 
     // MARK: Search
@@ -323,5 +325,42 @@ struct NewSongSheet: View {
         let p = SongShaper.song(shaped.text, name: name.trimmingCharacters(in: .whitespaces), ccli: c)
         store.update(p)
         open(p)
+    }
+}
+
+/// The operator window, which the library's sheets hang off.
+@MainActor
+enum OperatorWindow {
+    static var window: NSWindow? { NSApp.windows.first { $0.title == "Churchfront Screens" && $0.sheetParent == nil } }
+
+    /// Makes the app active and puts the operator window in front and key, out of the Dock or reopened if it
+    /// was closed, so a sheet opened on it is the front window.
+    static func bringForward() {
+        NSApp.activate(ignoringOtherApps: true)
+        guard let w = window, w.isVisible || w.isMiniaturized else { DesignWindow.shared.opener?(id: "main"); return }
+        if w.isMiniaturized { w.deminiaturize(nil) }
+        w.makeKeyAndOrderFront(nil)
+    }
+}
+
+/// Put inside a sheet: once the sheet has its window, the window it hangs off comes to the front and the
+/// sheet takes the keyboard, so the sheet never opens behind another window or without focus.
+struct SheetToFront: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { Probe() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    final class Probe: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let sheet = window else { return }
+            DispatchQueue.main.async {
+                // Only a sheet on a window: the view drawn on its own (off screen, in a test) is left alone.
+                guard let parent = sheet.sheetParent else { return }
+                NSApp.activate(ignoringOtherApps: true)
+                if parent.isMiniaturized { parent.deminiaturize(nil) }
+                parent.orderFront(nil)
+                sheet.makeKeyAndOrderFront(nil)
+            }
+        }
     }
 }

@@ -161,6 +161,18 @@ extension BugfixSelfTest {
             drew = rep.pixelsWide > 0
         }
         check("song.sheet.draws", drew)
+
+        // Every add control and the File menu lead to the same sheet: search first, or the words for pasting.
+        // (Bringing the window forward is left out here so the test never takes the screen.)
+        let ui = UIState.shared
+        let was = (ui.showLyricPaste, ui.newSongOnWords)
+        ui.showLyricPaste = false; NewItems.askForSong(onWords: false)
+        check("song.add.searchFirst", ui.showLyricPaste && !ui.newSongOnWords)
+        NewItems.askForSong(onWords: true)
+        check("song.add.openSheetKept", ui.showLyricPaste && !ui.newSongOnWords)
+        ui.showLyricPaste = false; NewItems.askForSong(onWords: true)
+        check("song.add.paste", ui.showLyricPaste && ui.newSongOnWords)
+        (ui.showLyricPaste, ui.newSongOnWords) = was
         win.contentView = nil
 
         // A test copy keeps keys in memory, away from the operator's login keychain.

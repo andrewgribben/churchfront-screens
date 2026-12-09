@@ -38,6 +38,8 @@ struct PlaylistBin: View {
                 Button { newFolder() } label: { Image(systemName: "folder.badge.plus").font(.system(size: 11)) }
                     .buttonStyle(.plain).foregroundStyle(Signal.inkMuted).help("New folder")
                 Menu {
+                    Button { NewItems.searchSong() } label: { Label("Search for a song…", systemImage: "magnifyingglass") }
+                    Divider()
                     Button("New playlist") { NewItems.playlist() }
                     Button("New folder") { newFolder() }
                     Divider()
@@ -45,7 +47,7 @@ struct PlaylistBin: View {
                     Button("Add placeholder to this playlist", action: addPlaceholder)
                 } label: { Image(systemName: "plus").font(.system(size: 11, weight: .semibold)) }
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).foregroundStyle(Signal.inkMuted).fixedSize()
-                    .help("New playlist or folder, or add to this playlist")
+                    .help("Search for a song, make a playlist or folder, or add to this playlist")
             }
             .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 2)
             // Native selection, not tap handlers: in a reorderable list a tap can be taken for a drag.

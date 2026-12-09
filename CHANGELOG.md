@@ -17,6 +17,11 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   nothing is found or the search fails. Picking a result, Paste lyrics or Type it in moves on to checking the
   slides. File > Search for a Song (Shift-Command-N) and the library's new song button open it; File > New Song
   from Lyrics opens straight on pasting.
+- The library's + menu starts with Search for a song… and Paste song lyrics…, the playlists + menu with Search for a
+  song…, and the Songs heading's + searches. Every way in brings the main window to the front (reopening it if it was
+  closed, or out of the Dock) and makes the app active before the sheet opens, and the sheet takes the keyboard with
+  the search box focused. Before, opened while another app's window was in front, the sheet hung off a main window
+  that stayed behind it, and with the main window closed nothing appeared.
 - `CUESCREENS_BRIDGE_FILE=<path>` on the app and on `cuescreens-mcp`: a test copy serves the Claude connector
   through its own bridge file, leaving the installed app's connector alone.
 - Assistant and connector: `search_lyrics`, and `lyrics_match` / `lyrics` / `lines_per_slide` / `duplicate` on
