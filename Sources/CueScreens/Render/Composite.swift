@@ -2,8 +2,9 @@ import SwiftUI
 
 /// Everything one screen shows, layer by layer, following the current look.
 /// Layers stack bottom to top: video input, media, slide, announcements, props, messages.
-/// The video input layer shares the media layer's place: it shows there whenever the media layer has nothing,
-/// so media (a slide's background, a video) covers it and uncovers it with the media layer's own fades.
+/// The video input layer sits under the media layer and changes with the media layer's fades: solid media (a
+/// photo, a video) covers it, and media with see-through parts (a logo on a transparent background) is drawn
+/// over it, so the camera shows through those parts (`Live.bottomLayers`).
 struct ScreenComposite: View {
     var screenID: UUID
     @State private var live = Live.shared
@@ -33,9 +34,8 @@ struct ScreenComposite: View {
         let screen = store.show.screens.first { $0.id == screenID }
         let fade = Animation.easeInOut(duration: (screen?.slideTransition ?? store.show.slideTransition).seconds)
         let canvas = store.mediaCanvas(forScreen: screen?.id)
-        let bottom = live.bottomPicture(look: look, canvas: canvas)
-        let shownMedia = bottom?.media
-        let mediaLayer = bottom?.isVideoInput == false ? shownMedia : nil
+        let layers = live.bottomLayers(look: look, canvas: canvas)
+        let bottom = layers.media == nil && layers.input == nil ? nil : BottomPictures(media: layers.media, input: layers.input)
         let ownCanvasMedia = canvas.map { live.canvasMedia[$0.id] != nil } ?? false
         let slideShown = slideItem(look)
         let announce = announcementItem(look)
@@ -45,12 +45,19 @@ struct ScreenComposite: View {
             // words and overlays below stay on the 1920 by 1080 design, fitted.
             CanvasCover {
                 // Each layer changes with its own transition.
-                LayerTransition(key: shownMedia.map { AnyHashable($0.id) }, item: shownMedia,
-                                transition: ownMedia ?? live.mediaTransitionNow, opaque: true) { m in
-                    if let canvas, mediaLayer != nil {
-                        CanvasPartView(media: m, canvas: canvas, part: screen?.canvasPart ?? CanvasPart(), ownMedia: ownCanvasMedia)
-                    } else {
-                        MediaLayerView(media: m, usesLivePlayer: m.id != store.show.logo?.id || live.media != nil)
+                // The video input and the media over it change as one picture, so a logo coming in or going
+                // out over the camera fades just the logo: the camera underneath stays whole throughout.
+                LayerTransition(key: bottom?.key, item: bottom,
+                                transition: ownMedia ?? live.mediaTransitionNow, opaque: true) { b in
+                    ZStack {
+                        if let v = b.input { MediaLayerView(media: v) }
+                        if let m = b.media {
+                            if let canvas {
+                                CanvasPartView(media: m, canvas: canvas, part: screen?.canvasPart ?? CanvasPart(), ownMedia: ownCanvasMedia)
+                            } else {
+                                MediaLayerView(media: m, usesLivePlayer: m.id != store.show.logo?.id || live.media != nil)
+                            }
+                        }
                     }
                 }
             }
@@ -63,14 +70,14 @@ struct ScreenComposite: View {
                     if let lt = s.lowerThird {
                         LowerThirdView(design: lt, words: s.slide.plainText).environment(\.buildStart, s.start)
                     } else {
-                        SlideCanvas(slide: s.slide, theme: s.theme, drawThemeBackground: shownMedia == nil, live: true)
+                        SlideCanvas(slide: s.slide, theme: s.theme, drawThemeBackground: bottom == nil, live: true)
                             .environment(\.buildStart, s.start)
                             .environment(\.buildClicks, s.clicks)
                     }
                 }
                 LayerTransition(key: announce?.key, item: announce, transition: ownWords ?? live.announceTransitionNow, opaque: false,
                                 exitLength: { $0.outLength }) { s in
-                    SlideCanvas(slide: s.slide, theme: s.theme, drawThemeBackground: shownMedia == nil, live: true)
+                    SlideCanvas(slide: s.slide, theme: s.theme, drawThemeBackground: bottom == nil, live: true)
                         .environment(\.buildStart, s.start)
                 }
                 if look.layers.contains(.props) {
@@ -129,6 +136,13 @@ struct ScreenComposite: View {
         if look.themeID != nil, let own = store.theme(p.streamThemeID) { return own }
         return store.theme(look.themeID).map { store.withBuild($0, of: p) } ?? store.theme(for: p)
     }
+}
+
+/// The bottom of a screen: the media layer's picture and, under it, the video input when that shows.
+struct BottomPictures: Equatable {
+    var media: MediaRef?
+    var input: MediaRef?
+    var key: AnyHashable { AnyHashable([media?.id, input?.id]) }
 }
 
 /// A slide as one layer shows it.

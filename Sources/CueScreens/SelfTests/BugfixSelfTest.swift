@@ -51,6 +51,7 @@ enum BugfixSelfTest {
             recordingsFolder(check)
             mediaBinInputs(check)
             await videoInputLayer(check)
+            await transparentMediaOverInput(check)
             await songSearch(check)
             await meTube(check)
             r["failed"] = r.filter { ($0.value as? Bool) == false }.map(\.key).sorted()
@@ -1374,6 +1375,111 @@ enum BugfixSelfTest {
     /// The video input layer: a camera under the media that Clear All leaves up (unless the show says otherwise),
     /// that media covers and uncovers, that looks show or leave out, and that older shows' looks gain where they
     /// showed media.
+    /// Media with see-through parts (a logo PNG on a transparent background) lets the video input show through
+    /// them; solid media (a photo, a JPG, a solid color) still covers it. Checks what decides it, what get_now
+    /// reports, and the pixels an output sends.
+    @MainActor private static func transparentMediaOverInput(_ check: (String, Bool) -> Void) async {
+        let store = Store.shared, live = Live.shared
+        guard let screen = store.show.screens.first(where: { $0.role == .audience }),
+              let li = store.show.looks.firstIndex(where: { $0.id == store.currentLook.id }) else {
+            check("247.setup", false); return
+        }
+        let beforeLook = store.show.looks[li]
+        let beforeSetting = store.show.clearAllClearsVideoInput
+        live.perform(.clearAll, source: "test")
+        live.perform(.clear(.videoInput), source: "test")
+        store.editShow { $0.clearAllClearsVideoInput = false; $0.looks[li].screens[screen.id] = ScreenLook(layers: [.videoInput, .media, .slide]) }
+
+        // Made-up pictures: a red square on a transparent background, and a solid blue one as PNG and JPEG.
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("screens-transparent-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        func write(_ name: String, type: String, draw: (CGContext) -> Void) -> MediaRef {
+            let url = dir.appendingPathComponent(name)
+            if let ctx = CGContext(data: nil, width: 320, height: 180, bitsPerComponent: 8, bytesPerRow: 0, space: FrameCompositor.sRGB,
+                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+                ctx.clear(CGRect(x: 0, y: 0, width: 320, height: 180))
+                draw(ctx)
+                if let img = ctx.makeImage(), let dest = CGImageDestinationCreateWithURL(url as CFURL, type as CFString, 1, nil) {
+                    CGImageDestinationAddImage(dest, img, nil)
+                    CGImageDestinationFinalize(dest)
+                }
+            }
+            return MediaRef(path: url.path, kind: .image)
+        }
+        let logo = write("logo.png", type: "public.png") { $0.setFillColor(red: 1, green: 0, blue: 0, alpha: 1); $0.fill(CGRect(x: 110, y: 40, width: 100, height: 100)) }
+        let solidPNG = write("solid.png", type: "public.png") { $0.setFillColor(red: 0, green: 0, blue: 1, alpha: 1); $0.fill(CGRect(x: 0, y: 0, width: 320, height: 180)) }
+        let solidJPG = write("solid.jpg", type: "public.jpeg") { $0.setFillColor(red: 0, green: 0, blue: 1, alpha: 1); $0.fill(CGRect(x: 0, y: 0, width: 320, height: 180)) }
+        check("247.coverage", !MediaCoverage.covers(logo) && MediaCoverage.covers(solidPNG) && MediaCoverage.covers(solidJPG)
+              && MediaCoverage.covers(MediaRef(path: "#203040", kind: .color)) && !MediaCoverage.covers(MediaRef(path: "#20304080", kind: .color)))
+        // A solid picture fitted inside the canvas with bars leaves the bars see-through.
+        var fitted = solidJPG
+        var fit = MediaAdjust()
+        fit.scaling = .fit
+        fit.zoom = 0.5
+        fitted.adjust = fit
+        check("247.fittedBarsShowThrough", !MediaCoverage.covers(fitted))
+
+        // A green camera on the video input.
+        let cam = MediaRef(path: "camera:test:transparent", kind: .camera, loop: true, muted: true)
+        let capture = CameraCaptures.capture("test:transparent")
+        var buffer: CVPixelBuffer?
+        CVPixelBufferCreate(kCFAllocatorDefault, 64, 36, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer)
+        if let buffer {
+            FrameCompositor.context.render(CIImage(color: CIColor(red: 0, green: 1, blue: 0)), to: buffer,
+                                           bounds: CGRect(x: 0, y: 0, width: 64, height: 36), colorSpace: FrameCompositor.sRGB)
+        }
+        live.perform(.playVideoInput(cam), source: "test")
+        capture.setTestFrame(buffer)
+
+        typealias Pixel = SIMD3<UInt8>
+        func pixel(_ frame: CVPixelBuffer, _ x: Int, _ y: Int) -> Pixel? {
+            guard CVPixelBufferLockBaseAddress(frame, .readOnly) == kCVReturnSuccess else { return nil }
+            defer { CVPixelBufferUnlockBaseAddress(frame, .readOnly) }
+            guard let base = CVPixelBufferGetBaseAddress(frame) else { return nil }
+            let p = base.advanced(by: y * CVPixelBufferGetBytesPerRow(frame) + x * 4).assumingMemoryBound(to: UInt8.self)
+            return Pixel(p[2], p[1], p[0])
+        }
+        func near(_ p: Pixel?, _ q: Pixel) -> Bool {
+            guard let p else { return false }
+            return zip([p.x, p.y, p.z], [q.x, q.y, q.z]).allSatisfy { abs(Int($0) - Int($1)) < 12 }
+        }
+        // A fresh output each time, so its first picture shows at once with no transition.
+        func frame() -> CVPixelBuffer? {
+            let c = FrameCompositor(screenID: screen.id, width: 320, height: 180, frameRate: 30, keying: false)
+            c.refreshOverlay()
+            return c.renderFrame()
+        }
+        func showing() -> Bool {
+            ((AssistantTools.liveState()["video_input"] as? [String: Any])?["showing_on"] as? [String])?.contains(screen.name) == true
+        }
+
+        // The logo over the camera: the camera shows around it, and get_now says so.
+        live.perform(.playMedia(logo), source: "test")
+        let layers = live.bottomLayers(forScreen: screen.id)
+        check("247.transparentShowsThrough", layers.media?.path == logo.path && layers.input?.path == cam.path)
+        check("247.getNowTransparent", showing())
+        let f1 = frame()
+        check("247.outputCameraAroundLogo", f1.map { near(pixel($0, 10, 10), Pixel(0, 255, 0)) && near(pixel($0, 160, 90), Pixel(255, 0, 0)) } == true)
+
+        // Solid media still covers it, as a PNG and as a JPEG.
+        for (name, m) in [("PNG", solidPNG), ("JPG", solidJPG)] {
+            live.perform(.playMedia(m), source: "test")
+            check("247.solid\(name)Covers", live.bottomLayers(forScreen: screen.id).input == nil && !showing())
+            check("247.outputSolid\(name)", frame().map { near(pixel($0, 10, 10), Pixel(0, 0, 255)) && near(pixel($0, 160, 90), Pixel(0, 0, 255)) } == true)
+        }
+        // A look without the video input leaves it out under a transparent logo too.
+        live.perform(.playMedia(logo), source: "test")
+        store.editShow { $0.looks[li].screens[screen.id] = ScreenLook(layers: [.media, .slide]) }
+        check("247.lookExcludes", live.bottomLayers(forScreen: screen.id).input == nil
+              && frame().map { near(pixel($0, 10, 10), Pixel(0, 0, 0)) } == true)
+
+        live.perform(.clearAll, source: "test")
+        live.perform(.clear(.videoInput), source: "test")
+        capture.setTestFrame(nil)
+        store.editShow { $0.looks[li] = beforeLook; $0.clearAllClearsVideoInput = beforeSetting }
+    }
+
     @MainActor private static func videoInputLayer(_ check: (String, Bool) -> Void) async {
         let store = Store.shared, live = Live.shared
         guard let screen = store.show.screens.first(where: { $0.role == .audience }),

@@ -563,15 +563,27 @@ final class Live {
         if was?.kind == .camera, m.kind != .camera { later(overlap) { if self.videoInput?.kind != .camera { CameraFeed.input.stop() } } }
     }
 
-    /// What sits at the bottom of an audience screen: the media layer's picture (its canvas's media, the main
-    /// media or the logo) when its look shows media and there is one, else the video input when its look shows
-    /// that. So media covers the video input, and clearing the media uncovers it.
+    /// The bottom of an audience screen: the media layer's picture (its canvas's media, the main media or the
+    /// logo) when its look shows media and there is one, and under it the video input when its look shows that
+    /// and the media doesn't cover the whole canvas with solid pixels (`MediaCoverage`). So a photo or a video
+    /// covers the video input, a logo on a transparent background lets it show through, and clearing the media
+    /// uncovers it.
+    func bottomLayers(look: ScreenLook, canvas: MediaCanvas?) -> (media: MediaRef?, input: MediaRef?) {
+        var m: MediaRef? = nil
+        if look.layers.contains(.media) { m = canvas.map({ media(onCanvas: $0) }) ?? (media ?? (logo ? store.show.logo : nil)) }
+        guard look.layers.contains(.videoInput), let v = videoInput, m.map({ !MediaCoverage.covers($0) }) ?? true else { return (m, nil) }
+        return (m, v)
+    }
+
+    func bottomLayers(forScreen id: UUID) -> (media: MediaRef?, input: MediaRef?) {
+        bottomLayers(look: store.liveLook(for: id), canvas: store.mediaCanvas(forScreen: id))
+    }
+
+    /// The topmost of the bottom pictures: the media when there is some, else the video input showing.
     func bottomPicture(look: ScreenLook, canvas: MediaCanvas?) -> (media: MediaRef, isVideoInput: Bool)? {
-        if look.layers.contains(.media), let m = canvas.map({ media(onCanvas: $0) }) ?? (media ?? (logo ? store.show.logo : nil)) {
-            return (m, false)
-        }
-        if look.layers.contains(.videoInput), let v = videoInput { return (v, true) }
-        return nil
+        let b = bottomLayers(look: look, canvas: canvas)
+        if let m = b.media { return (m, false) }
+        return b.input.map { ($0, true) }
     }
 
     func bottomPicture(forScreen id: UUID) -> (media: MediaRef, isVideoInput: Bool)? {

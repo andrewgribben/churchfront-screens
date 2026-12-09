@@ -1075,10 +1075,11 @@ enum AssistantTools {
         if let n = live.nextSlide { d["next"] = n.slide.plainText }
         if let m = live.media { d["media"] = m.name }
         if let v = live.videoInput {
-            // The bottom layer, under the media: the screens whose look shows it and that no media covers show it now.
+            // The bottom layer, under the media: the screens whose look shows it and whose media doesn't cover it
+            // (none, or media with see-through parts) show it now.
             let store = Store.shared
             let showing = store.show.screens.filter { sc in
-                sc.role == .audience && sc.enabled && live.bottomPicture(forScreen: sc.id)?.isVideoInput == true
+                sc.role == .audience && sc.enabled && live.bottomLayers(forScreen: sc.id).input != nil
             }.map(\.name)
             d["video_input"] = ["source": v.name, "kind": v.kind.rawValue, "showing_on": showing,
                                 "clear_all_clears_it": Store.shared.show.clearAllClearsVideoInput] as [String: Any]
