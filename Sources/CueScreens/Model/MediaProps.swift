@@ -6,12 +6,20 @@ import AVFoundation
 ///
 /// The prop holds one media element named after the file. A 16:9 file, or one too big for the canvas at its own
 /// size, fills the canvas (fitted to its own shape, so nothing is cropped or stretched); anything smaller keeps its
-/// own pixel size, centred. Pictures keep their transparency; videos play muted and loop. After that it is an
-/// ordinary prop: moved and sized in Settings > Overlays, toggled from the Overlays panel.
+/// own pixel size, centred. Pictures keep their transparency; videos play muted and loop. A camera, NDI source or
+/// window becomes a picture-in-picture: 640x360 in the bottom-right corner, with rounded corners and a thin white
+/// border. After that it is an ordinary prop: moved and sized in Settings > Overlays, toggled from the Overlays panel.
 @MainActor
 enum MediaProps {
-    /// Only files make props: cameras, NDI, windows, colours and sounds don't.
-    nonisolated static func canMake(_ m: MediaRef) -> Bool { m.kind == .image || m.kind == .video }
+    /// Pictures, videos and live sources (cameras, NDI, windows) make props; colours and sounds don't.
+    nonisolated static func canMake(_ m: MediaRef) -> Bool { m.kind == .image || m.kind == .video || isLive(m) }
+
+    nonisolated static func isLive(_ m: MediaRef) -> Bool { m.kind == .camera || m.kind == .ndi || m.kind == .window }
+
+    /// A live source's box: 16:9, a third of the canvas wide, in the bottom-right corner inside a margin.
+    nonisolated static let pipBox = Box(x: 1920 - 640 - 48, y: 1080 - 360 - 48, w: 640, h: 360)
+    nonisolated static let pipCornerRadius = 16.0
+    nonisolated static let pipBorderWidth = 3.0
 
     /// The file's picture size in pixels, turned upright; nil when it can't be read.
     static func pixelSize(_ m: MediaRef) async -> CGSize? {
@@ -45,14 +53,15 @@ enum MediaProps {
         return Box(x: (cw - w) / 2, y: (ch - h) / 2, w: w, h: h)
     }
 
-    /// The name a prop made from `m` takes: the file's name without its extension.
+    /// The name a prop made from `m` takes: the file's name without its extension, or a live source's name.
     nonisolated static func name(for m: MediaRef) -> String {
+        if isLive(m) { return m.name.isEmpty ? "Prop" : m.name }
         let stem = ((m.path as NSString).lastPathComponent as NSString).deletingPathExtension
         return stem.isEmpty ? "Prop" : stem
     }
 
     /// A prop holding `m`, sized as `box(for:)` says. Not yet in the show.
-    nonisolated static func prop(from m: MediaRef, size: CGSize?, name: String? = nil) -> Prop {
+    nonisolated static func prop(from m: MediaRef, size: CGSize?, name: String? = nil, box placed: Box? = nil) -> Prop {
         var media = m
         media.id = UUID()                       // the prop's own copy: editing it leaves the media bin's alone
         if media.kind == .video {
@@ -61,17 +70,23 @@ enum MediaProps {
             if media.adjust?.end != nil { media.adjust?.end = .loop }
         }
         let title = name?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? Self.name(for: m)
-        var el = SlideElement(kind: .media, box: box(for: size), media: media)
+        var el = SlideElement(kind: .media, box: placed ?? (isLive(m) ? pipBox : box(for: size)), media: media)
         el.name = title
         el.keepsShape = true                    // resizing keeps the file's shape
+        if isLive(m) {
+            el.cornerRadius = pipCornerRadius
+            el.stroke = .white
+            el.strokeWidth = pipBorderWidth
+        }
         return Prop(name: title, elements: [el])
     }
 
     /// Makes a prop from `m`, adds it to the show (and to `collection`, when given) as one undo step, and returns it.
+    /// `box` places it somewhere other than the default.
     @discardableResult
-    static func make(from m: MediaRef, name: String? = nil, collection: UUID? = nil) async -> Prop? {
+    static func make(from m: MediaRef, name: String? = nil, collection: UUID? = nil, box: Box? = nil) async -> Prop? {
         guard canMake(m) else { return nil }
-        let p = prop(from: m, size: await pixelSize(m), name: name)
+        let p = prop(from: m, size: isLive(m) || box != nil ? nil : await pixelSize(m), name: name, box: box)
         let store = Store.shared
         store.editShow { s in
             s.props.append(p)

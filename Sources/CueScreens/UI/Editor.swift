@@ -733,7 +733,7 @@ struct ElementEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(element.kind == .text ? "TEXT" : element.kind == .media ? (element.media?.kind == .video ? "VIDEO" : "PICTURE") : "IMAGE")
+                Text(element.kind == .text ? "TEXT" : element.kind == .media ? (element.media.map { FillFeeds.isFeed($0) } == true ? "LIVE" : element.media?.kind == .video ? "VIDEO" : "PICTURE") : "IMAGE")
                     .font(Brand.font(11, .bold)).tracking(1).foregroundStyle(Brand.dim)
                 if element.kind == .media, let m = element.media {
                     Text(m.name).font(Brand.font(11)).foregroundStyle(Brand.dim).lineLimit(1)
@@ -966,8 +966,15 @@ struct PresentationTransitionsButton: View {
     }
 }
 
-/// Pictures and videos placed on a slide.
+/// Pictures, videos and live sources placed on a slide or prop.
 enum PlacedMedia {
+    /// Cameras and capture inputs on this Mac, then NDI sources and windows from the media bin, for the Media menu.
+    @MainActor static func liveSources() -> [MediaRef] {
+        var out = CameraFeed.devices().map(CameraFeed.ref(for:))
+        for m in Store.shared.show.media where FillFeeds.isFeed(m) && !out.contains(where: { $0.path == m.path }) { out.append(m) }
+        return out
+    }
+
     /// A box sized to the file's shape, centred, at most two thirds of the canvas.
     @MainActor static func element(for m: MediaRef) -> SlideElement {
         var aspect = 16.0 / 9.0

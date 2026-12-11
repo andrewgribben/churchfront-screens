@@ -6,6 +6,16 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- A prop can show a live camera, NDI source or app window: a picture-in-picture over the stream. A media element
+  whose media is a camera, NDI source or window plays live in its box on screens, the main window's previews and
+  the video outputs (NDI and Blackmagic frames), through the same feeds object fills use, so a camera already on
+  the video input layer is not opened twice. Thumbnails and editors show a labelled stand-in. Make one from Make
+  Prop on an item in "Cameras and inputs" (or a drop on the Overlays panel), from the Media menu's new "Cameras
+  and inputs" section in the prop and slide object editors, or with make_prop (`camera USB Video 2`, `ndi ...`,
+  `window ...`, or a bin item). A prop made from a live source is 640x360 in the bottom-right corner, 48 px in,
+  with 16 px rounded corners and a 3 px white border; make_prop takes an optional `box` to place it elsewhere.
+  Placed media's border is now drawn over the media rather than under it, so it shows; the object inspector has
+  a Border control for pictures, videos and live sources.
 - Presentation API: the status stream, `POST /v1/status/updates`, so Bitfocus Companion's "ProPresenter API" module
   connects and shows live feedback (it looped on "unknown_error" and reconnected every two seconds, since the
   request answered 404). The body names the endpoints to follow; the answer stays open as a chunked response that

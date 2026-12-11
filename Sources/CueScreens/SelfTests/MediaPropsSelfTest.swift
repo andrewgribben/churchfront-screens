@@ -48,7 +48,7 @@ extension BugfixSelfTest {
         check("mediaProp.video.mutedLoops", v.elements.first?.media?.muted == true && v.elements.first?.media?.endBehavior == .loop
               && v.name == "Walk In" && v.elements.first?.box == .full)
         check("mediaProp.notAudio", !MediaProps.canMake(MediaRef(path: "/tmp/a.mp3", kind: .audio))
-              && !MediaProps.canMake(MediaRef(path: "camera:x", kind: .camera)))
+              && !MediaProps.canMake(MediaRef(path: "#FFFFFF", kind: .color)))
 
         // It toggles on and off like any other prop.
         if let id = made?.id {

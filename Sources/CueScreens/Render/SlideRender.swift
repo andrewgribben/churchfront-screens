@@ -330,7 +330,7 @@ struct ElementView: View {
                         .frame(width: box.w, height: box.h)
                         .clipShape(RoundedRectangle(cornerRadius: element.cornerRadius))
                 }
-                if let stroke = element.stroke, element.strokeWidth > 0 {
+                if let stroke = element.stroke, element.strokeWidth > 0, element.kind != .media {
                     RoundedRectangle(cornerRadius: element.cornerRadius).strokeBorder(stroke.color, lineWidth: element.strokeWidth)
                 }
             }
@@ -368,6 +368,10 @@ struct ElementView: View {
                 if let m = element.media {
                     PlacedMediaView(media: m, size: CGSize(width: box.w, height: box.h), live: live)
                         .clipShape(RoundedRectangle(cornerRadius: element.cornerRadius))
+                }
+                // Placed media covers its box, so its border goes on top (a framed picture-in-picture).
+                if let stroke = element.stroke, element.strokeWidth > 0 {
+                    RoundedRectangle(cornerRadius: element.cornerRadius).strokeBorder(stroke.color, lineWidth: element.strokeWidth)
                 }
             }
         }
@@ -543,7 +547,9 @@ struct SlideMediaStill: View {
     }
 }
 
-/// A picture or video placed on a slide, in its box.
+/// A picture, video or live source placed on a slide or prop, in its box. A camera, NDI source or window plays
+/// live on screens and outputs through the same feeds object fills use (`FillSourceView`), so a camera already on
+/// the video input layer isn't opened again; thumbnails and editors show a labelled stand-in.
 struct PlacedMediaView: View {
     var media: MediaRef
     var size: CGSize
@@ -559,7 +565,9 @@ struct PlacedMediaView: View {
             }
         case .color:
             (RGBA(hex: media.path) ?? .black).color
-        default:
+        case .camera, .ndi, .window:
+            FillSourceView(source: .media(media), size: size, live: live).frame(width: size.width, height: size.height)
+        case .audio:
             EmptyView()
         }
     }
