@@ -44,6 +44,7 @@ enum BugfixSelfTest {
             editModeChanges(check)
             await securityGuards(check)
             await compatibility(check)
+            await presentationStream(check)
             cameraFormats(check)
             await sharedCameras(check)
             await stageCameraTiles(check)

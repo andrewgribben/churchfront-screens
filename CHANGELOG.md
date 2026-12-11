@@ -6,6 +6,25 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- Presentation API: the status stream, `POST /v1/status/updates`, so Bitfocus Companion's "ProPresenter API" module
+  connects and shows live feedback (it looped on "unknown_error" and reconnected every two seconds, since the
+  request answered 404). The body names the endpoints to follow; the answer stays open as a chunked response that
+  sends each one's current value as `{"url": ..., "data": ...}` followed by a blank line, then again whenever it
+  changes, with `timer/system_time` every second. Endpoints this app doesn't answer are left out and the stream
+  carries on. A client that goes away, stops reading, or is no longer allowed by Setup > Network is closed and
+  forgotten; other computers still need to be allowed there before the stream opens. Built from ProPresenter's
+  published OpenAPI document and what Companion's MIT-licensed module and its npm client read
+  (github.com/bitfocus/companion-module-renewedvision-propresenter-api).
+- Presentation API reads and actions a controller uses: timers and their current times, props, messages, the
+  stage message (read, set, hide), stage layouts and the stage screen map, layer status, audience screens (read,
+  and set the Outputs switch), playlist active, focused and by id, slide indexes, the transport layers' current
+  media and time, the system time, video countdown, capture status (always inactive), clear groups, and empty
+  lists for global groups and video inputs. New actions: prop trigger and clear, message trigger (with token
+  values) and clear, timer start, stop and reset (one or all), stage screen layout, next and previous within the
+  active, focused or a named presentation, playlist focus and item triggers, library cue triggers, and media and
+  audio play and pause. Still not answered (404): timelines, captures, media and audio playlists by id,
+  announcement-layer triggers, timer edits and increments, seeking, video input triggers and "find my mouse".
+
 - Show mode lists the overlays under the macros in its operator panel (the drawer is now "Macros and overlays"),
   with the same tiles as Edit mode's Overlays tab: a click shows or hides a prop, one that is up is lit and marked
   ON, and the collection picker appears when there are prop collections. The group folds like a macro group, and
@@ -86,6 +105,8 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   file is ordinary video for the media layer, not a source on the video input layer.
 
 ### Changed
+- Presentation API: `GET /v1/presentation/focused` answers the focused presentation's id (uuid, name, index),
+  as documented, instead of the whole presentation; `presentation/active` includes each group's and slide's uuid.
 - CLAUDE.md: song search may fetch lyrics from public web sources with documented APIs; open-source code may be
   read for its approach with attribution, never copied (this app is Apache-2.0).
 - Each camera has one capture session, shared by everything that shows it (the media layer, canvases, object fills,

@@ -18,7 +18,8 @@ struct HTTPResponse: Sendable {
     var body: Data
 
     static func json(_ object: Any, status: Int = 200) -> HTTPResponse {
-        let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data("{}".utf8)
+        // Fragments allowed: some published API answers are a bare string, number or true/false.
+        let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .fragmentsAllowed, .withoutEscapingSlashes])) ?? Data("{}".utf8)
         return HTTPResponse(status: status, contentType: "application/json; charset=utf-8", body: data)
     }
 
@@ -32,6 +33,7 @@ struct HTTPResponse: Sendable {
         case 204: "No Content"
         case 400: "Bad Request"
         case 401: "Unauthorized"
+        case 403: "Forbidden"
         case 404: "Not Found"
         case 405: "Method Not Allowed"
         case 413: "Payload Too Large"
@@ -50,15 +52,72 @@ struct HTTPResponse: Sendable {
     }
 }
 
-/// A small HTTP/1.1 server: one request a connection, then close.
+/// A small HTTP/1.1 server: one request a connection, then close. On the presentation-API port a status
+/// stream (POST /v1/status/updates) instead keeps its connection open and sends chunks until the client goes.
 final class HTTPServer: NetServer, @unchecked Sendable {
     static let maxRequest = 1_048_576
+    /// A stream whose client stops reading is closed once this much is waiting to go out.
+    static let maxStreamBacklog = 4_194_304
     /// True for the presentation-API compatibility port: it answers only `/version` and `/v1/...`.
     var compatAPI = false
+    /// Open status streams and the bytes each has waiting to be sent. On queue.
+    private var streams: [ObjectIdentifier: Int] = [:]
 
     override func accepted(_ c: NWConnection) {
         receive(c, buffer: Data())
-        queue.asyncAfter(deadline: .now() + 15) { [weak self] in self?.close(c) }   // slow or idle clients
+        // Slow or idle clients; a status stream is meant to stay open.
+        queue.asyncAfter(deadline: .now() + 15) { [weak self] in
+            guard let self, self.streams[ObjectIdentifier(c)] == nil else { return }
+            self.close(c)
+        }
+    }
+
+    /// Every way a connection ends (the client left, a send failed, the access settings changed, the server
+    /// stopped) comes through here or through a failed send, so a stream never outlives its connection.
+    override func close(_ c: NWConnection) {
+        super.close(c)
+        let id = ObjectIdentifier(c)
+        if streams.removeValue(forKey: id) != nil {
+            onMain { PresentationStatusStream.shared.remove(id) }
+        }
+    }
+
+    var streamCount: Int { queue.sync { streams.count } }
+
+    /// Opens a status stream on this connection. On queue.
+    private func startStream(_ c: NWConnection, endpoints: [String]) {
+        let id = ObjectIdentifier(c)
+        streams[id] = 0
+        c.send(content: PresentationStatusStream.head, completion: .contentProcessed { _ in })
+        watchForClose(c)
+        let send: PresentationStatusStream.Sender = { [weak self] data in
+            guard let self else { return }
+            self.queue.async {
+                guard let backlog = self.streams[id] else { return }
+                guard backlog + data.count <= HTTPServer.maxStreamBacklog else {
+                    controlLog("\(self.name) closed a status stream to \(NetServer.peer(c)): it stopped reading")
+                    self.close(c)
+                    return
+                }
+                self.streams[id] = backlog + data.count
+                c.send(content: data, completion: .contentProcessed { [weak self] error in
+                    guard let self else { return }
+                    if error != nil { self.close(c); return }
+                    if let b = self.streams[id] { self.streams[id] = max(0, b - data.count) }
+                })
+            }
+        }
+        let close: @Sendable () -> Void = { [weak self] in self?.queue.async { self?.close(c) } }
+        onMain { PresentationStatusStream.shared.add(id, endpoints: endpoints, send: send, close: close) }
+    }
+
+    /// A stream's client sends nothing more; reading on finds the moment it closes the connection.
+    private func watchForClose(_ c: NWConnection) {
+        c.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] _, _, isComplete, error in
+            guard let self else { return }
+            if isComplete || error != nil { self.close(c); return }
+            self.watchForClose(c)
+        }
     }
 
     private func receive(_ c: NWConnection, buffer: Data) {
@@ -73,6 +132,18 @@ final class HTTPServer: NetServer, @unchecked Sendable {
             switch HTTPServer.parse(buf) {
             case .complete(var req):
                 req.peer = NetServer.peer(c)
+                if self.compatAPI && PresentationAPI.isStatusStream(req) {
+                    onMain {
+                        if let refusal = RemoteAPI.browserRefusal(req) { self.queue.async { self.respond(c, refusal) }; return }
+                        guard let endpoints = PresentationAPI.streamEndpoints(req.body) else {
+                            self.queue.async { self.respond(c, .error(400, "expected a JSON array of endpoint names")) }
+                            return
+                        }
+                        controlLog("\(self.name): status stream to \(req.peer) for \(endpoints.count) endpoints")
+                        self.queue.async { self.startStream(c, endpoints: endpoints) }
+                    }
+                    return
+                }
                 onMain {
                     let resp = self.compatAPI ? PresentationAPI.serve(req) : RemoteAPI.respond(req)
                     self.queue.async { self.respond(c, resp) }
