@@ -73,8 +73,9 @@ All of these are off until the operator turns them on in Setup.
 - **MIDI note map:** notes on one channel select playlists and items, fire slides, clear layers and run macros, with
   the velocity as the number. The default numbers follow the layout in ProPresenter's published MIDI settings.
 - **Presentation API:** answers the documented requests of ProPresenter's published network API on a port of its own,
-  so playback and show apps built for that API can drive Churchfront Screens. It has no password, as that API has
-  none: other computers reach it only when Setup > Network allows them.
+  so playback and show apps built for that API can drive Churchfront Screens, including the live status stream
+  (`POST /v1/status/updates`) that Bitfocus Companion's ProPresenter API module keeps open for feedback. It has no
+  password, as that API has none: other computers reach it only when Setup > Network allows them.
 - **Follow ProPresenter:** reads ProPresenter's live slide through its published API (read only) and shows the same
   slide here, for a stream or stage output beside ProPresenter.
 - **Network control:** RossTalk, TCP, UDP, OSC and HTTP commands, and a web remote for phones.
