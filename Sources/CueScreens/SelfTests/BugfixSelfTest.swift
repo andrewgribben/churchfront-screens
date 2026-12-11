@@ -56,6 +56,7 @@ enum BugfixSelfTest {
             await songSearch(check)
             await meTube(check)
             await mediaProps(check)
+            await cameraProps(check)
             showModeOverlays(check)
             r["failed"] = r.filter { ($0.value as? Bool) == false }.map(\.key).sorted()
             Store.shared.saveNow()

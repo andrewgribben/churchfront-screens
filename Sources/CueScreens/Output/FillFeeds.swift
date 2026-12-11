@@ -66,11 +66,13 @@ final class FillFeeds {
     }
     private static let ci = CIContext(options: [.cacheIntermediates: false])
 
-    /// The live feeds a slide's objects fill with.
+    /// The live feeds a slide's objects show: fills, and cameras, NDI sources and windows placed as media.
     static func sources(_ elements: [SlideElement]) -> [MediaRef] {
-        elements.compactMap { e in
-            if case .media(let m) = e.source, isFeed(m) { return m }
-            return nil
+        elements.flatMap { e -> [MediaRef] in
+            var out: [MediaRef] = []
+            if case .media(let m) = e.source, isFeed(m) { out.append(m) }
+            if e.kind == .media, let m = e.media, isFeed(m) { out.append(m) }
+            return out
         }
     }
 }
