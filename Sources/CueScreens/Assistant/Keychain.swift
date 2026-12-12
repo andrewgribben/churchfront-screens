@@ -9,6 +9,11 @@ enum TestCopy {
     static let productionBundleID = "com.churchfront.cuescreens"
     static let isTestCopy = isTestCopy(bundleID: Bundle.main.bundleIdentifier, environment: ProcessInfo.processInfo.environment)
 
+    /// A test copy that is an app of its own (built with BUNDLE_ID), which an operator could mistake for the real
+    /// one: its window title and top bar say what it is. Self-test runs (no bundle) don't show it.
+    static let isMarked = isTestCopy && Bundle.main.bundleIdentifier != nil
+    static let mainWindowTitle = isMarked ? "Churchfront Screens (TEST COPY, streams only to this Mac)" : "Churchfront Screens"
+
     static func isTestCopy(bundleID: String?, environment: [String: String]) -> Bool {
         if environment.keys.contains(where: { ($0.hasPrefix("CUESCREENS_") && $0.hasSuffix("TEST")) || $0 == "CUESCREENS_SNAPSHOT" }) { return true }
         return bundleID != productionBundleID

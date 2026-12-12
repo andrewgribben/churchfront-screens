@@ -112,6 +112,7 @@ struct Toolbar: View {
                     CueScreensLogo().frame(width: 18, height: 19)
                     Text("SCREENS").font(Signal.sans(13, .bold)).tracking(13 * 0.09)   // the logo says Churchfront
                 }
+                if TestCopy.isMarked { TestCopyBadge() }
                 Hairline(vertical: true).frame(height: 16)
                 ModeSwitch()                    // always here, so it never moves
                 if ui.mode == .operate { CustomizeShowButton() }
@@ -828,5 +829,19 @@ enum SidebarWidth {
         if let s = v as? NSSplitView, s.arrangedSubviews.count >= 3 { return s }
         for sub in v.subviews { if let s = splitView(in: sub) { return s } }
         return nil
+    }
+}
+
+/// In a test copy's top bar: says it is not the church's app and streams only to this Mac.
+struct TestCopyBadge: View {
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "flask.fill").font(.system(size: 10))
+            Text("TEST COPY · STREAMS ONLY TO THIS MAC").font(Signal.sans(11, .bold)).tracking(11 * 0.06)
+        }
+        .foregroundStyle(Color.black.opacity(0.85))       // dark on amber, as the warning colour needs
+        .padding(.horizontal, 9).frame(height: 22)
+        .background(Capsule().fill(Signal.warning))
+        .help("A copy of Churchfront Screens for testing: its own library and settings, never the saved stream keys, and it goes live only to an address on this Mac.")
     }
 }
