@@ -3,6 +3,7 @@
 import AppKit
 import AVFoundation
 import Foundation
+import SwiftUI
 
 /// Recording and streaming controls, part of the bugfix suite: the record and stream actions and the commands and
 /// OSC addresses that make them, recording quality, record when streaming (with a stream that fails, against a
@@ -39,6 +40,56 @@ extension BugfixSelfTest {
         b.audioDeviceID = nil
         b.enabled = false
         b.recordWithStream = false
+        // The top bar's one button: every pairing of stream and recording shows as one state.
+        typealias L = GoLiveControl.Look
+        check("golive.one.idle", GoLiveControl.look(streaming: false, failed: false, recording: false) == L.idle)
+        check("golive.one.live", GoLiveControl.look(streaming: true, failed: false, recording: false) == L.live)
+        check("golive.one.recording", GoLiveControl.look(streaming: false, failed: false, recording: true) == L.recording)
+        check("golive.one.both", GoLiveControl.look(streaming: true, failed: false, recording: true) == L.liveRecording)
+        check("golive.one.failed", GoLiveControl.look(streaming: false, failed: true, recording: false) == L.failed(recording: false))
+        check("golive.one.failedRecording", GoLiveControl.look(streaming: false, failed: true, recording: true) == L.failed(recording: true))
+        // A failure left over from an earlier stream doesn't hide a new one going live.
+        check("golive.one.liveAfterFailure", GoLiveControl.look(streaming: true, failed: true, recording: false) == L.live)
+        // In a top bar too narrow for everything (900, below the window's smallest, so it overflows whatever the
+        // library shows), neither end runs off the window: the broadcast button and Settings stay whole and only the
+        // middle gives way.
+        // Draws a view off screen at a size, as the snapshot does.
+        func draw<V: View>(_ v: V, _ size: CGSize) async -> NSBitmapImageRep? {
+            let w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+            w.isReleasedWhenClosed = false
+            w.appearance = NSAppearance(named: .darkAqua)
+            w.contentView = NSHostingView(rootView: v.frame(width: size.width, height: size.height).background(Signal.chrome).preferredColorScheme(.dark))
+            w.contentView?.layoutSubtreeIfNeeded()
+            await wait(0.4)
+            defer { w.close() }
+            guard let cv = w.contentView, let rep = cv.bitmapImageRepForCachingDisplay(in: cv.bounds) else { return nil }
+            cv.cacheDisplay(in: cv.bounds, to: rep)
+            return rep
+        }
+        // True when a region (in points, top-left origin) of one drawing matches a region of another pixel for pixel.
+        func same(_ a: NSBitmapImageRep, _ ax: CGFloat, _ ay: CGFloat, _ b: NSBitmapImageRep, _ bx: CGFloat, _ by: CGFloat, _ w: CGFloat, _ h: CGFloat) -> Bool {
+            let k = CGFloat(a.pixelsWide) / a.size.width
+            guard k == CGFloat(b.pixelsWide) / b.size.width else { return false }
+            for y in stride(from: 0, to: Int(h * k), by: 1) {
+                for x in stride(from: 0, to: Int(w * k), by: 1) {
+                    guard let p = a.colorAt(x: Int(ax * k) + x, y: Int(ay * k) + y), let q = b.colorAt(x: Int(bx * k) + x, y: Int(by * k) + y) else { return false }
+                    if abs(p.redComponent - q.redComponent) + abs(p.greenComponent - q.greenComponent) + abs(p.blueComponent - q.blueComponent) > 0.05 { return false }
+                }
+            }
+            return true
+        }
+        let buttonSize = NSHostingView(rootView: GoLiveControl()).fittingSize
+        if let button = await draw(GoLiveControl(), buttonSize),
+           let narrow = await draw(Toolbar(), CGSize(width: 900, height: 48)),
+           let wide = await draw(Toolbar(), CGSize(width: 2000, height: 48)) {
+            // The broadcast button sits whole at the left end, 12 in, centred in the bar.
+            check("golive.bar.narrow.buttonShows", same(button, 0, 0, narrow, 12, (48 - buttonSize.height) / 2, buttonSize.width, buttonSize.height))
+            // Settings, at the right end, is where it is in a wide window.
+            check("golive.bar.narrow.settingsShows", same(wide, 2000 - 40, 0, narrow, 900 - 40, 0, 40, 48))
+        } else {
+            check("golive.bar.narrow.drawn", false)
+        }
+
         let sched = RecordingScheduler.shared
         sched.stop()                       // the checks below tick it by hand
         defer {

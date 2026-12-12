@@ -101,8 +101,10 @@ struct Toolbar: View {
     var body: some View {
         HStack(spacing: 0) {
             HStack(spacing: 12) {
-                GoLiveControl()                 // Go Live and REC, in every mode
-                    .padding(.leading, 76)      // clear of the window buttons
+                // The window buttons sit in the strip above this bar, so its left end is free: the broadcast
+                // button goes there, lined up under them, in every mode.
+                GoLiveControl()
+                    .padding(.leading, 12)
                 Hairline(vertical: true).frame(height: 16)
                 HStack(spacing: 7) {
                     CueScreensLogo().frame(width: 18, height: 19)
@@ -115,7 +117,16 @@ struct Toolbar: View {
             }
             .fixedSize()
             Spacer(minLength: 16)
-            transport
+            // The ends keep their size; in a narrow window the middle gives way (the clear row drops its labels,
+            // then folds into a menu, then is cut on the right) so the broadcast button and Settings always show.
+            ViewThatFits(in: .horizontal) {
+                transport(.labels)
+                transport(.icons)
+                transport(.menu)
+            }
+            .frame(minWidth: 0, alignment: .leading)
+            .clipped()
+            .layoutPriority(-1)
             Spacer(minLength: 16)
             HStack(spacing: 12) {
                 paneButtons
@@ -212,7 +223,7 @@ struct Toolbar: View {
         store.show.screens.contains { $0.role == .audience && $0.enabled && $0.output != .none }
     }
 
-    private var transport: some View {
+    private func transport(_ clears: ClearBar.Fit) -> some View {
         HStack(spacing: 4) {
             transportButton("backward.end.fill", "Previous slide") { live.perform(.previous) }
             PrimaryButton(title: "Next", icon: "play.fill", height: Signal.controlSM) { live.perform(.next) }
@@ -221,8 +232,9 @@ struct Toolbar: View {
                 .accessibilityLabel("Next slide")
             transportButton("forward.end.fill", "Next playlist item") { live.perform(.nextItem) }
             Hairline(vertical: true).frame(height: 16).padding(.horizontal, 8)
-            ClearBar()
+            ClearBar(fit: clears)
         }
+        .fixedSize()
     }
 
     private func transportButton(_ icon: String, _ help: String, _ action: @escaping () -> Void) -> some View {
@@ -610,6 +622,9 @@ struct ServiceTimeline: View {
 /// while its layer has something on it. Labels give way to icons when the
 /// window is narrow; the help text names each one either way.
 struct ClearBar: View {
+    /// How much room the layer clears get: the toolbar picks the widest that fits its window.
+    enum Fit { case labels, icons, menu }
+    var fit: Fit = .labels
     var live = Live.shared
     @State private var noLogo = false
 
@@ -650,15 +665,44 @@ struct ClearBar: View {
             .buttonStyle(.plain)
             .help("Clear every layer (F1). Drag onto a slide to clear everything there.")
                 .slideCommand(SlideCommand(title: "Clear all", actions: [.clearAll]))
-            ViewThatFits(in: .horizontal) {
-                row(labels: true)
-                row(labels: false)
+            Group {
+                switch fit {
+                case .labels: row(labels: true)
+                case .icons: row(labels: false)
+                case .menu: layersMenu
+                }
             }
             .showGate(.layerClears, compact: true)
         }
     }
 
     private func glows(_ item: Item) -> Bool { item.action != .clearToLogo }
+
+    /// Every layer clear in one menu, for a window too narrow for the row; red while any layer is up.
+    private var layersMenu: some View {
+        Menu {
+            ForEach(items) { item in
+                Button {
+                    live.perform(item.action)
+                    if item.action == .clearToLogo, Store.shared.show.logo == nil { noLogo = true }
+                } label: {
+                    Label((item.title == "To logo" ? "Clear to logo" : "Clear \(item.title.lowercased())") + (item.on ? " (showing)" : ""),
+                          systemImage: item.icon)
+                }
+            }
+        } label: {
+            Image(systemName: "square.3.layers.3d").font(.system(size: 11))
+                .foregroundStyle(anythingLive ? Signal.program : Signal.inkSubtle)
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.visible)
+        .fixedSize()
+        .help("Clear one layer")
+        .accessibilityLabel("Clear one layer")
+        .popover(isPresented: $noLogo, arrowEdge: .bottom) {
+            Text("No logo is set, so the screens were cleared to black. Choose a logo in Settings, General.")
+                .font(Signal.sans(12)).frame(width: 260).padding(12)
+        }
+    }
 
     private func row(labels: Bool) -> some View {
         HStack(spacing: 2) {

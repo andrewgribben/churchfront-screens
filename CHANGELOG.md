@@ -6,11 +6,12 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
-- Recording and streaming controls. A Go Live button and a REC button in the top bar, left of the logo and clear of
-  the window buttons, in every mode. Go Live asks first (a popover naming the destinations) and turns green with
-  LIVE and the time live; ending asks too. A stream that stops by itself shows STREAM FAILED, with ffmpeg's reason,
-  until it goes live again or is dismissed. REC starts a recording at once, asks before stopping, and shows a red
-  dot and the time while it runs.
+- Recording and streaming controls: one broadcast button at the left end of the top bar, under the window buttons,
+  in every mode. It shows GO LIVE, green LIVE and the time live, a red dot with REC and the recording's time, green
+  LIVE with a REC badge while both run, or STREAM FAILED (with the REC badge if the recording goes on). A click opens
+  one popover to go live or end the stream, start or stop the recording, or dismiss a failure; each asks there
+  first. A stream that stops by itself shows ffmpeg's reason until it goes live again or is dismissed. The Record
+  tab and the remotes still start and stop each on its own.
 - Record when streaming (Settings, Library and Backups, beside the recordings folder): going live starts a recording
   and ending the stream stops it. A recording already running when the stream starts is left alone. If the stream
   fails, the recording it started keeps going until the stream is ended or the recording stopped.
@@ -156,6 +157,8 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 - Self-test runs use their own keychain entries, so they never wait on a prompt for this Mac's saved keys.
 
 ### Fixed
+- In a narrow window the top bar no longer runs off both edges: its two ends keep their size and the middle gives
+  way, the layer clears dropping their labels, then folding into one menu, then being cut on the right.
 - Two recordings started in the same second (a stop and start, or a schedule meeting a button) no longer fail with
   "Cannot Save": the second file gets " 2" after its name.
 - Media with see-through parts (a logo PNG on a transparent background, a solid colour with alpha, a picture fitted
