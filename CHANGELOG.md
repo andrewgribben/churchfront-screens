@@ -172,7 +172,9 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 - A copy of the app made for testing (another bundle id, `swift run`, or any CUESCREENS_*TEST run) never reads the
   installed app's keychain entries, so it can't find the saved stream key, and it goes live only to an address on
   this Mac (127.0.0.1, localhost, ::1); any other destination is refused with the reason, in the Record tab and in a
-  scheduled go-live's warning.
+  scheduled go-live's warning. It also stays off the connector's usual bridge file and, built with its own bundle id
+  (`BUNDLE_ID=... Tools/make_app.sh`), uses its own screens engine folder and shows TEST COPY in its top bar and
+  window title.
 - ffmpeg stopping while frames were still being sent to it could end the whole app (SIGPIPE); the app now ignores
   SIGPIPE and the stream's pipe reports the error instead, so the stream shows as failed.
 - In a narrow window the top bar no longer runs off both edges: its two ends keep their size and the middle gives
