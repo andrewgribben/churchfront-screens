@@ -19,7 +19,7 @@ struct CueScreensApp: App {
     init() { Migration.runOnce() }
 
     var body: some Scene {
-        Window("Churchfront Screens", id: "main") {
+        Window(TestCopy.mainWindowTitle, id: "main") {
             MainView()
                 .connectorConfirmations()   // claude asks before deleting
                 .preferredColorScheme(.dark)
@@ -61,6 +61,9 @@ struct CueScreensApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ note: Notification) {
+        // A write to a pipe or socket whose reader has gone (ffmpeg that failed) returns an error here instead of
+        // ending the app, as the screens engine already does.
+        signal(SIGPIPE, SIG_IGN)
         NSApp.setActivationPolicy(.regular)
         MainActor.assumeIsolated {
             _ = Store.shared
@@ -70,7 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AppLaunch.startServices()
             KeyControl.shared.install()
             Watchdog.shared.start()
-            RecordingScheduler.shared.start()        // recordings by the clock, from this library's own schedule
+            GoLiveScheduler.shared.start()           // going live by the clock, from this library's own schedule
             if !ProcessInfo.processInfo.environment.keys.contains(where: { $0.hasPrefix("CUESCREENS_") && $0.hasSuffix("TEST") }) {
                 Backups.shared.start()               // slides and settings, daily
                 let gone = MediaCheck.missing().count
@@ -165,7 +168,7 @@ enum WindowSize {
     static func fitOnFirstLaunch() {
         let key = "fittedToScreen"
         guard !UserDefaults.standard.bool(forKey: key) || ProcessInfo.processInfo.environment["CUESCREENS_FIT"] != nil,
-              let w = NSApp.windows.first(where: { $0.title == "Churchfront Screens" }),
+              let w = NSApp.windows.first(where: { $0.title == TestCopy.mainWindowTitle }),
               let screen = w.screen ?? NSScreen.main else { return }
         w.setFrame(screen.visibleFrame, display: true, animate: false)
         UserDefaults.standard.set(true, forKey: key)
@@ -206,7 +209,7 @@ final class KeyControl {
             return false
         }
         // Only the operator window drives slides, not Settings or a sheet.
-        guard e.window?.title == "Churchfront Screens" || e.window?.identifier?.rawValue.hasPrefix("main") == true else { return false }
+        guard e.window?.title == TestCopy.mainWindowTitle || e.window?.identifier?.rawValue.hasPrefix("main") == true else { return false }
         let live = Live.shared
         if [51, 117].contains(e.keyCode), e.modifierFlags.intersection([.shift, .option, .control]).isEmpty {
             return slideCommand("delete", in: e.window)                                 // Delete, Forward Delete
@@ -262,7 +265,7 @@ final class KeyControl {
     /// A slide grid command, from a key or the Edit menu: "c" copy, "x" cut, "v" paste, "d" duplicate, "delete".
     /// False when the slide grid isn't what the operator is working in, so the command goes on to whatever is.
     func slideCommand(_ key: String, in window: NSWindow?) -> Bool {
-        guard window?.title == "Churchfront Screens" || window?.identifier?.rawValue.hasPrefix("main") == true else { return false }
+        guard window?.title == TestCopy.mainWindowTitle || window?.identifier?.rawValue.hasPrefix("main") == true else { return false }
         let ui = UIState.shared
         guard !ui.editing, let pid = ui.presentationID, let p = Store.shared.presentation(pid) else { return false }
         // The selection only counts while it is still in the open presentation.
@@ -312,7 +315,7 @@ struct CueScreensCommands: Commands {
         CommandGroup(replacing: .saveItem) {
             Button("Close Window") {
                 guard let w = NSApp.keyWindow else { return }
-                if w.title == "Churchfront Screens" || w.identifier?.rawValue.hasPrefix("main") == true { NSSound.beep(); return }
+                if w.title == TestCopy.mainWindowTitle || w.identifier?.rawValue.hasPrefix("main") == true { NSSound.beep(); return }
                 w.performClose(nil)
             }
             .keyboardShortcut("w")

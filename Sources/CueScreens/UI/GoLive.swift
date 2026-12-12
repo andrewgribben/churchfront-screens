@@ -4,12 +4,14 @@ import SwiftUI
 ///
 /// One capsule shows the state: GO LIVE (idle), green LIVE and how long (streaming), a red dot, REC and how long
 /// (recording only), green LIVE with a REC badge (both), or STREAM FAILED (with the REC badge if a recording is still
-/// going). A click opens one popover with what can be done from here: go live or end the stream, start or stop
+/// going). While a scheduled go-live counts down it shows LIVE IN and the time left (and the problem, when going
+/// live couldn't work). A click opens one popover with what can be done from here: go live or end the stream, start or stop
 /// the recording, dismiss a failure. Every change asks there first. The Record tab and the remotes still start and
 /// stop each on its own; this only shows and offers both.
 struct GoLiveControl: View {
     var b = Broadcast.shared
     var live = Live.shared
+    var scheduler = GoLiveScheduler.shared
     @State private var asking = false
     @State private var problem: String?
     @State private var recordProblem: String?
@@ -18,15 +20,25 @@ struct GoLiveControl: View {
     static let liveGreen = Signal.hex("#3DBE63")
 
     /// What the button shows. The failed stream wins over a running recording, which then shows as a badge.
-    enum Look: Equatable { case idle, live, recording, liveRecording, failed(recording: Bool) }
+    enum Look: Equatable { case idle, live, recording, liveRecording, failed(recording: Bool), countdown(recording: Bool) }
 
-    static func look(streaming: Bool, failed: Bool, recording: Bool) -> Look {
+    /// `countdown`: a scheduled go-live is counting down, which shows over idle or a recording alone.
+    static func look(streaming: Bool, failed: Bool, recording: Bool, countdown: Bool = false) -> Look {
         if streaming { return recording ? .liveRecording : .live }
         if failed { return .failed(recording: recording) }
+        if countdown { return .countdown(recording: recording) }
         return recording ? .recording : .idle
     }
 
-    var look: Look { Self.look(streaming: b.streaming, failed: b.streamFailure != nil, recording: b.recording) }
+    var look: Look {
+        Self.look(streaming: b.streaming, failed: b.streamFailure != nil, recording: b.recording, countdown: scheduler.pending != nil)
+    }
+
+    /// The time left to a scheduled go-live, as 1:45.
+    static func countdown(to t: Date, now: Date) -> String {
+        let s = max(0, Int(t.timeIntervalSince(now).rounded(.up)))
+        return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
+    }
 
     var body: some View {
         Button { problem = nil; recordProblem = nil; asking = true } label: { label }
@@ -56,6 +68,16 @@ struct GoLiveControl: View {
                 Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10))
                 Text("STREAM FAILED").font(Signal.sans(11, .bold)).tracking(11 * 0.08)
                 if recording { recBadge }
+            case .countdown(let recording):
+                if scheduler.pendingProblem != nil {
+                    Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10))
+                    Text("CAN'T GO LIVE").font(Signal.sans(11, .bold)).tracking(11 * 0.08)
+                } else {
+                    Image(systemName: "clock.fill").font(.system(size: 10))
+                    Text("LIVE IN").font(Signal.sans(11, .bold)).tracking(11 * 0.1)
+                }
+                if let p = scheduler.pending { Text(Self.countdown(to: p.goLiveAt, now: live.now)).font(Signal.mono(11, .semibold)) }
+                if recording { recBadge }
             case .idle:
                 Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 10))
                 Text("GO LIVE").font(Signal.sans(11, .bold)).tracking(11 * 0.1)
@@ -68,7 +90,7 @@ struct GoLiveControl: View {
         .contentShape(Capsule())
     }
 
-    private var hasBadge: Bool { look == .liveRecording || look == .failed(recording: true) }
+    private var hasBadge: Bool { look == .liveRecording || look == .failed(recording: true) || look == .countdown(recording: true) }
 
     /// A dark pill inside the capsule: a recording is running alongside the stream (or after it failed).
     private var recBadge: some View {
@@ -87,6 +109,7 @@ struct GoLiveControl: View {
         case .live, .liveRecording: Signal.onAction
         case .recording: Signal.program
         case .failed: Signal.danger
+        case .countdown: Signal.onAction
         case .idle: hovering ? Signal.ink : Signal.inkMuted
         }
     }
@@ -95,6 +118,7 @@ struct GoLiveControl: View {
         switch look {
         case .live, .liveRecording: Self.liveGreen
         case .recording, .failed: Signal.dangerSoft
+        case .countdown: scheduler.pendingProblem != nil ? Signal.danger : Signal.warning
         case .idle: hovering ? Signal.surfaceRaised : .clear
         }
     }
@@ -104,6 +128,7 @@ struct GoLiveControl: View {
         case .live, .liveRecording: .clear
         case .recording: Signal.program.opacity(0.6)
         case .failed: Signal.danger
+        case .countdown: .clear
         case .idle: Signal.lineStrong
         }
     }
@@ -115,6 +140,7 @@ struct GoLiveControl: View {
         case .recording: "Recording"
         case .liveRecording: "Live and recording"
         case .failed(let recording): recording ? "The stream failed. Still recording" : "The stream failed"
+        case .countdown: "Going live on schedule in " + (scheduler.pending.map { Self.countdown(to: $0.goLiveAt, now: live.now) } ?? "")
         }
     }
 
@@ -124,6 +150,9 @@ struct GoLiveControl: View {
         case .live, .liveRecording:
             parts.append("Live to \(b.destinationText)" + (b.outKbps > 0 ? String(format: ", %.0f kbps", b.outKbps) : "") + ".")
         case .failed: parts.append("The stream stopped: \(b.streamFailure ?? "").")
+        case .countdown:
+            parts.append("Going live on schedule at \(scheduler.pending.map { ClockModel.clock($0.goLiveAt) } ?? "")"
+                         + (scheduler.pendingProblem.map { ", but it can't: \($0)." } ?? " to \(b.destinationText)."))
         case .idle, .recording: parts.append("Go live to \(b.destinationText).")
         }
         parts.append(b.recording ? recordState : "Not recording.")
@@ -135,6 +164,10 @@ struct GoLiveControl: View {
 
     @ViewBuilder private var popover: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if scheduler.pending != nil && !b.streaming {
+                GoLiveWarning(compact: true) { asking = false }
+                Divider()
+            }
             streamSection
             Divider()
             recordSection
@@ -203,15 +236,86 @@ struct GoLiveControl: View {
 
     private var recordState: String {
         let file = b.recordingURL?.lastPathComponent ?? "the recording"
-        switch b.recordingStarter {
-        case .stream: return "Recording \(file), started with the stream; it stops when the stream ends."
-        case .schedule: return "Recording \(file) on schedule" + (b.recordingStopsAt.map { ", until \(ClockModel.clock($0))." } ?? ".")
-        default: return "Recording \(file)."
-        }
+        return b.recordingStarter == .stream ? "Recording \(file), started with the stream; it stops when the stream ends." : "Recording \(file)."
     }
 
     static func elapsed(_ t: Date, now: Date) -> String {
         let s = max(0, Int(now.timeIntervalSince(t)))
         return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
+    }
+}
+
+/// The warning before a scheduled go-live: a countdown with Cancel (skips this one time) and Go live now. When going
+/// live couldn't work it says why instead, and nothing is tried. After a go-live was skipped for that reason it says
+/// so until dismissed. The main window shows it as a bar under the top bar; the top bar's button repeats it.
+struct GoLiveWarning: View {
+    var compact = false
+    var done: () -> Void = {}
+    var scheduler = GoLiveScheduler.shared
+    var b = Broadcast.shared
+    var live = Live.shared
+
+    var body: some View {
+        if let p = scheduler.pending, !b.streaming {
+            let problem = scheduler.pendingProblem
+            bar(problem != nil ? Signal.danger : Signal.warning) {
+                Image(systemName: problem != nil ? "exclamationmark.triangle.fill" : "dot.radiowaves.left.and.right")
+                    .font(.system(size: compact ? 16 : 22, weight: .bold))
+                VStack(alignment: .leading, spacing: 2) {
+                    if let problem {
+                        Text("Can't go live at \(ClockModel.clock(p.goLiveAt))").font(Signal.sans(compact ? 14 : 18, .bold))
+                        Text(problem + " Scheduled: \(p.entry.text).").font(Signal.sans(compact ? 11 : 13))
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        (Text("Going live in ") + Text(GoLiveControl.countdown(to: p.goLiveAt, now: live.now)).font(Signal.mono(compact ? 14 : 20, .bold)))
+                            .font(Signal.sans(compact ? 14 : 20, .bold))
+                        Text(detail(p)).font(Signal.sans(compact ? 11 : 13)).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 8)
+                if problem == nil {
+                    button("Go live now", strong: true) { scheduler.goLiveNow(); done() }
+                }
+                button("Cancel", strong: false) { scheduler.cancel(); done() }
+                    .help("Skip this go-live only; the next scheduled one still happens")
+            }
+        } else if let s = scheduler.skipped, !compact {
+            bar(Signal.danger) {
+                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 22, weight: .bold))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Didn't go live at \(ClockModel.clock(s.at))").font(Signal.sans(18, .bold))
+                    Text(s.reason + " Scheduled: \(s.entry.text).").font(Signal.sans(13)).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                button("Dismiss", strong: false) { scheduler.dismissSkipped() }
+            }
+        }
+    }
+
+    private func detail(_ p: GoLiveScheduler.Pending) -> String {
+        "To \(b.destinationText) at \(ClockModel.clock(p.goLiveAt)), ending at \(ClockModel.clock(p.end))"
+            + (b.recordWithStream && !b.recording ? ". Records too." : ".")
+    }
+
+    private func bar<C: View>(_ color: Color, @ViewBuilder _ content: () -> C) -> some View {
+        HStack(spacing: compact ? 10 : 14) { content() }
+            .foregroundStyle(Signal.onAction)
+            .padding(.horizontal, compact ? 12 : 18).padding(.vertical, compact ? 10 : 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(compact ? AnyShapeStyle(color) : AnyShapeStyle(color))
+            .clipShape(RoundedRectangle(cornerRadius: compact ? 8 : 0))
+    }
+
+    private func button(_ title: String, strong: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(Signal.sans(compact ? 12 : 14, .bold))
+                .padding(.horizontal, compact ? 10 : 16).frame(height: compact ? 26 : 32)
+                .foregroundStyle(strong ? Signal.ink : Signal.onAction)
+                .background(Capsule().fill(strong ? Signal.onAction : Color.clear))
+                .overlay(Capsule().stroke(Signal.onAction, lineWidth: 1.5))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
     }
 }

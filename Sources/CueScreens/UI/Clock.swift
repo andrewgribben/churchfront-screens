@@ -8,8 +8,8 @@ import SwiftUI
 /// One timed thing, worked out from the show and what is running.
 struct ClockItem: Identifiable {
     enum Group: String, CaseIterable { case running = "Running now", next = "Next on the clock", armed = "Armed", following = "Following" }
-    enum Kind: String { case countdown = "Countdown", timer = "Timer", loop = "Loop", music = "Music", service = "Service", armed = "Armed", playback = "Playback", recording = "Recording" }
-    enum Control: Hashable { case hold(UUID), resume(UUID), stop(UUID), fire([Action]), skipLoop, nextTrack, fadeMusic, stopRecording }
+    enum Kind: String { case countdown = "Countdown", timer = "Timer", loop = "Loop", music = "Music", service = "Service", armed = "Armed", playback = "Playback", recording = "Recording", stream = "Stream" }
+    enum Control: Hashable { case hold(UUID), resume(UUID), stop(UUID), fire([Action]), skipLoop, nextTrack, fadeMusic, stopRecording, cancelGoLive }
 
     var id: String
     var group: Group
@@ -101,23 +101,27 @@ enum ClockModel {
                                  controls: [("Next", .nextTrack), ("Fade", .fadeMusic)]))
         }
 
-        // A recording running, and the next one on the schedule (within a day).
+        // A recording running, the stream the schedule started, and the next scheduled go-live (within a day).
         let b = Broadcast.shared
         if b.recording, let started = b.recordStarted {
-            let by: String = switch b.recordingStarter {
-            case .schedule: b.recordingStopsAt.map { "Started on schedule, stops at \(clock($0))" } ?? "Started on schedule"
-            case .stream: "Started with the stream, stops when it ends"
-            default: "Runs until stopped"
-            }
+            let by = b.recordingStarter == .stream ? "Started with the stream, stops when it ends" : "Runs until stopped"
             out.append(ClockItem(id: "recording", group: .running, kind: .recording,
                                  when: Live.format(seconds: now.timeIntervalSince(started)), whenNote: "recorded", title: "Recording",
                                  does: by, controls: [("Stop", .stopRecording)]))
         }
-        if let (start, s) = RecordingScheduler.next(after: now, in: store.show.recordSchedule), start.timeIntervalSince(now) < 24 * 3600,
-           !(b.recording && b.recordingStarter == .schedule) {
-            out.append(ClockItem(id: "recordSchedule", group: .next, kind: .recording,
-                                 when: clock(start), whenNote: "recording", title: "Recording starts",
-                                 does: "Scheduled: " + s.text + (b.recording ? ". A recording running then is left as it is." : "")))
+        let sched = GoLiveScheduler.shared
+        if b.streaming, b.streamStarter == .schedule, let ends = b.streamEndsAt {
+            out.append(ClockItem(id: "goLiveRunning", group: .running, kind: .stream,
+                                 when: clock(ends), whenNote: "ends", title: "Live on schedule",
+                                 does: "Ends the stream at \(clock(ends))" + (b.recordingStarter == .stream ? ", and the recording with it" : "")))
+        }
+        if let (start, s) = sched.next(after: now), start.timeIntervalSince(now) < 24 * 3600 {
+            let counting = sched.pending != nil
+            out.append(ClockItem(id: "goLiveSchedule", group: .next, kind: .stream,
+                                 when: clock(start), whenNote: "goes live", title: "Goes live",
+                                 does: "Scheduled: " + s.text + (b.streaming ? ". A stream already live then is left as it is." : "")
+                                     + (b.goLiveProblem.map { ". Can't go live: " + $0 } ?? ""),
+                                 controls: counting ? [("Cancel", .cancelGoLive)] : []))
         }
 
         // The next service time today.
@@ -192,6 +196,7 @@ enum ClockModel {
         case .nextTrack: live.perform(.nextTrack, source: "operator")
         case .fadeMusic: live.perform(.stopAudio, source: "operator")
         case .stopRecording: live.perform(.record(false), source: "operator")
+        case .cancelGoLive: GoLiveScheduler.shared.cancel()
         }
     }
 }

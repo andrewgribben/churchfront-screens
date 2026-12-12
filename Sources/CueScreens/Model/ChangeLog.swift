@@ -40,7 +40,7 @@ struct ChangeEntry: Identifiable {
         case "media", "mediaCollections", "mediaFolders": "media"
         case "control", "mappings": "automation and control"
         case "serviceTimes": "service times"
-        case "recordSchedule": "scheduled recordings"
+        case "goLiveSchedule": "scheduled going live"
         case "transition", "slideTransition", "mediaTransition": "transitions"
         case "lowerThirds": "lower thirds"
         default: "settings"

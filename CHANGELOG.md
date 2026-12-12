@@ -17,10 +17,17 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   fails, the recording it started keeps going until the stream is ended or the recording stopped.
 - Recording quality, its own setting apart from the stream's: High (1080p, 20 Mbps), Standard (1080p, 12 Mbps, as
   before) or Small (720p, 5 Mbps), each H.264 with AAC sound, with the file size an hour shown.
-- Scheduled recordings: a weekday and time to start (Sunday 10:25), stopping after a number of minutes or at a time,
-  edited in Settings, Library and Backups, with a button that adds one five minutes before each service time. The
-  schedule only records, never goes live, never stops a recording it didn't start, and leaves one already running
-  alone. The next one and a running one show in By the clock. Stored in the show as `recordSchedule`.
+- Scheduled going live: a weekday and time to go live (Sunday 10:25), ending after a number of minutes or at a
+  time, edited in Settings, Library and Backups, with a button that adds one five minutes before each service time.
+  At the time the stream goes live to the saved destination, and the recording follows through Record when
+  streaming. A few minutes before (Warn 2 minutes before, 1 to 15), a bar under the top bar counts down ("Going live
+  in 1:45") with Cancel, which skips that one time, and Go live now; the top bar's button shows LIVE IN and the time
+  left. When going live couldn't work (no ffmpeg, no stream key, no destination) the bar says why and nothing is
+  tried. A stream already live at the start is left alone, and only a stream the schedule started is ended at the
+  end; one the operator started by hand never is. A scheduled stream that fails shows STREAM FAILED and is tried
+  three more times, 20 seconds apart, then left failed. The next go-live shows in By the clock and the Record tab.
+  Stored in the show as `goLiveSchedule`. This replaces the scheduled recordings of the earlier unreleased build: a
+  saved `recordSchedule` is dropped on loading rather than turned into going live.
 - Record and stream actions (Start, Stop or Toggle recording; Go live, End or Toggle the stream) for slides,
   macros and triggers, so a slide or the first announcement of a loop can start recording. A trigger in Settings,
   Automation and Control can now change its action ("Change action"), so a MIDI note or CC can start recording.
@@ -31,9 +38,10 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   `/v1/capture/status` reports it (active and its length, or an error), as ProPresenter's published OpenAPI document
   describes capture. They never start or end the stream.
 - Connector: the broadcast tool takes `record_with_stream`, `record_quality`, `recordings_folder`, `schedule`,
-  `schedule_from_service_times` and `record_toggle`, and its status reports them, who started the recording and the
-  next scheduled one; settings `recording` (this Mac's options) and `recordSchedule` through get_object and
-  set_object; the live tool's `record` and `stream` commands. Going live from the live tool asks the operator, as
+  `schedule_from_service_times`, `warning_minutes` and `record_toggle`, and its status reports them, who started
+  the recording and the stream, the next go-live, and any countdown or skipped go-live; settings `recording` (this
+  Mac's options) and `goLiveSchedule` through get_object and set_object. Claude adding or moving a go-live time needs
+  the operator's yes, as going live does; the live tool's `record` and `stream` commands. Going live from the live tool asks the operator, as
   stream_start does, and Claude adding a slide action or macro that goes live needs the operator's yes.
 - With no recordings folder chosen, a library on an external drive that has a Movies folder at its top records there
   (/Volumes/External/Movies for a library in /Volumes/External), instead of the Mac's own Movies folder.
@@ -157,6 +165,18 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 - Self-test runs use their own keychain entries, so they never wait on a prompt for this Mac's saved keys.
 
 ### Fixed
+- Ending the stream could leave ffmpeg running and still sending to the server: it held its own input open so never
+  saw it end, the silent or live sound kept going, and the stop that should have followed waited behind a stuck
+  frame. ffmpeg now sees its input end and stops with the picture (`-shortest`), and is told to stop after 3 seconds
+  and made to after 6 whatever else is happening.
+- A copy of the app made for testing (another bundle id, `swift run`, or any CUESCREENS_*TEST run) never reads the
+  installed app's keychain entries, so it can't find the saved stream key, and it goes live only to an address on
+  this Mac (127.0.0.1, localhost, ::1); any other destination is refused with the reason, in the Record tab and in a
+  scheduled go-live's warning. It also stays off the connector's usual bridge file and, built with its own bundle id
+  (`BUNDLE_ID=... Tools/make_app.sh`), uses its own screens engine folder and shows TEST COPY in its top bar and
+  window title.
+- ffmpeg stopping while frames were still being sent to it could end the whole app (SIGPIPE); the app now ignores
+  SIGPIPE and the stream's pipe reports the error instead, so the stream shows as failed.
 - In a narrow window the top bar no longer runs off both edges: its two ends keep their size and the middle gives
   way, the layer clears dropping their labels, then folding into one menu, then being cut on the right.
 - Two recordings started in the same second (a stop and start, or a schedule meeting a button) no longer fail with

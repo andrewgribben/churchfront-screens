@@ -44,8 +44,7 @@ struct BroadcastTool: View {
                 Text(note).font(Signal.sans(11)).foregroundStyle(Signal.inkMuted)
             }
             HStack(spacing: 6) {
-                Text("\(b.recordQuality.rawValue) quality" + (b.recordWithStream ? ", records when streaming" : "")
-                     + (Store.shared.show.recordSchedule.contains(where: \.enabled) ? ", scheduled" : ""))
+                Text("\(b.recordQuality.rawValue) quality" + (b.recordWithStream ? ", records when streaming" : ""))
                     .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
                 Spacer(minLength: 0)
                 OpenSettingsButton(title: "Change", page: .library)
@@ -82,6 +81,7 @@ struct BroadcastTool: View {
                 Spacer()
                 if let t = b.streamStarted, b.streaming { Text("LIVE " + elapsed(t)).font(Signal.mono(13)).foregroundStyle(Signal.program) }
             }
+            scheduleRow
             if Broadcast.ffmpeg == nil {
                 Text("Streaming needs ffmpeg on this Mac (brew install ffmpeg).").font(Signal.sans(11)).foregroundStyle(Signal.warning)
             }
@@ -92,10 +92,26 @@ struct BroadcastTool: View {
     }
 
     private var recordingNote: String? {
-        switch b.recordingStarter {
-        case .stream: "Started with the stream; stops when it ends."
-        case .schedule: "Started on schedule" + (b.recordingStopsAt.map { "; stops at \(ClockModel.clock($0))." } ?? ".")
-        default: nil
+        b.recordingStarter == .stream ? "Started with the stream; stops when it ends." : nil
+    }
+
+    /// The next scheduled go-live, or the scheduled stream's end, with the way to the schedule.
+    @ViewBuilder private var scheduleRow: some View {
+        let sched = GoLiveScheduler.shared
+        HStack(spacing: 6) {
+            Image(systemName: "calendar.badge.clock").foregroundStyle(Signal.inkSubtle)
+            Group {
+                if b.streaming, b.streamStarter == .schedule, let ends = b.streamEndsAt {
+                    Text("Live on schedule; ends at \(ClockModel.clock(ends))")
+                } else if let (start, s) = sched.next(after: tick) {
+                    Text("Goes live " + start.formatted(.dateTime.weekday(.abbreviated).hour().minute()) + (s.endsAtTime ? String(format: " to %d:%02d", s.endHour, s.endMinute) : ", \(s.length) min"))
+                } else {
+                    Text("No scheduled go-live")
+                }
+            }
+            .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
+            Spacer(minLength: 0)
+            OpenSettingsButton(title: "Schedule", page: .library)
         }
     }
 
@@ -127,9 +143,13 @@ enum BroadcastTools {
             stops it when the stream ends (a recording already running is left alone); record_quality is the file's \
             own quality, separate from the stream's: High (1080p, 20 Mbps), Standard (1080p, 12 Mbps, the default) or \
             Small (720p, 5 Mbps); recordings_folder is an existing folder, or "default". record_toggle starts or stops. \
-            Scheduled recordings (in the show): schedule replaces the list, each {weekday (1 Sunday to 7, or a name), \
-            time "10:25", and minutes (90) or until "11:45", enabled}; schedule_from_service_times adds one starting \
-            5 minutes before each service time, for 90 minutes. The schedule only records; it never goes live. \
+            Scheduled going live (in the show): schedule replaces the list, each {weekday (1 Sunday to 7, or a name), \
+            time "10:25", and minutes (90) or until "11:45", enabled}; schedule_from_service_times adds one going live \
+            5 minutes before each service time, for 90 minutes; warning_minutes (1 to 15, 2 by default) is how long \
+            before each the operator window counts down with Cancel and Go live now. At the time it goes live to the \
+            saved destination (the recording follows through record_with_stream) and at the end it ends only a stream \
+            it started; one already live is left alone. Setting a schedule asks the operator first. status gives the \
+            schedule, next_go_live, and any countdown or skipped go-live and why.
             Slides, macros and remotes start and stop recording with the live commands record on|off|toggle and the \
             stream with stream start|stop|toggle (OSC /record/on, /record/off, /record/toggle, /stream/toggle).
             """,
@@ -142,6 +162,7 @@ enum BroadcastTools {
                 "weekday": ["type": ["integer", "string"]], "time": ["type": "string"], "minutes": ["type": "integer"],
                 "until": ["type": "string"], "enabled": ["type": "boolean"]]]],
             "schedule_from_service_times": ["type": "boolean"],
+            "warning_minutes": ["type": "integer", "description": "Minutes of warning before each scheduled go-live, 1 to 15"],
             "screen": ["type": "string"],
             "destination": ["type": "string", "enum": ["YouTube", "Facebook", "Custom RTMP"]],
             "server": ["type": "string", "description": "RTMP address, for Custom RTMP"],
@@ -211,12 +232,16 @@ enum BroadcastTools {
         }
         if let list = input["schedule"] as? [[String: Any]] {
             let parsed = try list.map(Self.scheduled)
-            Store.shared.editShow { $0.recordSchedule = parsed }
+            Store.shared.editShow { $0.goLiveSchedule.entries = parsed }
         }
         if input["schedule_from_service_times"] as? Bool == true {
             let times = Store.shared.show.serviceTimes
             guard !times.isEmpty else { throw AssistantTools.ToolError(message: "There are no service times yet (set_object setting serviceTimes).") }
-            Store.shared.editShow { $0.recordSchedule = ScheduledRecording.adding(forServices: $0.serviceTimes, to: $0.recordSchedule) }
+            Store.shared.editShow { $0.goLiveSchedule.entries = ScheduledGoLive.adding(forServices: $0.serviceTimes, to: $0.goLiveSchedule.entries) }
+        }
+        if let w = (input["warning_minutes"] as? Int) ?? (input["warning_minutes"] as? Double).map(Int.init) {
+            guard GoLiveSchedule.warningRange.contains(w) else { throw AssistantTools.ToolError(message: "warning_minutes is 1 to 15.") }
+            Store.shared.editShow { $0.goLiveSchedule.warningMinutes = w }
         }
         switch input["action"] as? String ?? "status" {
         case "record_start": try b.startRecording(ask: false)
@@ -249,43 +274,56 @@ enum BroadcastTools {
         if b.recording {
             d["recording_started_by"] = b.recordingStarter?.rawValue ?? "operator"
             if let t = b.recordStarted { d["recording_for_seconds"] = Int(Date().timeIntervalSince(t)) }
-            if let t = b.recordingStopsAt { d["recording_stops_at"] = ClockModel.clock(t) }
         }
-        if b.streaming, let t = b.streamStarted { d["streaming_for_seconds"] = Int(Date().timeIntervalSince(t)) }
+        if b.streaming, let t = b.streamStarted {
+            d["streaming_for_seconds"] = Int(Date().timeIntervalSince(t))
+            d["stream_started_by"] = b.streamStarter?.rawValue ?? "operator"
+            if let e = b.streamEndsAt { d["stream_ends_at"] = ClockModel.clock(e) }
+        }
         if let f = b.streamFailure { d["stream_failed"] = f }
-        let schedule = Store.shared.show.recordSchedule
-        d["schedule"] = schedule.map { ["text": $0.text, "enabled": $0.enabled, "id": $0.id.uuidString] as [String: Any] }
-        if let (start, s) = RecordingScheduler.next(in: schedule) {
-            d["next_scheduled_recording"] = start.formatted(date: .abbreviated, time: .omitted) + ", " + s.text
-        }
+        d.merge(Self.scheduleStatus()) { $1 }
         return Outcome(text: AssistantTools.json(d))
     }
 
-    /// One scheduled recording from {weekday, time, minutes | until, enabled}.
-    static func scheduled(_ e: [String: Any]) throws -> ScheduledRecording {
+    /// The go-live schedule for the connector: the times, the warning, the next go-live, and any countdown or skip.
+    static func scheduleStatus(now: Date = Date()) -> [String: Any] {
+        let schedule = Store.shared.show.goLiveSchedule, sched = GoLiveScheduler.shared
+        var d: [String: Any] = ["schedule": schedule.entries.map { ["text": $0.text, "enabled": $0.enabled, "id": $0.id.uuidString] as [String: Any] },
+                                "warning_minutes": schedule.warningMinutes]
+        if let (start, s) = sched.next(after: now) {
+            d["next_go_live"] = start.formatted(date: .abbreviated, time: .shortened) + ", " + s.text
+        }
+        if let p = sched.pending { d["going_live_in_seconds"] = max(0, Int(p.goLiveAt.timeIntervalSince(now).rounded(.up))) }
+        if let s = sched.skipped { d["scheduled_go_live_skipped"] = s.reason }
+        if !schedule.entries.filter(\.enabled).isEmpty, let p = Broadcast.shared.goLiveProblem { d["cant_go_live"] = p }
+        return d
+    }
+
+    /// One scheduled go-live from {weekday, time, minutes | until, enabled}.
+    static func scheduled(_ e: [String: Any]) throws -> ScheduledGoLive {
         func hm(_ s: String) -> (Int, Int)? {
             let p = s.split(separator: ":").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
             guard p.count == 2, (0...23).contains(p[0]), (0...59).contains(p[1]) else { return nil }
             return (p[0], p[1])
         }
-        var r = ScheduledRecording()
+        var r = ScheduledGoLive()
         if let n = (e["weekday"] as? Int) ?? (e["weekday"] as? Double).map(Int.init) {
             guard (1...7).contains(n) else { throw AssistantTools.ToolError(message: "weekday is 1 (Sunday) to 7 (Saturday).") }
             r.weekday = n
         } else if let name = (e["weekday"] as? String)?.lowercased() {
-            guard let i = ScheduledRecording.weekdays.firstIndex(where: { $0.lowercased().hasPrefix(name.prefix(3)) }) else {
+            guard let i = ScheduledGoLive.weekdays.firstIndex(where: { $0.lowercased().hasPrefix(name.prefix(3)) }) else {
                 throw AssistantTools.ToolError(message: "No weekday called \(name).")
             }
             r.weekday = i + 1
         }
-        guard let t = (e["time"] as? String).flatMap(hm) else { throw AssistantTools.ToolError(message: "Give each scheduled recording a time, as \"10:25\".") }
+        guard let t = (e["time"] as? String).flatMap(hm) else { throw AssistantTools.ToolError(message: "Give each scheduled go-live a time, as \"10:25\".") }
         (r.hour, r.minute) = t
         if let u = e["until"] as? String {
             guard let s = hm(u) else { throw AssistantTools.ToolError(message: "Give until as \"11:45\".") }
-            r.stopsAtTime = true
-            (r.stopHour, r.stopMinute) = s
+            r.endsAtTime = true
+            (r.endHour, r.endMinute) = s
         } else if let m = (e["minutes"] as? Int) ?? (e["minutes"] as? Double).map(Int.init) {
-            guard (1...ScheduledRecording.longest).contains(m) else { throw AssistantTools.ToolError(message: "minutes is 1 to \(ScheduledRecording.longest).") }
+            guard (1...ScheduledGoLive.longest).contains(m) else { throw AssistantTools.ToolError(message: "minutes is 1 to \(ScheduledGoLive.longest).") }
             r.minutes = m
         }
         if let on = e["enabled"] as? Bool { r.enabled = on }
