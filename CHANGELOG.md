@@ -165,6 +165,10 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 - Self-test runs use their own keychain entries, so they never wait on a prompt for this Mac's saved keys.
 
 ### Fixed
+- Ending the stream could leave ffmpeg running and still sending to the server: it held its own input open so never
+  saw it end, the silent or live sound kept going, and the stop that should have followed waited behind a stuck
+  frame. ffmpeg now sees its input end and stops with the picture (`-shortest`), and is told to stop after 3 seconds
+  and made to after 6 whatever else is happening.
 - A copy of the app made for testing (another bundle id, `swift run`, or any CUESCREENS_*TEST run) never reads the
   installed app's keychain entries, so it can't find the saved stream key, and it goes live only to an address on
   this Mac (127.0.0.1, localhost, ::1); any other destination is refused with the reason, in the Record tab and in a

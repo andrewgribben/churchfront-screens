@@ -608,7 +608,11 @@ final class Streamer: FrameSink, @unchecked Sendable {
         // A frame written after ffmpeg has gone (it failed, or lost the server) gets an error, not SIGPIPE, which
         // would end the whole app; the stream's failure is reported from ffmpeg's exit instead.
         _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        // This app's ends of the pipes stay out of ffmpeg: holding its own input's write end, ffmpeg never saw the
+        // input end and kept streaming after the stream was ended.
+        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETFD, FD_CLOEXEC)
         let out = Pipe()
+        _ = fcntl(out.fileHandleForReading.fileDescriptor, F_SETFD, FD_CLOEXEC)
         process.standardOutput = out
         var buffer = ""
         var kbps = 0.0
@@ -625,6 +629,7 @@ final class Streamer: FrameSink, @unchecked Sendable {
             }
         }
         let err = Pipe()
+        _ = fcntl(err.fileHandleForReading.fileDescriptor, F_SETFD, FD_CLOEXEC)
         process.standardError = err
         process.terminationHandler = { p in
             let msg = String(data: err.fileHandleForReading.availableData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -648,6 +653,8 @@ final class Streamer: FrameSink, @unchecked Sendable {
         if audioDevice != nil, let audioFilter { args += ["-af", audioFilter] }
         args += ["-c:v", "h264_videotoolbox", "-b:v", "\(k)k", "-maxrate", "\(k)k", "-bufsize", "\(k * 2)k", "-g", "\(options.fps * 2)", "-pix_fmt", "yuv420p",
                  "-c:a", "aac", "-b:a", "160k", "-ar", "48000"]
+        // The sound never ends by itself (a live input, or silence): the stream ends when the picture does.
+        args += ["-shortest"]
         if targets.count == 1, let target = targets.first {
             args += ["-f", target.hasPrefix("rtmp") ? "flv" : "mpegts", target]
         } else {
@@ -680,11 +687,22 @@ final class Streamer: FrameSink, @unchecked Sendable {
         }
     }
 
+    /// Seconds ffmpeg gets to finish after the stream ends before it is told to stop (SIGTERM), and then made to.
+    static let finishGrace: TimeInterval = 3
+    static let killAfter: TimeInterval = 6
+
+    var isRunning: Bool { process.isRunning }
+
+    /// Ends the stream: closes ffmpeg's input once the frames already queued are written, so it finishes cleanly.
+    /// The stop and the kill after it don't wait on that queue: a write stuck there (ffmpeg no longer reading)
+    /// once left ffmpeg sending to the server after the stream had ended.
     func stop() {
         lock.lock(); open = false; lock.unlock()
-        queue.async { [process, input] in
-            try? input.fileHandleForWriting.close()
-            DispatchQueue.global().asyncAfter(deadline: .now() + 3) { if process.isRunning { process.terminate() } }
+        queue.async { [input] in try? input.fileHandleForWriting.close() }
+        let process = self.process
+        DispatchQueue.global().asyncAfter(deadline: .now() + Self.finishGrace) { if process.isRunning { process.terminate() } }
+        DispatchQueue.global().asyncAfter(deadline: .now() + Self.killAfter) {
+            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
         }
     }
 }
