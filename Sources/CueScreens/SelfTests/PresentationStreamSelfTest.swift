@@ -79,7 +79,7 @@ extension BugfixSelfTest {
         check("stream.stageMessageHide", get("/v1/stage/message", method: "DELETE").status == 204 && live.stageMessage == nil)
         check("stream.timerStart", get("/v1/timer/\(timer.id.uuidString)/start").status == 204 && live.timers[timer.id]?.running == true)
         check("stream.timerStop", get("/v1/timer/Stream Countdown/stop").status == 204 && live.timers[timer.id]?.running == false)
-        check("stream.unsupported404", get("/v1/find_my_mouse").status == 404 && get("/v1/capture/start").status == 404)
+        check("stream.unsupported404", get("/v1/find_my_mouse").status == 404 && get("/v1/capture/settings").status == 404)
 
         // The stream itself: framing, everything asked for at once, then only changes.
         check("stream.parseEndpoints", PresentationAPI.streamEndpoints(Data(#"["status/slide","timers","timers"]"#.utf8)) == ["status/slide", "timers"]

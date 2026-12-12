@@ -70,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AppLaunch.startServices()
             KeyControl.shared.install()
             Watchdog.shared.start()
+            RecordingScheduler.shared.start()        // recordings by the clock, from this library's own schedule
             if !ProcessInfo.processInfo.environment.keys.contains(where: { $0.hasPrefix("CUESCREENS_") && $0.hasSuffix("TEST") }) {
                 Backups.shared.start()               // slides and settings, daily
                 let gone = MediaCheck.missing().count
@@ -86,6 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             FullScreenSelfTest.runIfAsked()
             ToolSelfTest.meterTestIfAsked()
             BugfixSelfTest.runIfAsked()
+            BugfixSelfTest.recordingRunIfAsked()
             MacKeysSelfTest.runIfAsked()
             BuildsSelfTest.runIfAsked()
             LibrarySelfTest.runIfAsked()
@@ -119,11 +121,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if live.audio != nil { showing.append("music") }
             if !live.props.isEmpty { showing.append("overlays") }
             if live.message != nil { showing.append("a message") }
+            let b = Broadcast.shared
+            let broadcast = b.streaming && b.recording ? " The stream ends, and the recording stops and is saved."
+                : b.streaming ? " The stream ends." : b.recording ? " The recording stops and is saved." : ""
             let a = NSAlert()
             a.messageText = "Quit Churchfront Screens?"
-            a.informativeText = showing.isEmpty
+            a.informativeText = (showing.isEmpty
                 ? "Your library is saved."
-                : "The screens are showing \(ListFormatter.localizedString(byJoining: showing)), and they'll go dark. Your library is saved."
+                : "The screens are showing \(ListFormatter.localizedString(byJoining: showing)), and they'll go dark. Your library is saved.") + broadcast
             let cancel = a.addButton(withTitle: "Cancel")
             let quit = a.addButton(withTitle: "Quit")
             cancel.keyEquivalent = "\r"
@@ -140,6 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ note: Notification) {
+        MainActor.assumeIsolated { Broadcast.shared.finishForQuit() }   // a whole .mov, not one cut off
         Store.shared.saveNow()
         LibraryLock.release()                       // the next Mac opens it without a warning
         // Quit stops the screens engine too; Relaunch leaves it holding the screens.

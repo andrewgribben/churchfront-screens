@@ -302,6 +302,23 @@ final class Live {
                 ui.presentationID = c.presentationID
                 if let pl = c.playlistID { ui.playlistID = pl; ui.itemIndex = c.itemIndex }
             }
+        case .record(let on):
+            // From a slide, macro, schedule or remote: never a dialog, so a missing recordings drive is logged.
+            let b = Broadcast.shared
+            if on ?? !b.recording {
+                do { try b.startRecording(ask: false) } catch { log("Recording didn't start: \(error.localizedDescription)") }
+            } else if b.recording {
+                b.stopRecording()
+                log("Recording stopped (\(source))")
+            }
+        case .stream(let on):
+            let b = Broadcast.shared
+            if on ?? !b.streaming {
+                do { try b.startStreaming() } catch { log("The stream didn't start: \(error.localizedDescription)") }
+            } else if b.streaming || b.streamFailure != nil {
+                b.endStream()
+                log("Stream ended (\(source))")
+            }
         case .sendMIDI, .sendTCP, .sendUDP, .sendOSC, .sendRossTalk, .http:
             Outbound.shared.send(action)
         }

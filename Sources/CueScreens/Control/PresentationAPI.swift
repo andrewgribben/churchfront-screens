@@ -20,8 +20,12 @@ import Foundation
 // on and their address allowed (NetAccess, checked by NetServer before a byte is read), and a web page in a
 // browser can't drive it (RemoteAPI.browserRefusal).
 //
-// Not answered (404), because this app has nothing that matches or it isn't built yet: timelines, captures,
-// media and audio playlists by id, announcement-layer triggers, library listing by id beyond the one library,
+// Capture (GET /v1/capture/start and /stop, and /v1/capture/status) is this app's recording to disk: start and
+// stop record the program as the Record tab does, at the quality and in the folder set in Settings. It never
+// starts or ends the live stream, which a password-less API shouldn't reach.
+//
+// Not answered (404), because this app has nothing that matches or it isn't built yet: timelines, capture
+// settings and encodings, media and audio playlists by id, announcement-layer triggers, library listing by id beyond the one library,
 // timer edits (PUT /v1/timer/{id}, increment), skip and seek on a transport layer, video input triggers,
 // global groups, and "find my mouse". GETs that controllers read at connect answer with an empty value instead,
 // so the controller doesn't flag a warning.
@@ -79,6 +83,14 @@ enum PresentationAPI {
         if isRead, let v = statusValue(rest.joined(separator: "/")) { return .json(v) }
 
         switch rest[0] {
+        case "capture":
+            // GET /v1/capture/start | stop: the recording.
+            switch rest.dropFirst().first {
+            case "start" where rest.count == 2: return run(.record(true))
+            case "stop" where rest.count == 2: return run(.record(false))
+            default: return .error(404, "not found")
+            }
+
         case "trigger":
             switch rest.dropFirst().first {
             case "next": return run(.next)
@@ -448,6 +460,12 @@ enum PresentationAPI {
             return 0
 
         case "capture/status":
+            // The recording: active while it runs, with its length; error when the last start failed.
+            let b = Broadcast.shared
+            if b.recording, let t = b.recordStarted {
+                return ["status": "active", "capture_time": clock(Date().timeIntervalSince(t)), "status_description": "Recording"]
+            }
+            if let e = b.recordFailure { return ["status": "error", "capture_time": "00:00:00", "status_description": e] }
             return ["status": "inactive", "capture_time": "00:00:00", "status_description": ""]
 
         // Read at connect by controllers; this app has none of these to list.

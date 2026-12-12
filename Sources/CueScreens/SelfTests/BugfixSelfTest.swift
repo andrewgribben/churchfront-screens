@@ -58,6 +58,7 @@ enum BugfixSelfTest {
             await mediaProps(check)
             await cameraProps(check)
             showModeOverlays(check)
+            await recordingControls(check)
             r["failed"] = r.filter { ($0.value as? Bool) == false }.map(\.key).sorted()
             Store.shared.saveNow()
             if let d = try? JSONSerialization.data(withJSONObject: r, options: [.prettyPrinted, .sortedKeys]) {
@@ -1338,7 +1339,7 @@ enum BugfixSelfTest {
     }
 
     /// Recordings go to the chosen folder; one that isn't there (an unplugged drive) is never made again in its place.
-    @MainActor private static func recordingsFolder(_ check: (String, Bool) -> Void) {
+    @MainActor static func recordingsFolder(_ check: (String, Bool) -> Void) {
         let fm = FileManager.default
         let was = LibraryLocation.chosenRecordings
         check("244.default", was != nil || LibraryLocation.recordingsFolder == LibraryLocation.defaultRecordingsFolder)

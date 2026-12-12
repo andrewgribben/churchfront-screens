@@ -40,6 +40,16 @@ struct BroadcastTool: View {
                 Spacer()
                 if let t = b.recordStarted, b.recording { Text(elapsed(t)).font(Signal.mono(13)).foregroundStyle(Signal.program) }
             }
+            if b.recording, let note = recordingNote {
+                Text(note).font(Signal.sans(11)).foregroundStyle(Signal.inkMuted)
+            }
+            HStack(spacing: 6) {
+                Text("\(b.recordQuality.rawValue) quality" + (b.recordWithStream ? ", records when streaming" : "")
+                     + (Store.shared.show.recordSchedule.contains(where: \.enabled) ? ", scheduled" : ""))
+                    .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
+                Spacer(minLength: 0)
+                OpenSettingsButton(title: "Change", page: .library)
+            }
             if let u = b.recordingURL, !b.recording {
                 Button("Show the last recording") { NSWorkspace.shared.activateFileViewerSelecting([u]) }.buttonStyle(.link).font(Signal.sans(11))
             }
@@ -81,6 +91,14 @@ struct BroadcastTool: View {
         .onReceive(clock) { tick = $0 }
     }
 
+    private var recordingNote: String? {
+        switch b.recordingStarter {
+        case .stream: "Started with the stream; stops when it ends."
+        case .schedule: "Started on schedule" + (b.recordingStopsAt.map { "; stops at \(ClockModel.clock($0))." } ?? ".")
+        default: nil
+        }
+    }
+
     private func elapsed(_ t: Date) -> String {
         let s = max(0, Int(tick.timeIntervalSince(t)))
         return String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
@@ -104,10 +122,26 @@ enum BroadcastTools {
             take (status lists each input's channel count): a stereo pair as "13-14" (left 13, right 14) or "1,4", or \
             mono as "mono 3" or "mono 3,4" (mixed into the middle). Saved with that input. Cameras: status lists each \
             camera's id, name and the size and rate it runs at; camera with camera_format sets one camera's format, \
-            as "1920x1080@60", "1280x720@30" or "best" (the best it has up to 1080p60, the default).
+            as "1920x1080@60", "1280x720@30" or "best" (the best it has up to 1080p60, the default). \
+            Recording settings (kept on this Mac): record_with_stream starts a recording whenever a stream starts and \
+            stops it when the stream ends (a recording already running is left alone); record_quality is the file's \
+            own quality, separate from the stream's: High (1080p, 20 Mbps), Standard (1080p, 12 Mbps, the default) or \
+            Small (720p, 5 Mbps); recordings_folder is an existing folder, or "default". record_toggle starts or stops. \
+            Scheduled recordings (in the show): schedule replaces the list, each {weekday (1 Sunday to 7, or a name), \
+            time "10:25", and minutes (90) or until "11:45", enabled}; schedule_from_service_times adds one starting \
+            5 minutes before each service time, for 90 minutes. The schedule only records; it never goes live. \
+            Slides, macros and remotes start and stop recording with the live commands record on|off|toggle and the \
+            stream with stream start|stop|toggle (OSC /record/on, /record/off, /record/toggle, /stream/toggle).
             """,
         "input_schema": ["type": "object", "properties": [
-            "action": ["type": "string", "enum": ["status", "record_start", "record_stop", "stream_start", "stream_stop"]],
+            "action": ["type": "string", "enum": ["status", "record_start", "record_stop", "record_toggle", "stream_start", "stream_stop"]],
+            "record_with_stream": ["type": "boolean"],
+            "record_quality": ["type": "string", "enum": Broadcast.RecordQuality.allCases.map(\.rawValue)],
+            "recordings_folder": ["type": "string", "description": "An existing folder, or default"],
+            "schedule": ["type": "array", "items": ["type": "object", "properties": [
+                "weekday": ["type": ["integer", "string"]], "time": ["type": "string"], "minutes": ["type": "integer"],
+                "until": ["type": "string"], "enabled": ["type": "boolean"]]]],
+            "schedule_from_service_times": ["type": "boolean"],
             "screen": ["type": "string"],
             "destination": ["type": "string", "enum": ["YouTube", "Facebook", "Custom RTMP"]],
             "server": ["type": "string", "description": "RTMP address, for Custom RTMP"],
@@ -158,11 +192,38 @@ enum BroadcastTools {
                 CameraFormats.set(c, for: d.uniqueID)
             }
         }
+        if let v = input["record_with_stream"] as? Bool { b.recordWithStream = v }
+        if let q = input["record_quality"] as? String {
+            guard let quality = Broadcast.RecordQuality.named(q) else { throw AssistantTools.ToolError(message: "record_quality is High, Standard or Small.") }
+            guard !b.recording || quality == b.recordQuality else { throw AssistantTools.ToolError(message: "Stop recording before changing its quality.") }
+            b.recordQuality = quality
+        }
+        if let f = (input["recordings_folder"] as? String)?.trimmingCharacters(in: .whitespaces), !f.isEmpty {
+            guard !b.recording else { throw AssistantTools.ToolError(message: "Stop recording before changing the folder.") }
+            if f.lowercased() == "default" { LibraryLocation.setRecordings(nil) } else {
+                let url = URL(fileURLWithPath: (f as NSString).expandingTildeInPath)
+                var isDir: ObjCBool = false
+                guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else {
+                    throw AssistantTools.ToolError(message: "There's no folder at \(url.path). Give an existing folder, or default.")
+                }
+                LibraryLocation.setRecordings(url)
+            }
+        }
+        if let list = input["schedule"] as? [[String: Any]] {
+            let parsed = try list.map(Self.scheduled)
+            Store.shared.editShow { $0.recordSchedule = parsed }
+        }
+        if input["schedule_from_service_times"] as? Bool == true {
+            let times = Store.shared.show.serviceTimes
+            guard !times.isEmpty else { throw AssistantTools.ToolError(message: "There are no service times yet (set_object setting serviceTimes).") }
+            Store.shared.editShow { $0.recordSchedule = ScheduledRecording.adding(forServices: $0.serviceTimes, to: $0.recordSchedule) }
+        }
         switch input["action"] as? String ?? "status" {
         case "record_start": try b.startRecording(ask: false)
         case "record_stop": b.stopRecording()
+        case "record_toggle": if b.recording { b.stopRecording() } else { try b.startRecording(ask: false) }
         case "stream_start": try b.startStreaming()
-        case "stream_stop": b.stopStreaming()
+        case "stream_stop": b.endStream()
         default: break
         }
         var d: [String: Any] = ["screen": b.screen?.name ?? "none", "recording": b.recording, "streaming": b.streaming,
@@ -183,6 +244,51 @@ enum BroadcastTools {
         }
         if let u = b.recordingURL { d["recording_file"] = u.path }
         if let e = b.lastError { d["error"] = e }
+        d["record_with_stream"] = b.recordWithStream
+        d["record_quality"] = b.recordQuality.rawValue + ": " + b.recordQuality.text
+        if b.recording {
+            d["recording_started_by"] = b.recordingStarter?.rawValue ?? "operator"
+            if let t = b.recordStarted { d["recording_for_seconds"] = Int(Date().timeIntervalSince(t)) }
+            if let t = b.recordingStopsAt { d["recording_stops_at"] = ClockModel.clock(t) }
+        }
+        if b.streaming, let t = b.streamStarted { d["streaming_for_seconds"] = Int(Date().timeIntervalSince(t)) }
+        if let f = b.streamFailure { d["stream_failed"] = f }
+        let schedule = Store.shared.show.recordSchedule
+        d["schedule"] = schedule.map { ["text": $0.text, "enabled": $0.enabled, "id": $0.id.uuidString] as [String: Any] }
+        if let (start, s) = RecordingScheduler.next(in: schedule) {
+            d["next_scheduled_recording"] = start.formatted(date: .abbreviated, time: .omitted) + ", " + s.text
+        }
         return Outcome(text: AssistantTools.json(d))
+    }
+
+    /// One scheduled recording from {weekday, time, minutes | until, enabled}.
+    static func scheduled(_ e: [String: Any]) throws -> ScheduledRecording {
+        func hm(_ s: String) -> (Int, Int)? {
+            let p = s.split(separator: ":").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+            guard p.count == 2, (0...23).contains(p[0]), (0...59).contains(p[1]) else { return nil }
+            return (p[0], p[1])
+        }
+        var r = ScheduledRecording()
+        if let n = (e["weekday"] as? Int) ?? (e["weekday"] as? Double).map(Int.init) {
+            guard (1...7).contains(n) else { throw AssistantTools.ToolError(message: "weekday is 1 (Sunday) to 7 (Saturday).") }
+            r.weekday = n
+        } else if let name = (e["weekday"] as? String)?.lowercased() {
+            guard let i = ScheduledRecording.weekdays.firstIndex(where: { $0.lowercased().hasPrefix(name.prefix(3)) }) else {
+                throw AssistantTools.ToolError(message: "No weekday called \(name).")
+            }
+            r.weekday = i + 1
+        }
+        guard let t = (e["time"] as? String).flatMap(hm) else { throw AssistantTools.ToolError(message: "Give each scheduled recording a time, as \"10:25\".") }
+        (r.hour, r.minute) = t
+        if let u = e["until"] as? String {
+            guard let s = hm(u) else { throw AssistantTools.ToolError(message: "Give until as \"11:45\".") }
+            r.stopsAtTime = true
+            (r.stopHour, r.stopMinute) = s
+        } else if let m = (e["minutes"] as? Int) ?? (e["minutes"] as? Double).map(Int.init) {
+            guard (1...ScheduledRecording.longest).contains(m) else { throw AssistantTools.ToolError(message: "minutes is 1 to \(ScheduledRecording.longest).") }
+            r.minutes = m
+        }
+        if let on = e["enabled"] as? Bool { r.enabled = on }
+        return r
     }
 }

@@ -6,6 +6,38 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- Recording and streaming controls: one broadcast button at the left end of the top bar, under the window buttons,
+  in every mode. It shows GO LIVE, green LIVE and the time live, a red dot with REC and the recording's time, green
+  LIVE with a REC badge while both run, or STREAM FAILED (with the REC badge if the recording goes on). A click opens
+  one popover to go live or end the stream, start or stop the recording, or dismiss a failure; each asks there
+  first. A stream that stops by itself shows ffmpeg's reason until it goes live again or is dismissed. The Record
+  tab and the remotes still start and stop each on its own.
+- Record when streaming (Settings, Library and Backups, beside the recordings folder): going live starts a recording
+  and ending the stream stops it. A recording already running when the stream starts is left alone. If the stream
+  fails, the recording it started keeps going until the stream is ended or the recording stopped.
+- Recording quality, its own setting apart from the stream's: High (1080p, 20 Mbps), Standard (1080p, 12 Mbps, as
+  before) or Small (720p, 5 Mbps), each H.264 with AAC sound, with the file size an hour shown.
+- Scheduled recordings: a weekday and time to start (Sunday 10:25), stopping after a number of minutes or at a time,
+  edited in Settings, Library and Backups, with a button that adds one five minutes before each service time. The
+  schedule only records, never goes live, never stops a recording it didn't start, and leaves one already running
+  alone. The next one and a running one show in By the clock. Stored in the show as `recordSchedule`.
+- Record and stream actions (Start, Stop or Toggle recording; Go live, End or Toggle the stream) for slides,
+  macros and triggers, so a slide or the first announcement of a loop can start recording. A trigger in Settings,
+  Automation and Control can now change its action ("Change action"), so a MIDI note or CC can start recording.
+- Text, OSC and HTTP commands: `record on|off|toggle` (also `rec`, `start recording`, `stop recording`), and
+  `stream start|stop|toggle` (also `go live`, `end stream`); OSC `/record/on`, `/record/off`, `/record/toggle`,
+  `/stream/start`, `/stream/stop`, `/stream/toggle`. `stream on|off` still turns Broadcast mode on and off.
+- Presentation API: `GET /v1/capture/start` and `/v1/capture/stop` start and stop the recording, and
+  `/v1/capture/status` reports it (active and its length, or an error), as ProPresenter's published OpenAPI document
+  describes capture. They never start or end the stream.
+- Connector: the broadcast tool takes `record_with_stream`, `record_quality`, `recordings_folder`, `schedule`,
+  `schedule_from_service_times` and `record_toggle`, and its status reports them, who started the recording and the
+  next scheduled one; settings `recording` (this Mac's options) and `recordSchedule` through get_object and
+  set_object; the live tool's `record` and `stream` commands. Going live from the live tool asks the operator, as
+  stream_start does, and Claude adding a slide action or macro that goes live needs the operator's yes.
+- With no recordings folder chosen, a library on an external drive that has a Movies folder at its top records there
+  (/Volumes/External/Movies for a library in /Volumes/External), instead of the Mac's own Movies folder.
+
 - A prop can show a live camera, NDI source or app window: a picture-in-picture over the stream. A media element
   whose media is a camera, NDI source or window plays live in its box on screens, the main window's previews and
   the video outputs (NDI and Blackmagic frames), through the same feeds object fills use, so a camera already on
@@ -125,6 +157,10 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 - Self-test runs use their own keychain entries, so they never wait on a prompt for this Mac's saved keys.
 
 ### Fixed
+- In a narrow window the top bar no longer runs off both edges: its two ends keep their size and the middle gives
+  way, the layer clears dropping their labels, then folding into one menu, then being cut on the right.
+- Two recordings started in the same second (a stop and start, or a schedule meeting a button) no longer fail with
+  "Cannot Save": the second file gets " 2" after its name.
 - Media with see-through parts (a logo PNG on a transparent background, a solid colour with alpha, a picture fitted
   with bars) no longer hides the video input: the camera or NDI source shows through the transparent parts, on the
   screens, the Outputs previews and the Blackmagic and NDI outputs, and get_now's `video_input.showing_on` lists

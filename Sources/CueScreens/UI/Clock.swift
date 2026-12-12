@@ -8,8 +8,8 @@ import SwiftUI
 /// One timed thing, worked out from the show and what is running.
 struct ClockItem: Identifiable {
     enum Group: String, CaseIterable { case running = "Running now", next = "Next on the clock", armed = "Armed", following = "Following" }
-    enum Kind: String { case countdown = "Countdown", timer = "Timer", loop = "Loop", music = "Music", service = "Service", armed = "Armed", playback = "Playback" }
-    enum Control: Hashable { case hold(UUID), resume(UUID), stop(UUID), fire([Action]), skipLoop, nextTrack, fadeMusic }
+    enum Kind: String { case countdown = "Countdown", timer = "Timer", loop = "Loop", music = "Music", service = "Service", armed = "Armed", playback = "Playback", recording = "Recording" }
+    enum Control: Hashable { case hold(UUID), resume(UUID), stop(UUID), fire([Action]), skipLoop, nextTrack, fadeMusic, stopRecording }
 
     var id: String
     var group: Group
@@ -101,6 +101,25 @@ enum ClockModel {
                                  controls: [("Next", .nextTrack), ("Fade", .fadeMusic)]))
         }
 
+        // A recording running, and the next one on the schedule (within a day).
+        let b = Broadcast.shared
+        if b.recording, let started = b.recordStarted {
+            let by: String = switch b.recordingStarter {
+            case .schedule: b.recordingStopsAt.map { "Started on schedule, stops at \(clock($0))" } ?? "Started on schedule"
+            case .stream: "Started with the stream, stops when it ends"
+            default: "Runs until stopped"
+            }
+            out.append(ClockItem(id: "recording", group: .running, kind: .recording,
+                                 when: Live.format(seconds: now.timeIntervalSince(started)), whenNote: "recorded", title: "Recording",
+                                 does: by, controls: [("Stop", .stopRecording)]))
+        }
+        if let (start, s) = RecordingScheduler.next(after: now, in: store.show.recordSchedule), start.timeIntervalSince(now) < 24 * 3600,
+           !(b.recording && b.recordingStarter == .schedule) {
+            out.append(ClockItem(id: "recordSchedule", group: .next, kind: .recording,
+                                 when: clock(start), whenNote: "recording", title: "Recording starts",
+                                 does: "Scheduled: " + s.text + (b.recording ? ". A recording running then is left as it is." : "")))
+        }
+
         // The next service time today.
         if let next = ServiceTime.next(after: now, in: store.show.serviceTimes), next.timeIntervalSince(now) < 12 * 3600 {
             out.append(ClockItem(id: "service", group: .next, kind: .service,
@@ -139,6 +158,7 @@ enum ClockModel {
     static func startsSomethingTimed(_ a: Action) -> Bool {
         switch a {
         case .startTimer, .playAudioPlaylist: return true
+        case .record(let on), .stream(let on): return on != false
         case .triggerSlide(let pid, _):
             return Store.shared.presentation(pid)?.ordered().contains { $0.slide.autoAdvance != nil } == true
         case .macro(let id):
@@ -171,6 +191,7 @@ enum ClockModel {
         case .skipLoop: live.perform(.next, source: "operator")
         case .nextTrack: live.perform(.nextTrack, source: "operator")
         case .fadeMusic: live.perform(.stopAudio, source: "operator")
+        case .stopRecording: live.perform(.record(false), source: "operator")
         }
     }
 }

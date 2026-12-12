@@ -26,6 +26,11 @@ import Foundation
 ///     canvas <canvas> clear                  (back to the main media layer)
 ///     presentation <name> [<n>]
 ///     pause | play | resume                  (media)
+///     record [on|off|toggle|start|stop]      (also rec; OSC /record/on, /record/off, /record/toggle)
+///     start recording | stop recording
+///     stream start|stop|toggle               (going live; OSC /stream/start, /stream/stop, /stream/toggle)
+///     go live | end stream | start stream | stop stream
+///     ("stream on|off" turns Broadcast mode on or off, as before; it doesn't go live)
 ///
 /// Case insensitive. Names match exactly first, then by prefix; a UUID
 /// matches by id.
@@ -36,6 +41,12 @@ enum CommandParser {
         switch text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
         case "stop music", "stop the music", "fade music", "fade out music", "fade the music": return [.stopAudio]
         case "next track", "next song in the music", "skip track": return [.nextTrack]
+        case "start recording", "start record", "record start", "recording on": return [.record(true)]
+        case "stop recording", "stop record", "record stop", "recording off", "end recording": return [.record(false)]
+        case "toggle recording", "recording toggle": return [.record(nil)]
+        case "go live", "start stream", "start streaming", "stream start", "golive": return [.stream(true)]
+        case "end stream", "stop stream", "stop streaming", "end the stream", "stream stop", "stream end": return [.stream(false)]
+        case "toggle stream", "toggle streaming", "stream toggle": return [.stream(nil)]
         default: break
         }
         let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -83,6 +94,14 @@ enum CommandParser {
             }
         case "logo":
             return rest.isEmpty ? [.clearToLogo] : []
+        case "record", "rec", "recording":
+            // A button that sends 1 on press ("record 1") starts; a toggle flips.
+            switch lower {
+            case "", "on", "start", "1", "true", "yes": return [.record(true)]
+            case "off", "stop", "0", "false", "no", "end": return [.record(false)]
+            case "toggle": return [.record(nil)]
+            default: return []
+            }
         case "bible", "scripture", "verse":
             // bible John 3:16: make the passage's slides and show the first
             guard let passages = try? Bible.kjv.passages(rest) else { return [] }
@@ -172,6 +191,15 @@ enum CommandParser {
             }
             return rest.isEmpty ? [.hideStageMessage] : [.stageMessage(rest)]
         case "show", "edit", "stream", "setup", "engineer", "broadcast", "operator", "programmer":
+            // stream start|stop|toggle goes live or ends the stream; an OSC button's 1 after it is ignored.
+            if head == "stream", let w = words.first, words.count <= 2, words.count == 1 || Double(words[1]) != nil {
+                switch w {
+                case "start": return [.stream(true)]
+                case "stop", "end": return [.stream(false)]
+                case "toggle": return [.stream(nil)]
+                default: break
+                }
+            }
             // show mode [on|off|toggle], edit mode (named as in CueStack).
             // The modes by name, each with an optional page (the older names still work):
             //   show [clock] | edit [slides|macros|tools|service|library|looks|canvases|clock]
@@ -260,6 +288,15 @@ enum CommandParser {
         default:
             return []
         }
+    }
+
+    /// True when `text` would go live (stream start, go live, a stream toggle). Parsed only for the commands
+    /// that can, since parsing others has effects of its own (a Bible passage is made into slides as it's read).
+    static func goesLive(_ text: String) -> Bool {
+        let words = text.lowercased().split(whereSeparator: \.isWhitespace)
+        guard let head = words.first, ["go", "golive", "start", "toggle", "stream"].contains(head),
+              !(head == "go" && words.dropFirst().first == "to") else { return false }
+        return parse(text).contains { if case .stream(let on) = $0 { return on != false } else { return false } }
     }
 
     // MARK: Names
