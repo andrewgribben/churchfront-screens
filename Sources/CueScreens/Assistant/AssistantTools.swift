@@ -204,15 +204,31 @@ enum AssistantTools {
             }
         }
         let sendsBefore = reads ? [] : OutboundAudit.destinations(Store.shared)
+        let goLivesBefore = reads ? [] : scheduledGoLives()
         let snapshot = reads ? nil : Store.shared.snapshot()
         let outcome = await runTool(name, input, confirm: confirm)
         guard let snapshot, !outcome.isError else { return outcome }
+        // A go-live time Claude added or moved puts the church on air by itself later, so it needs the operator's yes
+        // now, as starting the stream does.
+        let newGoLives = scheduledGoLives().subtracting(goLivesBefore).sorted()
+        if !newGoLives.isEmpty {
+            guard await confirm("Let Claude schedule the stream to go live " + newGoLives.joined(separator: ", ") + "?") else {
+                Store.shared.revertConnectorChange(to: snapshot)
+                return Outcome(text: "The operator said no to scheduling the stream. The change was undone.", isError: true,
+                               summary: "Undid a scheduled go-live")
+            }
+        }
         let added = OutboundAudit.destinations(Store.shared).subtracting(sendsBefore).sorted()
         guard !added.isEmpty else { return outcome }
         if await confirm("Claude's change sends to \(added.joined(separator: ", ")) when it runs. Keep it?") { return outcome }
         Store.shared.revertConnectorChange(to: snapshot)
         return Outcome(text: "The operator said no to sending to \(added.joined(separator: ", ")). The change was undone.", isError: true,
                        summary: "Undid a change that sent off this Mac")
+    }
+
+    /// The go-live times that are on, as text: what a connector change to the schedule is asked about.
+    static func scheduledGoLives() -> Set<String> {
+        Set(Store.shared.show.goLiveSchedule.entries.filter(\.enabled).map(\.text))
     }
 
     /// The files a tool call would read and hand back to Claude (as text, slides, a chart or timing).

@@ -7,7 +7,8 @@ import SwiftUI
 
 /// Recording and streaming controls, part of the bugfix suite: the record and stream actions and the commands and
 /// OSC addresses that make them, recording quality, record when streaming (with a stream that fails, against a
-/// closed local port, never a real service), the schedule, the Presentation API's capture, and the connector.
+/// closed local port, never a real service), going live by the clock, the Presentation API's capture, and the
+/// connector.
 /// Recordings go to a temporary folder and are deleted after.
 extension BugfixSelfTest {
     /// CUESCREENS_RECORDINGTEST=<report.json>: these checks and the recordings folder's on their own, a quicker run than BUGFIX.
@@ -90,10 +91,12 @@ extension BugfixSelfTest {
             check("golive.bar.narrow.drawn", false)
         }
 
-        let sched = RecordingScheduler.shared
+        let sched = GoLiveScheduler.shared
         sched.stop()                       // the checks below tick it by hand
+        sched.forget()
+        let savedKeyLookup = b.keyLookup
+        b.keyLookup = { _ in nil }         // never this Mac's real stream keys
         defer {
-            sched.start()
             if b.streaming { b.stopStreaming() }
             if b.recording { b.stopRecording() }
             b.clearStreamFailure()
@@ -101,8 +104,10 @@ extension BugfixSelfTest {
             b.recordWithStream = saved.withStream; b.recordQuality = saved.quality
             b.destination = saved.destination; b.customServer = saved.server; b.screenID = saved.screen; b.audioDeviceID = saved.audio
             b.enabled = saved.enabled
+            b.keyLookup = savedKeyLookup
             store.editShow { $0 = originalShow }
-            RecordingScheduler.shared.forget()
+            sched.forget()
+            sched.start()
         }
         func wait(_ seconds: Double) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
         func until(_ seconds: Double, _ ok: () -> Bool) async -> Bool {
@@ -141,25 +146,41 @@ extension BugfixSelfTest {
               && Action.stream(false).destination == nil && Action.record(true).destination == nil)
         check("rec.titles", Action.record(true).title == "Start recording" && Action.stream(true).title == "Go live" && Action.record(nil).category == .broadcast)
 
-        // The schedule's arithmetic.
+        // The go-live schedule's arithmetic.
         let cal = Calendar.current
-        var r = ScheduledRecording(weekday: 1, hour: 10, minute: 25, minutes: 90)
-        check("rec.lengthMinutes", r.length == 90)
-        r.stopsAtTime = true; r.stopHour = 11; r.stopMinute = 45
-        check("rec.lengthUntil", r.length == 80 && r.text == "Sunday 10:25 to 11:45")
-        check("rec.lengthOvernight", ScheduledRecording(hour: 23, minute: 0, stopsAtTime: true, stopHour: 1, stopMinute: 0).length == 120)
+        var r = ScheduledGoLive(weekday: 1, hour: 10, minute: 25, minutes: 90)
+        check("golive.sched.lengthMinutes", r.length == 90)
+        r.endsAtTime = true; r.endHour = 11; r.endMinute = 45
+        check("golive.sched.lengthUntil", r.length == 80 && r.text == "Sunday 10:25 to 11:45")
+        check("golive.sched.lengthOvernight", ScheduledGoLive(hour: 23, minute: 0, endsAtTime: true, endHour: 1, endMinute: 0).length == 120)
         let sunday = cal.nextDate(after: Date(), matching: DateComponents(hour: 10, minute: 30, weekday: 1), matchingPolicy: .nextTime)!
-        r = ScheduledRecording(weekday: 1, hour: 10, minute: 25, minutes: 90)
+        r = ScheduledGoLive(weekday: 1, hour: 10, minute: 25, minutes: 90)
         let occ = r.occurrence(at: sunday)
-        check("rec.occurrence", occ.map { cal.component(.minute, from: $0.start) == 25 && $0.stop.timeIntervalSince($0.start) == 90 * 60 } ?? false
+        check("golive.sched.occurrence", occ.map { cal.component(.minute, from: $0.start) == 25 && $0.end.timeIntervalSince($0.start) == 90 * 60 } ?? false
               && r.occurrence(at: sunday.addingTimeInterval(-10 * 60)) == nil && r.occurrence(at: sunday.addingTimeInterval(90 * 60)) == nil)
-        let decoded = try? JSONDecoder().decode(ScheduledRecording.self, from: Data(#"{"weekday": 9, "hour": 30, "minutes": 0}"#.utf8))
-        check("rec.decodeClamps", decoded?.weekday == 7 && decoded?.hour == 23 && decoded?.minutes == 1 && decoded?.enabled == true)
+        let decoded = try? JSONDecoder().decode(GoLiveSchedule.self, from: Data(#"{"warningMinutes": 99, "entries": [{"weekday": 9, "hour": 30, "minutes": 0}]}"#.utf8))
+        check("golive.sched.decodeClamps", decoded?.warningMinutes == 15 && decoded?.entries.first?.weekday == 7 && decoded?.entries.first?.hour == 23
+              && decoded?.entries.first?.minutes == 1 && decoded?.entries.first?.enabled == true)
+        check("golive.sched.defaultWarning", (try? JSONDecoder().decode(GoLiveSchedule.self, from: Data("{}".utf8)))?.warningMinutes == 2)
+        // A show saved with the old recording schedule loads with no go-live times: those only ever recorded.
+        if var old = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(store.show))) as? [String: Any] {
+            old.removeValue(forKey: "goLiveSchedule")
+            old["recordSchedule"] = [["weekday": 1, "hour": 10, "minute": 25, "minutes": 90]]
+            let loaded = (try? JSONSerialization.data(withJSONObject: old)).flatMap { try? JSONDecoder().decode(ShowConfig.self, from: $0) }
+            let again = loaded.flatMap { try? JSONSerialization.jsonObject(with: JSONEncoder().encode($0)) as? [String: Any] }
+            check("golive.sched.oldRecordScheduleDropped", loaded != nil && loaded!.goLiveSchedule.entries.isEmpty && again?["recordSchedule"] == nil)
+        } else {
+            check("golive.sched.oldRecordScheduleDropped", false)
+        }
         let services = [ServiceTime(weekday: 1, hour: 10, minute: 30), ServiceTime(weekday: 1, hour: 0, minute: 2)]
-        let fromServices = ScheduledRecording.adding(forServices: services, to: [])
-        check("rec.fromServiceTimes", fromServices.count == 2 && fromServices[0].weekday == 1 && fromServices[0].hour == 10 && fromServices[0].minute == 25
+        let fromServices = ScheduledGoLive.adding(forServices: services, to: [])
+        check("golive.sched.fromServiceTimes", fromServices.count == 2 && fromServices[0].weekday == 1 && fromServices[0].hour == 10 && fromServices[0].minute == 25
               && fromServices[0].length == 90 && fromServices[1].weekday == 7 && fromServices[1].hour == 23 && fromServices[1].minute == 57
-              && ScheduledRecording.adding(forServices: services, to: fromServices).count == 2)
+              && ScheduledGoLive.adding(forServices: services, to: fromServices).count == 2)
+        check("golive.one.countdown", GoLiveControl.look(streaming: false, failed: false, recording: false, countdown: true) == L.countdown(recording: false)
+              && GoLiveControl.look(streaming: false, failed: false, recording: true, countdown: true) == L.countdown(recording: true)
+              && GoLiveControl.look(streaming: true, failed: false, recording: false, countdown: true) == L.live
+              && GoLiveControl.countdown(to: Date(timeIntervalSince1970: 105), now: Date(timeIntervalSince1970: 0)) == "1:45")
         check("rec.qualityNames", Broadcast.RecordQuality.named("medium") == .standard && Broadcast.RecordQuality.named("small") == .low
               && Broadcast.RecordQuality.named("HIGH") == .high && Broadcast.RecordQuality.low.height == 720 && Broadcast.RecordQuality.high.kbps > Broadcast.RecordQuality.standard.kbps)
         check("rec.driveMovies", LibraryLocation.driveMovies(for: URL(fileURLWithPath: NSHomeDirectory() + "/Documents/Churchfront Screens")) == nil
@@ -244,34 +265,181 @@ extension BugfixSelfTest {
             check("rec.ffmpegForStreamChecks", false)
         }
 
-        // The schedule: starts once, stops at its time, leaves a recording it didn't start alone.
-        sched.forget()
+        // Going live by the clock. Every stream here goes to a closed port on this Mac and fails; never a real service.
+        if Broadcast.ffmpeg != nil {
+            b.destination = .custom
+            b.customServer = "rtmp://127.0.0.1:9/selftest"
+            b.recordWithStream = false
+            let now = Date()
+            // A go-live five minutes ahead, with the default 2 minute warning.
+            let ahead = now.addingTimeInterval(5 * 60)
+            let c5 = cal.dateComponents([.weekday, .hour, .minute], from: ahead)
+            let entry = ScheduledGoLive(weekday: c5.weekday!, hour: c5.hour!, minute: c5.minute!, minutes: 30)
+            let start = entry.nextStart(after: now)!
+            let end = start.addingTimeInterval(30 * 60)
+            let plan = GoLiveSchedule(warningMinutes: 2, entries: [entry])
+
+            sched.tick(now: start.addingTimeInterval(-150), schedule: plan)
+            check("golive.sched.noWarningEarly", sched.pending == nil && !b.streaming)
+            sched.tick(now: start.addingTimeInterval(-120), schedule: plan)
+            check("golive.sched.warns", sched.pending?.goLiveAt == start && sched.pending?.end == end && !b.streaming && sched.pendingProblem == nil)
+            check("golive.sched.nextIsPending", sched.next(after: start.addingTimeInterval(-100), in: plan)?.0 == start)
+            check("golive.sched.clockShowsNext", ClockModel.items(now: start.addingTimeInterval(-100)).contains { $0.id == "goLiveSchedule" && $0.group == .next })
+            sched.tick(now: start.addingTimeInterval(-1), schedule: plan)
+            check("golive.sched.notBeforeStart", !b.streaming && sched.pending != nil)
+            sched.tick(now: start, schedule: plan)
+            check("golive.sched.goesLive", b.streaming && b.streamStarter == .schedule && b.streamEndsAt == end && sched.pending == nil)
+            check("golive.sched.clockShowsRunning", ClockModel.items(now: start.addingTimeInterval(1)).contains { $0.id == "goLiveRunning" })
+            sched.tick(now: start.addingTimeInterval(2), schedule: plan)
+            check("golive.sched.once", sched.run != nil)
+            sched.tick(now: end, schedule: plan)
+            check("golive.sched.endsItsOwn", !b.streaming && b.streamFailure == nil && sched.run == nil)
+            b.stopStreaming(); b.clearStreamFailure()
+
+            // Cancel skips this time only; the next one is a week later.
+            sched.forget()
+            sched.tick(now: start.addingTimeInterval(-60), schedule: plan)
+            let warned = sched.pending != nil
+            sched.cancel()
+            sched.tick(now: start, schedule: plan)
+            sched.tick(now: start.addingTimeInterval(5), schedule: plan)
+            let following = sched.next(after: start.addingTimeInterval(-30), in: plan)?.0
+            check("golive.sched.cancel", warned && !b.streaming && sched.pending == nil
+                  && following.map { $0.timeIntervalSince(start) > 6 * 86400 } == true)
+
+            // Go live now on the warning: live early, ending at the scheduled end.
+            sched.forget()
+            sched.tick(now: start.addingTimeInterval(-90), schedule: plan)
+            sched.goLiveNow(now: start.addingTimeInterval(-89))
+            check("golive.sched.goLiveNow", b.streaming && b.streamStarter == .schedule && b.streamEndsAt == end)
+            b.stopStreaming(); b.clearStreamFailure()
+            sched.tick(now: start.addingTimeInterval(-88), schedule: plan)
+            check("golive.sched.operatorEndedLetsGo", sched.run == nil)
+
+            // Already live at the start: left alone, and not ended at the end.
+            sched.forget()
+            try? b.startStreaming()
+            sched.tick(now: start.addingTimeInterval(-120), schedule: plan)
+            sched.tick(now: start, schedule: plan)
+            check("golive.sched.alreadyLive", b.streaming && b.streamStarter == .operatorOrControl && sched.run == nil)
+            sched.tick(now: end, schedule: plan)
+            check("golive.sched.doesntEndOperators", b.streaming && b.streamStarter == .operatorOrControl)
+            b.stopStreaming(); b.clearStreamFailure()
+
+            // Gone live on schedule, then the operator goes live by hand after it failed: the end leaves theirs.
+            sched.forget()
+            sched.tick(now: start.addingTimeInterval(-120), schedule: plan)
+            sched.tick(now: start, schedule: plan)
+            _ = await until(8) { !b.streaming }
+            b.clearStreamFailure()
+            try? b.startStreaming()
+            sched.tick(now: start.addingTimeInterval(30), schedule: plan)
+            sched.tick(now: end, schedule: plan)
+            check("golive.sched.takenOver", b.streaming && b.streamStarter == .operatorOrControl)
+            b.stopStreaming(); b.clearStreamFailure()
+
+            // A stream that fails is tried again a few times, then left failed; the end clears it.
+            sched.forget()
+            sched.tick(now: start.addingTimeInterval(-120), schedule: plan)
+            sched.tick(now: start, schedule: plan)
+            var t = start
+            var starts = b.streaming ? 1 : 0
+            for _ in 0..<6 {
+                _ = await until(8) { !b.streaming }
+                t = t.addingTimeInterval(1); sched.tick(now: t, schedule: plan)             // sees the failure
+                t = t.addingTimeInterval(GoLiveScheduler.retryDelay + 1); sched.tick(now: t, schedule: plan)
+                if b.streaming { starts += 1 }
+            }
+            check("golive.sched.retries", starts == 1 + GoLiveScheduler.retries && sched.run?.gaveUp == true && !b.streaming && b.streamFailure != nil)
+            sched.tick(now: end, schedule: plan)
+            check("golive.sched.endClearsFailure", b.streamFailure == nil && sched.run == nil)
+
+            // First seen after its start (the app opened late): still the whole warning before going live.
+            sched.forget()
+            let late = start.addingTimeInterval(60)
+            sched.tick(now: late, schedule: plan)
+            check("golive.sched.lateGetsWarning", !b.streaming && sched.pending.map { abs($0.goLiveAt.timeIntervalSince(late) - 120) < 1 } == true)
+            sched.tick(now: late.addingTimeInterval(120), schedule: plan)
+            check("golive.sched.lateGoesLive", b.streaming && b.streamStarter == .schedule)
+            b.stopStreaming(); b.clearStreamFailure()
+
+            // A time turned off, or removed, while counting down: no go-live.
+            sched.forget()
+            sched.tick(now: start.addingTimeInterval(-60), schedule: plan)
+            var off = plan; off.entries[0].enabled = false
+            sched.tick(now: start, schedule: off)
+            check("golive.sched.turnedOff", sched.pending == nil && !b.streaming)
+
+            // No stream key: the warning says so, and nothing is tried.
+            sched.forget()
+            b.destination = .youtube
+            sched.tick(now: start.addingTimeInterval(-60), schedule: plan)
+            let problem = sched.pendingProblem
+            check("golive.sched.noKeyWarns", problem?.contains("stream key") == true)
+            if problem != nil {
+                sched.tick(now: sched.pending?.goLiveAt ?? start, schedule: plan)
+                check("golive.sched.noKeyDoesntTry", !b.streaming && b.streamFailure == nil && sched.run == nil
+                      && sched.skipped?.reason.contains("stream key") == true)
+                check("golive.sched.noKeyStatus", BroadcastTools.scheduleStatus()["scheduled_go_live_skipped"] as? String == sched.skipped?.reason)
+                sched.dismissSkipped()
+            }
+            // No address for a custom destination, the same.
+            b.destination = .custom
+            b.customServer = ""
+            check("golive.sched.noAddress", b.goLiveProblem != nil)
+
+            // A test copy sends only to this Mac, even with a key saved and a real service set: the schedule warns
+            // and nothing starts.
+            b.keyLookup = { _ in "selftest-not-a-real-key" }
+            b.destination = .youtube
+            let refused = b.goLiveProblem
+            check("safety.testCopyRefusesYouTube", refused?.contains("test copy") == true)
+            b.destination = .custom
+            b.customServer = "rtmp://live.restream.io/live"
+            let startedReal = (try? b.startStreaming()) != nil
+            check("safety.testCopyRefusesRestream", !startedReal && !b.streaming && b.goLiveProblem?.contains("test copy") == true)
+            sched.forget()
+            sched.tick(now: start.addingTimeInterval(-60), schedule: plan)
+            check("safety.scheduleWarnsTestCopy", sched.pendingProblem?.contains("test copy") == true)
+            sched.tick(now: sched.pending?.goLiveAt ?? start, schedule: plan)
+            check("safety.scheduleDoesntTryReal", !b.streaming && sched.run == nil && sched.skipped != nil)
+            let savedDestinations = b.destinations
+            b.destinations = [.youtube, .custom]
+            check("safety.broadcastModeRefusesReal", (try? b.targets()) == nil)
+            b.destinations = savedDestinations
+            b.keyLookup = { _ in nil }
+            b.customServer = "rtmp://127.0.0.1:9/selftest"
+            sched.forget()
+        } else {
+            check("golive.sched.ffmpegForChecks", false)
+        }
+        // Which copies count as test copies, and that they keep to the test keychain entries and this Mac.
+        check("safety.testCopyIdentity", TestCopy.isTestCopy(bundleID: "com.churchfront.cuescreens.golivetest", environment: [:])
+              && TestCopy.isTestCopy(bundleID: nil, environment: [:])
+              && TestCopy.isTestCopy(bundleID: TestCopy.productionBundleID, environment: ["CUESCREENS_COPYTEST": "1"])
+              && TestCopy.isTestCopy(bundleID: TestCopy.productionBundleID, environment: ["CUESCREENS_SNAPSHOT": "1"])
+              && !TestCopy.isTestCopy(bundleID: TestCopy.productionBundleID, environment: ["CUESCREENS_LIBRARY": "/tmp/x"]))
+        check("safety.testKeychain", TestCopy.isTestCopy && Keychain.isTest && Keychain.service == Keychain.testService
+              && Keychain.service(testCopy: true) != Keychain.productionService && Keychain.service(testCopy: false) == Keychain.productionService)
+        check("safety.bridgeFile", !MCPBridge.mayServe(testFile: nil, testCopy: true) && MCPBridge.mayServe(testFile: "/tmp/b.json", testCopy: true)
+              && MCPBridge.mayServe(testFile: nil, testCopy: false))
+        check("safety.localAddress", Broadcast.isLocalAddress("rtmp://127.0.0.1:1935/live/x") && Broadcast.isLocalAddress("rtmp://localhost/live")
+              && Broadcast.isLocalAddress("rtmp://[::1]:1935/a") && !Broadcast.isLocalAddress("rtmp://live.restream.io/live/k")
+              && !Broadcast.isLocalAddress("rtmps://a.rtmps.youtube.com/live2/k") && !Broadcast.isLocalAddress("rtmp://127.0.0.1.example.com/x")
+              && !Broadcast.isLocalAddress("rtmp://user@live.restream.io/127.0.0.1"))
+        check("safety.testCopyTarget", (try? Broadcast.checkTestCopyTarget("rtmp://live.restream.io/live/k", testCopy: true)) == nil
+              && (try? Broadcast.checkTestCopyTarget("rtmp://127.0.0.1:9/x", testCopy: true)) != nil
+              && (try? Broadcast.checkTestCopyTarget("rtmp://live.restream.io/live/k", testCopy: false)) != nil)
+        if let d = UserDefaults(suiteName: "cuescreens.selftest.destination") {
+            d.removePersistentDomain(forName: "cuescreens.selftest.destination")
+            let fresh = Broadcast.savedDestination(d)
+            d.set("rtmp://127.0.0.1/x", forKey: "broadcastCustomServer")
+            let withCustom = Broadcast.savedDestination(d)
+            d.set(Broadcast.Destination.facebook.rawValue, forKey: "broadcastDestination")
+            check("golive.destinationKept", fresh == .youtube && withCustom == .custom && Broadcast.savedDestination(d) == .facebook)
+            d.removePersistentDomain(forName: "cuescreens.selftest.destination")
+        }
         let now = Date()
-        let c = cal.dateComponents([.weekday, .hour, .minute], from: now.addingTimeInterval(-60))
-        let due = ScheduledRecording(weekday: c.weekday!, hour: c.hour!, minute: c.minute!, minutes: 3)
-        sched.tick(now: now, schedule: [ScheduledRecording(enabled: false, weekday: due.weekday, hour: due.hour, minute: due.minute, minutes: 3)])
-        check("rec.scheduleDisabled", !b.recording)
-        sched.tick(now: now, schedule: [due])
-        let stopAt = b.recordingStopsAt
-        check("rec.scheduleStarts", b.recording && b.recordingStarter == .schedule && stopAt != nil && stopAt! > now)
-        check("rec.clockShowsRecording", ClockModel.items(now: now).contains { $0.id == "recording" && $0.kind == .recording })
-        b.stopRecording()
-        sched.tick(now: now.addingTimeInterval(5), schedule: [due])
-        check("rec.scheduleOnce", !b.recording)
-        sched.forget()
-        try? b.startRecording(ask: false)
-        sched.tick(now: now, schedule: [due])
-        check("rec.scheduleLeavesRunning", b.recording && b.recordingStarter == .operatorOrControl)
-        sched.tick(now: (stopAt ?? now).addingTimeInterval(1), schedule: [due])
-        check("rec.scheduleDoesntStopOthers", b.recording)
-        b.stopRecording()
-        sched.forget()
-        sched.tick(now: now, schedule: [due])
-        sched.tick(now: (stopAt ?? now).addingTimeInterval(1), schedule: [due])
-        check("rec.scheduleStops", !b.recording)
-        store.editShow { $0.recordSchedule = [ScheduledRecording(weekday: cal.component(.weekday, from: now.addingTimeInterval(3600)),
-                                                                   hour: cal.component(.hour, from: now.addingTimeInterval(3600)), minute: 0)] }
-        check("rec.clockShowsNext", ClockModel.items(now: now).contains { $0.id == "recordSchedule" && $0.group == .next })
 
         // The Presentation API's capture is the recording.
         func api(_ path: String) -> HTTPResponse { PresentationAPI.serve(HTTPRequest(method: "GET", path: path, query: [:], headers: [:], body: Data())) }
@@ -295,18 +463,32 @@ extension BugfixSelfTest {
         check("rec.toolSettingSet", b.recordWithStream && b.recordQuality == .low)
         let got = await AssistantTools.run("get_object", ["kind": "setting", "id": "recording"], confirm: yes)
         check("rec.toolSettingGet", got.text.contains("\"recordWithStream\":true") && got.text.contains(tmp.lastPathComponent))
-        let tool = await AssistantTools.run("broadcast", ["action": "status", "record_quality": "High", "record_with_stream": false,
+        let tool = await AssistantTools.run("broadcast", ["action": "status", "record_quality": "High", "record_with_stream": false, "warning_minutes": 3,
                                                          "schedule": [["weekday": "Sunday", "time": "10:25", "until": "11:45"], ["weekday": 4, "time": "19:00", "minutes": 60]]], confirm: yes)
-        let sch = store.show.recordSchedule
-        check("rec.toolSchedule", !tool.isError && sch.count == 2 && sch[0].text == "Sunday 10:25 to 11:45" && sch[1].weekday == 4 && sch[1].length == 60
-              && b.recordQuality == .high && !b.recordWithStream && tool.text.contains("next_scheduled_recording"))
+        var sch = store.show.goLiveSchedule
+        check("golive.toolSchedule", !tool.isError && sch.entries.count == 2 && sch.entries[0].text == "Sunday 10:25 to 11:45" && sch.entries[1].weekday == 4
+              && sch.entries[1].length == 60 && sch.warningMinutes == 3
+              && b.recordQuality == .high && !b.recordWithStream && tool.text.contains("next_go_live"))
         let bad = await AssistantTools.run("broadcast", ["schedule": [["weekday": "Funday", "time": "10:25"]]], confirm: yes)
-        check("rec.toolScheduleBad", bad.isError && store.show.recordSchedule.count == 2)
-        _ = await AssistantTools.run("set_object", ["kind": "setting", "id": "recordSchedule", "object": ["value": [["weekday": 1, "hour": 9, "minute": 0, "minutes": 45]]]], confirm: yes)
-        check("rec.objectSchedule", store.show.recordSchedule.count == 1 && store.show.recordSchedule[0].length == 45)
+        check("golive.toolScheduleBad", bad.isError && store.show.goLiveSchedule.entries.count == 2)
+        let badWarning = await AssistantTools.run("broadcast", ["warning_minutes": 0], confirm: yes)
+        check("golive.toolWarningBad", badWarning.isError && store.show.goLiveSchedule.warningMinutes == 3)
+        // A go-live time from the connector needs the operator's yes; a no undoes it.
+        let refusedSchedule = await AssistantTools.run("broadcast", ["schedule": [["weekday": 2, "time": "08:00", "minutes": 30]]], confirm: no)
+        check("golive.toolScheduleAsks", refusedSchedule.isError && store.show.goLiveSchedule.entries.count == 2
+              && !store.show.goLiveSchedule.entries.contains { $0.weekday == 2 })
+        _ = await AssistantTools.run("set_object", ["kind": "setting", "id": "goLiveSchedule", "object": ["value": ["entries": [["weekday": 1, "hour": 9, "minute": 0, "minutes": 45]]]]], confirm: yes)
+        sch = store.show.goLiveSchedule
+        check("golive.objectSchedule", sch.entries.count == 1 && sch.entries[0].length == 45 && sch.warningMinutes == 3)
+        _ = await AssistantTools.run("set_object", ["kind": "setting", "id": "goLiveSchedule", "object": ["value": ["entries": [["weekday": 3, "hour": 7, "minute": 0, "minutes": 45]]]]], confirm: no)
+        check("golive.objectScheduleAsks", store.show.goLiveSchedule.entries.count == 1 && store.show.goLiveSchedule.entries[0].weekday == 1)
+        let readBack = await AssistantTools.run("get_object", ["kind": "setting", "id": "goLiveSchedule"], confirm: no)
+        check("golive.objectRead", !readBack.isError && readBack.text.contains("warningMinutes"))
         store.editShow { $0.serviceTimes = [ServiceTime(weekday: 1, hour: 10, minute: 30)] }
         _ = await AssistantTools.run("broadcast", ["schedule_from_service_times": true], confirm: yes)
-        check("rec.toolFromServices", store.show.recordSchedule.contains { $0.hour == 10 && $0.minute == 25 } && store.show.recordSchedule.count == 2)
+        check("golive.toolFromServices", store.show.goLiveSchedule.entries.contains { $0.hour == 10 && $0.minute == 25 } && store.show.goLiveSchedule.entries.count == 2)
+        // Setting a schedule never goes live there and then.
+        check("golive.toolNeverStarts", !b.streaming && sched.pending == nil)
         let rec = await AssistantTools.run("live", ["command": "record on"], confirm: no)
         let recOn = b.recording
         _ = await AssistantTools.run("broadcast", ["action": "record_toggle"], confirm: yes)

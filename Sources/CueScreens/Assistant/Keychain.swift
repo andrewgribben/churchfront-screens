@@ -1,12 +1,31 @@
 import Foundation
 import Security
 
+/// Whether this process is the installed app or a copy made to try something. Only the installed app's bundle id,
+/// run without a CUESCREENS_*TEST (or CUESCREENS_SNAPSHOT) setting, is the real app. Anything else (a copy built with
+/// its own bundle id, `swift run`, the self-tests) is a test copy: it never reads the real keychain entries and
+/// streams only to this Mac.
+enum TestCopy {
+    static let productionBundleID = "com.churchfront.cuescreens"
+    static let isTestCopy = isTestCopy(bundleID: Bundle.main.bundleIdentifier, environment: ProcessInfo.processInfo.environment)
+
+    static func isTestCopy(bundleID: String?, environment: [String: String]) -> Bool {
+        if environment.keys.contains(where: { ($0.hasPrefix("CUESCREENS_") && $0.hasSuffix("TEST")) || $0 == "CUESCREENS_SNAPSHOT" }) { return true }
+        return bundleID != productionBundleID
+    }
+}
+
 /// API keys live in the login keychain, never in the library or show.json.
 enum Keychain {
-    /// Self-test runs keep to their own entries: they never read this Mac's real keys (a debug build reading
-    /// them waits on a keychain prompt, which stopped the suite on a Mac with keys saved).
-    static let isTest = ProcessInfo.processInfo.environment.keys.contains { $0.hasPrefix("CUESCREENS_") && $0.hasSuffix("TEST") }
-    private static let service = isTest ? "com.churchfront.cuescreens.selftest" : "com.churchfront.cuescreens"
+    /// Every copy but the installed app keeps to its own entries and never reads this Mac's real keys: a test copy
+    /// that could read the saved stream key could go live to the church's real destination. A self-test run (a
+    /// debug build reading them also waits on a keychain prompt, which stopped the suite on a Mac with keys saved)
+    /// and a copy built with another bundle id are both test copies (`TestCopy`).
+    static let isTest = TestCopy.isTestCopy
+    static let productionService = TestCopy.productionBundleID
+    static let testService = "com.churchfront.cuescreens.selftest"
+    static let service = service(testCopy: isTest)
+    static func service(testCopy: Bool) -> String { testCopy ? testService : productionService }
 
     #if DEBUG
     /// A headless test copy (CUESCREENS_*TEST, CUESCREENS_SNAPSHOT) keeps keys in memory: it never reads the

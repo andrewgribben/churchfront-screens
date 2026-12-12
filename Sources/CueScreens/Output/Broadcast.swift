@@ -9,7 +9,7 @@ import Observation
 /// Virtual Soundcard, a capture card).
 ///
 /// Recording is built in (H.264 and AAC in a .mov, in the folder and at the quality set in Settings, Library
-/// and Backups). It can start with the stream, by the clock (RecordingScheduler) or from an action.
+/// and Backups). It can start with the stream (which can go live by the clock: GoLiveScheduler) or from an action.
 /// Streaming sends the same picture to YouTube, Facebook, Resi or any RTMP
 /// address through ffmpeg (Homebrew's, or one placed beside the app). Stream
 /// keys live in the keychain.
@@ -66,7 +66,15 @@ final class Broadcast {
         }
         return 2
     }
-    var destination: Destination = .youtube
+    /// Where Go live sends, kept on this Mac so a scheduled go-live after a relaunch uses the one last picked.
+    var destination: Destination = Broadcast.savedDestination() {
+        didSet { UserDefaults.standard.set(destination.rawValue, forKey: "broadcastDestination") }
+    }
+    /// The destination last picked; before one was ever saved, Custom RTMP when a custom address is set, else YouTube.
+    static func savedDestination(_ d: UserDefaults = .standard) -> Destination {
+        if let s = d.string(forKey: "broadcastDestination"), let v = Destination(rawValue: s) { return v }
+        return (d.string(forKey: "broadcastCustomServer") ?? "").trimmingCharacters(in: .whitespaces).isEmpty ? .youtube : .custom
+    }
 
     // MARK: Recording settings (kept on this Mac, beside the recordings folder)
 
@@ -104,11 +112,15 @@ final class Broadcast {
     }
 
     /// What started the recording running now, so only that stops it by itself: the stream ending stops only
-    /// a recording the stream started, the schedule only one it started.
-    enum RecordingStarter: String { case operatorOrControl = "operator", stream, schedule }
+    /// a recording the stream started.
+    enum RecordingStarter: String { case operatorOrControl = "operator", stream }
     private(set) var recordingStarter: RecordingStarter?
-    /// When the schedule stops the recording it started.
-    var recordingStopsAt: Date?
+
+    /// What started the stream running now: the go-live schedule ends only a stream it started.
+    enum StreamStarter: String { case operatorOrControl = "operator", schedule }
+    private(set) var streamStarter: StreamStarter?
+    /// When the go-live schedule ends the stream it started.
+    var streamEndsAt: Date?
 
     var customServer = UserDefaults.standard.string(forKey: "broadcastCustomServer") ?? "" {
         didSet { UserDefaults.standard.set(customServer, forKey: "broadcastCustomServer") }
@@ -199,6 +211,18 @@ final class Broadcast {
         guard l.hasPrefix("rtmp://") || l.hasPrefix("rtmps://") else { return false }
         return isSafeKey(s)
     }
+    /// A stream address on this Mac (127.0.0.1, localhost or ::1): the only kind a test copy sends to.
+    static func isLocalAddress(_ s: String) -> Bool {
+        guard let url = URL(string: s), let scheme = url.scheme?.lowercased(), scheme == "rtmp" || scheme == "rtmps",
+              let host = url.host?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]")) else { return false }
+        return ["127.0.0.1", "localhost", "::1"].contains(host)
+    }
+    /// A test copy goes live only to this Mac, whatever its settings or keys say, so trying the stream from a copy
+    /// can never put anything on the church's real destination.
+    static func checkTestCopyTarget(_ url: String, testCopy: Bool = TestCopy.isTestCopy) throws {
+        guard testCopy, !isLocalAddress(url) else { return }
+        throw Problem("This is a test copy of Churchfront Screens: it streams only to this Mac (rtmp://127.0.0.1/...). Set a Custom RTMP address here.")
+    }
     static func isSafeKey(_ s: String) -> Bool {
         !s.contains { "|[]".contains($0) || $0.isWhitespace || $0.isNewline }
     }
@@ -210,10 +234,12 @@ final class Broadcast {
             guard !server.isEmpty else { throw Problem("Give the RTMP address for the custom destination.") }
             // ffmpeg would also write to files or extra outputs given another kind of address (security review).
             guard Self.isStreamAddress(server) else { throw Problem("The stream address has to start with rtmp:// or rtmps://.") }
-            let key = Keychain.get(Self.keyAccount + "." + d.rawValue)
+            let key = keyLookup(Self.keyAccount + "." + d.rawValue)
             if d != .custom && (key ?? "").isEmpty { throw Problem("Add the \(d.rawValue) stream key first.") }
             if let key, !Self.isSafeKey(key) { throw Problem("The \(d.rawValue) stream key has characters a stream key can't have.") }
-            return (d, key.map { server.hasSuffix("/") ? server + $0 : server + "/" + $0 } ?? server)
+            let url = key.map { server.hasSuffix("/") ? server + $0 : server + "/" + $0 } ?? server
+            try Self.checkTestCopyTarget(url)
+            return (d, url)
         }
     }
 
@@ -240,6 +266,9 @@ final class Broadcast {
     @ObservationIgnored private var audio: AudioCapture?
 
     static let keyAccount = "broadcast.streamkey"
+    /// Where going live reads the stream keys: the keychain. The self-tests put in one that has none, so a check of
+    /// "no stream key" can never find this Mac's real key and go live with it.
+    @ObservationIgnored var keyLookup: (String) -> String? = { Keychain.get($0) }
     var hasStreamKey: Bool { Keychain.get(Self.keyAccount + "." + destination.rawValue) != nil }
     func setStreamKey(_ key: String) { Keychain.set(Self.keyAccount + "." + destination.rawValue, key) }
 
@@ -318,9 +347,8 @@ final class Broadcast {
         recordingURL = url
         recordStarted = Date()
         recordingStarter = starter
-        recordingStopsAt = nil
         lastError = nil
-        Live.shared.log("Recording \(screen?.name ?? "the program") to \(url.lastPathComponent)" + (starter == .operatorOrControl ? "" : " (\(starter == .stream ? "with the stream" : "on schedule"))"))
+        Live.shared.log("Recording \(screen?.name ?? "the program") to \(url.lastPathComponent)" + (starter == .stream ? " (with the stream)" : ""))
     }
 
     func stopRecording() {
@@ -330,32 +358,46 @@ final class Broadcast {
         recorder = nil
         recording = false
         recordingStarter = nil
-        recordingStopsAt = nil
         r.finish { url in
             Task { @MainActor in Live.shared.log("Saved \(url.lastPathComponent)") }
         }
         teardownIfIdle()
     }
 
-    func startStreaming(key given: String? = nil) throws {
-        guard !streaming else { return }
+    /// Where going live would send, or why it can't: ffmpeg missing, no destination, no stream key, no screen.
+    /// Starting checks this first, and the go-live schedule shows its reason in the warning instead of trying.
+    func streamTargets(key given: String? = nil) throws -> (ffmpeg: String, urls: [String]) {
         guard let ff = Self.ffmpeg else {
             throw Problem("Streaming needs ffmpeg on this Mac (brew install ffmpeg), or ffmpeg placed beside Churchfront Screens.")
         }
-        var urls: [String]
         if enabled {
             // Broadcast mode sends to every destination that's on, from one encode.
             guard streamScreen != nil else { throw Problem("Pick the stream screen in Stream, Setup first.") }
             let t = try targets()
             guard !t.isEmpty else { throw Problem("Turn on at least one destination.") }
-            urls = t.map(\.1)
-        } else {
-            let key = given ?? Keychain.get(Self.keyAccount + "." + destination.rawValue)
-            let server = destination == .custom ? customServer : destination.server
-            guard !server.isEmpty else { throw Problem("Give the RTMP address for a custom destination.") }
-            if destination != .custom && key == nil { throw Problem("Add the \(destination.rawValue) stream key first.") }
-            urls = [key.map { server.hasSuffix("/") ? server + $0 : server + "/" + $0 } ?? server]
+            return (ff, t.map(\.1))
         }
+        let key = (given ?? keyLookup(Self.keyAccount + "." + destination.rawValue)).flatMap { $0.isEmpty ? nil : $0 }
+        let server = (destination == .custom ? customServer : destination.server).trimmingCharacters(in: .whitespaces)
+        guard !server.isEmpty else { throw Problem("Give the RTMP address for a custom destination.") }
+        guard Self.isStreamAddress(server) else { throw Problem("The stream address has to start with rtmp:// or rtmps://.") }
+        if destination != .custom && key == nil { throw Problem("Add the \(destination.rawValue) stream key first.") }
+        if let key, !Self.isSafeKey(key) { throw Problem("The \(destination.rawValue) stream key has characters a stream key can't have.") }
+        guard screen != nil else { throw Problem("There's no screen to send. Add one in Screen Setup.") }
+        let url = key.map { server.hasSuffix("/") ? server + $0 : server + "/" + $0 } ?? server
+        try Self.checkTestCopyTarget(url)
+        return (ff, [url])
+    }
+
+    /// Why going live wouldn't work now, or nil when it would.
+    var goLiveProblem: String? {
+        do { _ = try streamTargets(); return nil } catch { return error.localizedDescription }
+    }
+
+    func startStreaming(key given: String? = nil, by starter: StreamStarter = .operatorOrControl) throws {
+        guard !streaming else { return }
+        let (ff, urls) = try streamTargets(key: given)
+        for u in urls { try Self.checkTestCopyTarget(u) }      // the last word before ffmpeg starts
         try ensurePipeline()
         outKbps = 0; encoderDrops = 0; framesDropped = 0
         let opts = Streamer.Options(fps: enabled ? preset.fps : 30, kbps: enabled ? bitrateKbps : 6000, scale: enabled ? preset.scale : nil)
@@ -377,9 +419,11 @@ final class Broadcast {
         compositor?.add(s)
         streaming = true
         streamStarted = Date()
+        streamStarter = starter
+        streamEndsAt = nil
         streamFailure = nil
         lastError = nil
-        Live.shared.log("Streaming \(screen?.name ?? "the program") to " + destinationText)
+        Live.shared.log("Streaming \(screen?.name ?? "the program") to " + destinationText + (starter == .schedule ? " (on schedule)" : ""))
         recordAlongside()
     }
 
@@ -403,6 +447,8 @@ final class Broadcast {
         s.stop()
         streamer = nil
         streaming = false
+        streamStarter = nil
+        streamEndsAt = nil
         streamFailure = failed
         if failed == nil, recordingStarter == .stream { stopRecording() }
         teardownIfIdle()
@@ -430,6 +476,14 @@ final class Broadcast {
 
     /// The operator dismissed a failed stream's message. A recording it started keeps going until stopped.
     func clearStreamFailure() { streamFailure = nil }
+
+    /// A stream that couldn't start at all (the encoder or sound input wouldn't open) shows as failed, as one that
+    /// stopped by itself does, so a go-live nobody pressed doesn't fail without a sign.
+    func noteStreamFailure(_ message: String) {
+        guard !streaming else { return }
+        streamFailure = message
+        lastError = message
+    }
 
     /// End the stream (End stream, stream stop, an action): stops it, or after it failed, clears the failure and
     /// stops the recording it started, as ending it would have.
@@ -551,6 +605,9 @@ final class Streamer: FrameSink, @unchecked Sendable {
         process.executableURL = URL(fileURLWithPath: ffmpeg)
         process.arguments = Self.arguments(targets: targets, options: options, audioDevice: audioDevice, audioFilter: audioFilter)
         process.standardInput = input
+        // A frame written after ffmpeg has gone (it failed, or lost the server) gets an error, not SIGPIPE, which
+        // would end the whole app; the stream's failure is reported from ffmpeg's exit instead.
+        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
         let out = Pipe()
         process.standardOutput = out
         var buffer = ""

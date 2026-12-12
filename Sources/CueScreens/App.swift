@@ -61,6 +61,9 @@ struct CueScreensApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ note: Notification) {
+        // A write to a pipe or socket whose reader has gone (ffmpeg that failed) returns an error here instead of
+        // ending the app, as the screens engine already does.
+        signal(SIGPIPE, SIG_IGN)
         NSApp.setActivationPolicy(.regular)
         MainActor.assumeIsolated {
             _ = Store.shared
@@ -70,7 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AppLaunch.startServices()
             KeyControl.shared.install()
             Watchdog.shared.start()
-            RecordingScheduler.shared.start()        // recordings by the clock, from this library's own schedule
+            GoLiveScheduler.shared.start()           // going live by the clock, from this library's own schedule
             if !ProcessInfo.processInfo.environment.keys.contains(where: { $0.hasPrefix("CUESCREENS_") && $0.hasSuffix("TEST") }) {
                 Backups.shared.start()               // slides and settings, daily
                 let gone = MediaCheck.missing().count

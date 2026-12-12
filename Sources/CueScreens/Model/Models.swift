@@ -953,56 +953,57 @@ struct ServiceTime: Codable, Hashable, Identifiable {
     }
 }
 
-/// A recording that starts at a time each week (Sunday 10:25) and stops at a time or after a while.
-/// RecordingScheduler starts and stops it; a recording already running when one is due is left alone.
-struct ScheduledRecording: Codable, Hashable, Identifiable {
+/// The stream going live at a time each week (Sunday 10:25) and ending at a time or after a while.
+/// GoLiveScheduler warns the operator first, goes live to the saved destination, and ends only a stream it started.
+/// The recording follows the stream through "Record when streaming"; nothing here records on its own.
+struct ScheduledGoLive: Codable, Hashable, Identifiable {
     var id = UUID()
     var enabled = true
     var weekday = 1          // 1 Sunday ... 7 Saturday
     var hour = 10
     var minute = 25
-    var stopsAtTime = false  // false: stops after `minutes`; true: stops at stopHour:stopMinute
+    var endsAtTime = false   // false: ends after `minutes`; true: ends at endHour:endMinute
     var minutes = 90
-    var stopHour = 12
-    var stopMinute = 0
+    var endHour = 12
+    var endMinute = 0
 
     init(id: UUID = UUID(), enabled: Bool = true, weekday: Int = 1, hour: Int = 10, minute: Int = 25,
-         stopsAtTime: Bool = false, minutes: Int = 90, stopHour: Int = 12, stopMinute: Int = 0) {
+         endsAtTime: Bool = false, minutes: Int = 90, endHour: Int = 12, endMinute: Int = 0) {
         self.id = id; self.enabled = enabled; self.weekday = weekday; self.hour = hour; self.minute = minute
-        self.stopsAtTime = stopsAtTime; self.minutes = minutes; self.stopHour = stopHour; self.stopMinute = stopMinute
+        self.endsAtTime = endsAtTime; self.minutes = minutes; self.endHour = endHour; self.endMinute = endMinute
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        let d = ScheduledRecording()
+        let d = ScheduledGoLive()
         id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
         enabled = (try? c.decode(Bool.self, forKey: .enabled)) ?? d.enabled
         weekday = min(7, max(1, (try? c.decode(Int.self, forKey: .weekday)) ?? d.weekday))
         hour = min(23, max(0, (try? c.decode(Int.self, forKey: .hour)) ?? d.hour))
         minute = min(59, max(0, (try? c.decode(Int.self, forKey: .minute)) ?? d.minute))
-        stopsAtTime = (try? c.decode(Bool.self, forKey: .stopsAtTime)) ?? d.stopsAtTime
+        endsAtTime = (try? c.decode(Bool.self, forKey: .endsAtTime)) ?? d.endsAtTime
         minutes = min(Self.longest, max(1, (try? c.decode(Int.self, forKey: .minutes)) ?? d.minutes))
-        stopHour = min(23, max(0, (try? c.decode(Int.self, forKey: .stopHour)) ?? d.stopHour))
-        stopMinute = min(59, max(0, (try? c.decode(Int.self, forKey: .stopMinute)) ?? d.stopMinute))
+        endHour = min(23, max(0, (try? c.decode(Int.self, forKey: .endHour)) ?? d.endHour))
+        endMinute = min(59, max(0, (try? c.decode(Int.self, forKey: .endMinute)) ?? d.endMinute))
     }
 
-    /// Twelve hours: a stop time earlier in the day than the start is the next morning, up to this.
+    /// Twelve hours: an end time earlier in the day than the start is the next morning, up to this.
     static let longest = 12 * 60
 
-    /// How long it runs, in minutes: to the stop time (the next day when that is earlier), or `minutes`.
+    /// How long it stays live, in minutes: to the end time (the next day when that is earlier), or `minutes`.
     var length: Int {
-        guard stopsAtTime else { return min(Self.longest, max(1, minutes)) }
-        var m = (stopHour * 60 + stopMinute) - (hour * 60 + minute)
+        guard endsAtTime else { return min(Self.longest, max(1, minutes)) }
+        var m = (endHour * 60 + endMinute) - (hour * 60 + minute)
         if m <= 0 { m += 24 * 60 }
         return min(Self.longest, m)
     }
 
-    /// The start and stop of the run going on at `now`, if one is.
-    func occurrence(at now: Date, calendar cal: Calendar = .current) -> (start: Date, stop: Date)? {
+    /// The start and end of the run going on at `now`, if one is.
+    func occurrence(at now: Date, calendar cal: Calendar = .current) -> (start: Date, end: Date)? {
         let span = TimeInterval(length * 60)
         guard let start = cal.nextDate(after: now.addingTimeInterval(-span - 1), matching: DateComponents(hour: hour, minute: minute, second: 0, weekday: weekday),
                                        matchingPolicy: .nextTime), start <= now else { return nil }
-        let stop = start.addingTimeInterval(span)
-        return now < stop ? (start, stop) : nil
+        let end = start.addingTimeInterval(span)
+        return now < end ? (start, end) : nil
     }
 
     /// The next start after `now`.
@@ -1010,15 +1011,15 @@ struct ScheduledRecording: Codable, Hashable, Identifiable {
         cal.nextDate(after: now, matching: DateComponents(hour: hour, minute: minute, second: 0, weekday: weekday), matchingPolicy: .nextTime)
     }
 
-    /// `schedule` with one recording per service time added, starting `lead` minutes before it and running
+    /// `schedule` with one go-live per service time added, starting `lead` minutes before it and staying live
     /// `minutes`. A start already in the schedule isn't added twice.
-    static func adding(forServices times: [ServiceTime], to schedule: [ScheduledRecording], lead: Int = 5, minutes: Int = 90) -> [ScheduledRecording] {
+    static func adding(forServices times: [ServiceTime], to schedule: [ScheduledGoLive], lead: Int = 5, minutes: Int = 90) -> [ScheduledGoLive] {
         var out = schedule
         for t in times {
             var m = t.hour * 60 + t.minute - lead
             var day = t.weekday
             if m < 0 { m += 24 * 60; day = day == 1 ? 7 : day - 1 }
-            let r = ScheduledRecording(weekday: day, hour: m / 60, minute: m % 60, minutes: minutes)
+            let r = ScheduledGoLive(weekday: day, hour: m / 60, minute: m % 60, minutes: minutes)
             if !out.contains(where: { $0.weekday == r.weekday && $0.hour == r.hour && $0.minute == r.minute }) { out.append(r) }
         }
         return out
@@ -1027,7 +1028,22 @@ struct ScheduledRecording: Codable, Hashable, Identifiable {
     static let weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
     var text: String {
         let start = String(format: "%@ %d:%02d", Self.weekdays[weekday - 1], hour, minute)
-        return start + (stopsAtTime ? String(format: " to %d:%02d", stopHour, stopMinute) : " for \(length) min")
+        return start + (endsAtTime ? String(format: " to %d:%02d", endHour, endMinute) : " for \(length) min")
+    }
+}
+
+/// The show's go-live schedule: the times, and how long before each the operator is warned.
+struct GoLiveSchedule: Codable, Hashable {
+    var warningMinutes = 2
+    var entries: [ScheduledGoLive] = []
+
+    static let warningRange = 1...15
+
+    init(warningMinutes: Int = 2, entries: [ScheduledGoLive] = []) { self.warningMinutes = warningMinutes; self.entries = entries }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        warningMinutes = min(Self.warningRange.upperBound, max(Self.warningRange.lowerBound, (try? c.decode(Int.self, forKey: .warningMinutes)) ?? 2))
+        entries = c.decodeLossy([ScheduledGoLive].self, forKey: .entries) ?? []
     }
 }
 
@@ -1364,7 +1380,7 @@ struct ShowConfig: Codable {
     var playlistFolders: [ItemCollection] = []    // folders of playlists (items are playlist ids, in order)
     var softLoops: [String] = []                  // video files that loop with a 2 s soft crossfade (`SoftLoop`)
     var clearAllClearsVideoInput = false          // Clear All and Clear to logo also take the video input layer down
-    var recordSchedule: [ScheduledRecording] = [] // recordings that start and stop by the clock (RecordingScheduler)
+    var goLiveSchedule = GoLiveSchedule()         // the stream going live and ending by the clock (GoLiveScheduler)
     /// Looks in this show know the video input layer. A show saved before it existed has none; on loading, each
     /// of its looks shows video input wherever it showed media (where a camera used to play), and this turns true.
     var videoInputLooks = true
@@ -1404,7 +1420,9 @@ struct ShowConfig: Codable {
         typeThemes = try? c.decode([String: UUID].self, forKey: .typeThemes)
         showProfile = (try? c.decode(ShowProfile.self, forKey: .showProfile)) ?? ShowProfile()
         clearAllClearsVideoInput = (try? c.decode(Bool.self, forKey: .clearAllClearsVideoInput)) ?? false
-        recordSchedule = c.decodeLossy([ScheduledRecording].self, forKey: .recordSchedule) ?? []
+        // A show saved with the earlier recording schedule (`recordSchedule`) loses it here: those times only ever
+        // recorded, and turning them into going live would put the church on air without anyone asking.
+        goLiveSchedule = (try? c.decode(GoLiveSchedule.self, forKey: .goLiveSchedule)) ?? GoLiveSchedule()
         if (try? c.decode(Bool.self, forKey: .videoInputLooks)) != true { Self.addVideoInput(to: &looks) }
         videoInputLooks = true
     }

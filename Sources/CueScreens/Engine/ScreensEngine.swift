@@ -15,10 +15,14 @@ import Foundation
 // advance. Those pause for the few seconds the app takes to come back.
 
 enum EnginePaths {
-    /// CUESCREENS_ENGINE_DIR gives a test run its own engine, leaving one already running alone.
+    /// CUESCREENS_ENGINE_DIR gives a test run its own engine, leaving one already running alone. A copy built with
+    /// its own bundle id gets its own folder too, so it never takes over the installed app's engine.
     static let dir: URL = {
+        let id = Bundle.main.bundleIdentifier
+        // The last part of the id only: a socket path has to stay under 104 bytes.
+        let own = id != nil && id != TestCopy.productionBundleID ? " " + (id!.split(separator: ".").last.map(String.init) ?? "test") : ""
         let u = ProcessInfo.processInfo.environment["CUESCREENS_ENGINE_DIR"].map { URL(fileURLWithPath: $0) }
-            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("CueScreens Engine")
+            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("CueScreens Engine" + own)
         try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
         return u
     }()

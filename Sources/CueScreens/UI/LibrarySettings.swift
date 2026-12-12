@@ -63,7 +63,7 @@ struct LibrarySettings: View {
                 RecordingOptions()
             }
 
-            Section("Scheduled recordings") { RecordScheduleEditor() }
+            Section("Scheduled going live") { GoLiveScheduleEditor() }
 
             Section {
                 LabeledContent("Last backup") {
@@ -249,14 +249,20 @@ struct RecordingOptions: View {
     }
 }
 
-/// Recordings by the clock (the show's recordSchedule): a weekday and time to start, and a time or a length to stop.
-struct RecordScheduleEditor: View {
+/// Going live by the clock (the show's goLiveSchedule): a weekday and time to go live, a time or a length to end,
+/// and how long before each the operator is warned.
+struct GoLiveScheduleEditor: View {
     var store = Store.shared
+    var b = Broadcast.shared
+    var scheduler = GoLiveScheduler.shared
+
+    private var schedule: GoLiveSchedule { store.show.goLiveSchedule }
 
     var body: some View {
-        ForEach(store.show.recordSchedule) { r in
+        ForEach(schedule.entries) { r in
             HStack(spacing: 8) {
                 Toggle("", isOn: Binding(get: { r.enabled }, set: { v in edit(r.id) { $0.enabled = v } })).labelsHidden()
+                    .help("On: goes live at this time each week")
                 Picker("", selection: Binding(get: { r.weekday }, set: { v in edit(r.id) { $0.weekday = v } })) {
                     ForEach(1...7, id: \.self) { d in Text(Calendar.current.weekdaySymbols[d - 1]).tag(d) }
                 }
@@ -265,38 +271,46 @@ struct RecordScheduleEditor: View {
                     let c = Calendar.current.dateComponents([.hour, .minute], from: v)
                     edit(r.id) { $0.hour = c.hour ?? 10; $0.minute = c.minute ?? 25 }
                 }), displayedComponents: .hourAndMinute).labelsHidden()
-                Picker("", selection: Binding(get: { r.stopsAtTime }, set: { v in edit(r.id) { $0.stopsAtTime = v } })) {
+                Picker("", selection: Binding(get: { r.endsAtTime }, set: { v in edit(r.id) { $0.endsAtTime = v } })) {
                     Text("for").tag(false)
                     Text("until").tag(true)
                 }
                 .labelsHidden().frame(width: 70)
-                if r.stopsAtTime {
-                    DatePicker("", selection: Binding(get: { date(r.stopHour, r.stopMinute) }, set: { v in
+                if r.endsAtTime {
+                    DatePicker("", selection: Binding(get: { date(r.endHour, r.endMinute) }, set: { v in
                         let c = Calendar.current.dateComponents([.hour, .minute], from: v)
-                        edit(r.id) { $0.stopHour = c.hour ?? 12; $0.stopMinute = c.minute ?? 0 }
+                        edit(r.id) { $0.endHour = c.hour ?? 12; $0.endMinute = c.minute ?? 0 }
                     }), displayedComponents: .hourAndMinute).labelsHidden()
                 } else {
-                    TextField("", value: Binding(get: { r.minutes }, set: { v in edit(r.id) { $0.minutes = min(ScheduledRecording.longest, max(1, v)) } }), format: .number)
+                    TextField("", value: Binding(get: { r.minutes }, set: { v in edit(r.id) { $0.minutes = min(ScheduledGoLive.longest, max(1, v)) } }), format: .number)
                         .frame(width: 50).multilineTextAlignment(.trailing)
                     Text("minutes")
                 }
                 Spacer()
-                Button(role: .destructive) { store.editShow { $0.recordSchedule.removeAll { $0.id == r.id } } } label: { Image(systemName: "minus.circle") }
-                    .buttonStyle(.borderless).help("Remove this scheduled recording")
+                Button(role: .destructive) { store.editShow { $0.goLiveSchedule.entries.removeAll { $0.id == r.id } } } label: { Image(systemName: "minus.circle") }
+                    .buttonStyle(.borderless).help("Remove this go-live time")
             }
         }
         HStack {
-            Button("Add a scheduled recording") { store.editShow { $0.recordSchedule.append(ScheduledRecording()) } }
+            Button("Add a go-live time") { store.editShow { $0.goLiveSchedule.entries.append(ScheduledGoLive()) } }
             if !store.show.serviceTimes.isEmpty {
                 Button("Add one for each service time") { addForServices() }
-                    .help("Starts 5 minutes before each service time in General, for 90 minutes")
+                    .help("Goes live 5 minutes before each service time in General, for 90 minutes")
             }
         }
-        if let (start, s) = RecordingScheduler.next(in: store.show.recordSchedule) {
-            Text("Next: \(start.formatted(.dateTime.weekday(.wide).day().month().hour().minute())), "
-                 + (s.stopsAtTime ? String(format: "until %d:%02d.", s.stopHour, s.stopMinute) : "for \(s.length) minutes.")).font(.caption)
+        Stepper(value: Binding(get: { schedule.warningMinutes }, set: { v in
+            store.editShow { $0.goLiveSchedule.warningMinutes = min(GoLiveSchedule.warningRange.upperBound, max(GoLiveSchedule.warningRange.lowerBound, v)) }
+        }), in: GoLiveSchedule.warningRange) {
+            Text("Warn \(schedule.warningMinutes) minute\(schedule.warningMinutes == 1 ? "" : "s") before going live")
         }
-        Text("Recording starts by itself at these times and stops after the length or at the time given, into the recordings folder above. A recording already running then is left alone, and the schedule never stops a recording it didn't start. The stream never starts by the clock. Slides, macros and remotes can also start and stop recording (Record actions; OSC /record/on, /record/off, /record/toggle).")
+        if let (start, s) = scheduler.next(in: schedule) {
+            Text("Next: \(start.formatted(.dateTime.weekday(.wide).day().month().hour().minute())), "
+                 + (s.endsAtTime ? String(format: "until %d:%02d.", s.endHour, s.endMinute) : "for \(s.length) minutes.")).font(.caption)
+        }
+        if !schedule.entries.filter(\.enabled).isEmpty, let problem = b.goLiveProblem {
+            Label("Can't go live yet: \(problem)", systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Signal.warning)
+        }
+        Text("The stream goes live by itself at these times, to \(b.destinationText) as set in the Record tab, and ends after the length or at the time given. Before each, the main window counts down with Cancel (skips that one time) and Go live now. A stream already live then is left alone, and the schedule only ends a stream it started. \(b.recordWithStream ? "Record when streaming is on, so a recording starts and stops with it." : "Turn on Record when streaming above to record it too.")")
             .font(.caption).foregroundStyle(.secondary)
     }
 
@@ -304,9 +318,11 @@ struct RecordScheduleEditor: View {
         Calendar.current.date(bySettingHour: h, minute: m, second: 0, of: Date()) ?? Date()
     }
 
-    private func edit(_ id: UUID, _ body: (inout ScheduledRecording) -> Void) {
-        store.editShow { s in if let i = s.recordSchedule.firstIndex(where: { $0.id == id }) { body(&s.recordSchedule[i]) } }
+    private func edit(_ id: UUID, _ body: (inout ScheduledGoLive) -> Void) {
+        store.editShow { s in if let i = s.goLiveSchedule.entries.firstIndex(where: { $0.id == id }) { body(&s.goLiveSchedule.entries[i]) } }
     }
 
-    private func addForServices() { store.editShow { $0.recordSchedule = ScheduledRecording.adding(forServices: $0.serviceTimes, to: $0.recordSchedule) } }
+    private func addForServices() {
+        store.editShow { $0.goLiveSchedule.entries = ScheduledGoLive.adding(forServices: $0.serviceTimes, to: $0.goLiveSchedule.entries) }
+    }
 }
