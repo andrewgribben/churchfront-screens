@@ -515,6 +515,20 @@ enum ToolSelfTest {
                 }
             }
         }
+        // Settings, Library and Backups (recordings, record when streaming, quality, the schedule), drawn off screen.
+        do {
+            let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 1180), styleMask: [.titled], backing: .buffered, defer: false)
+            win.isReleasedWhenClosed = false
+            win.appearance = NSAppearance(named: .darkAqua)
+            win.contentView = NSHostingView(rootView: LibrarySettings().frame(width: 760, height: 1180).preferredColorScheme(.dark))
+            win.contentView?.layoutSubtreeIfNeeded()
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            if let v = win.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
+                v.cacheDisplay(in: v.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("settings-library.png"))
+            }
+            win.close()
+        }
         // Shaped screens as their display windows draw them, at a 16:10 laptop size.
         for s in Store.shared.show.screens where s.shape != nil {
             let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1470, height: 956), styleMask: [.borderless], backing: .buffered, defer: false)

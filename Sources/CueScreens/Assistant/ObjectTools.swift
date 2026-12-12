@@ -43,6 +43,8 @@ enum ObjectTools {
         ("mix", "the audio mix (not in the show file): {value: {music, video, main (0 to 1), musicMuted, videoMuted, mainMuted}}"),
         ("softLoops", "video files that loop with a 2 s soft crossfade from their end into their start, as {value: [file paths]}; the copies are made in the background, one at a time"),
         ("serviceTimes", "when the church meets, as {value: [{weekday 1 Sunday to 7, hour, minute}]}: a timer of kind toNextService counts to the next one"),
+        ("recordSchedule", "recordings that start by the clock, as {value: [{weekday 1 Sunday to 7, hour, minute, enabled, stopsAtTime (false: stops after minutes; true: at stopHour:stopMinute), minutes, stopHour, stopMinute}]}. Only recording runs by the clock, never the stream; a recording already running when one is due is left alone"),
+        ("recording", "this Mac's recording options (not in the show file): {value: {recordWithStream (start a recording when a stream starts, stop it when the stream ends), quality (High 1080p 20 Mbps, Standard 1080p 12 Mbps, Small 720p 5 Mbps; the stream's quality is separate), folder (read only here; the broadcast tool's recordings_folder changes it)}}"),
     ]
     nonisolated static let names = ["get_object", "set_object", "delete_object", "undo"]
     static func handles(_ name: String) -> Bool { names.contains(name) }
@@ -166,6 +168,7 @@ enum ObjectTools {
             }
             guard settings.contains(where: { $0.key == ref }) else { throw AssistantTools.ToolError(message: "Settings: \(settings.map(\.key).joined(separator: ", ")).") }
             if ref == "mix" { return .init(text: text(mix())) }
+            if ref == "recording" { return .init(text: text(recording())) }
             return .init(text: text(redact(ref, show[ref] ?? NSNull())))
         }
         let key = try collectionKey(kind)
@@ -176,6 +179,12 @@ enum ObjectTools {
             return .init(text: text(["about": about, "items": list.map { ["id": $0["id"] ?? "", "name": label($0)] }]))
         }
         return .init(text: text(list[try find(list, ref, kind: kind)]))
+    }
+
+    private static func recording() -> [String: Any] {
+        let b = Broadcast.shared
+        return ["recordWithStream": b.recordWithStream, "quality": b.recordQuality.rawValue, "qualityText": b.recordQuality.text,
+                "qualities": Broadcast.RecordQuality.allCases.map(\.rawValue), "folder": LibraryLocation.recordingsFolder.path]
     }
 
     private static func mix() -> [String: Any] {
@@ -218,6 +227,20 @@ enum ObjectTools {
                 if let b = m["videoMuted"] as? Bool { d.videoMuted = b }
                 if let b = m["mainMuted"] as? Bool { d.mainMuted = b }
                 return .init(text: text(mix()), summary: "Changed the mix")
+            }
+            if ref == "recording" {
+                // Kept in this Mac's preferences, beside the recordings folder.
+                let b = Broadcast.shared, m = patch as? [String: Any] ?? [:]
+                if let v = m["recordWithStream"] as? Bool { b.recordWithStream = v }
+                if let q = m["quality"] as? String {
+                    guard let quality = Broadcast.RecordQuality.named(q) else { throw AssistantTools.ToolError(message: "quality is High, Standard or Small.") }
+                    guard !b.recording || quality == b.recordQuality else { throw AssistantTools.ToolError(message: "Stop recording before changing its quality.") }
+                    b.recordQuality = quality
+                }
+                if let f = m["folder"] as? String, f != LibraryLocation.recordingsFolder.path {
+                    throw AssistantTools.ToolError(message: "Change the folder with the broadcast tool's recordings_folder.")
+                }
+                return .init(text: text(recording()), summary: "Changed the recording options")
             }
             if ref == "control", var c = patch as? [String: Any] { for k in operatorOnlyControlKeys { c.removeValue(forKey: k) }; patch = c }
             show[ref] = replace || !(show[ref] is [String: Any]) ? patch : merge(show[ref]!, patch)

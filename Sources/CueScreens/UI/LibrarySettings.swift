@@ -58,9 +58,12 @@ struct LibrarySettings: View {
                     }
                 }
                 .disabled(Broadcast.shared.recording)
-                Text("Where Record saves its .mov files. Kept on this Mac, so each Mac can record to its own drive. A folder on an external drive that isn't plugged in when recording starts is asked about, like the library.")
+                Text("Where Record saves its .mov files. Kept on this Mac, so each Mac can record to its own drive. A folder on an external drive that isn't plugged in when recording starts is asked about, like the library. With no folder chosen, a library on an external drive records to that drive's Movies folder when it has one.")
                     .font(.caption).foregroundStyle(.secondary)
+                RecordingOptions()
             }
+
+            Section("Scheduled recordings") { RecordScheduleEditor() }
 
             Section {
                 LabeledContent("Last backup") {
@@ -224,4 +227,86 @@ struct LibrarySettings: View {
         }
         check()
     }
+}
+
+
+/// Record when streaming, and the recording's quality: kept on this Mac, beside its recordings folder.
+struct RecordingOptions: View {
+    var b = Broadcast.shared
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { b.recordWithStream }, set: { b.recordWithStream = $0 })) {
+            Text("Record when streaming")
+            Text("Going live starts a recording too, and ending the stream stops it. A recording already running is left alone. If the stream drops, the recording keeps going.")
+        }
+        Picker(selection: Binding(get: { b.recordQuality }, set: { b.recordQuality = $0 })) {
+            ForEach(Broadcast.RecordQuality.allCases) { q in Text("\(q.rawValue): \(q.text)").tag(q) }
+        } label: {
+            Text("Recording quality")
+            Text(b.recordQuality.about + ". The stream has its own quality, set in Stream, Setup; this one is only the file on disk.")
+        }
+        .disabled(b.recording)
+    }
+}
+
+/// Recordings by the clock (the show's recordSchedule): a weekday and time to start, and a time or a length to stop.
+struct RecordScheduleEditor: View {
+    var store = Store.shared
+
+    var body: some View {
+        ForEach(store.show.recordSchedule) { r in
+            HStack(spacing: 8) {
+                Toggle("", isOn: Binding(get: { r.enabled }, set: { v in edit(r.id) { $0.enabled = v } })).labelsHidden()
+                Picker("", selection: Binding(get: { r.weekday }, set: { v in edit(r.id) { $0.weekday = v } })) {
+                    ForEach(1...7, id: \.self) { d in Text(Calendar.current.weekdaySymbols[d - 1]).tag(d) }
+                }
+                .labelsHidden().frame(width: 120)
+                DatePicker("", selection: Binding(get: { date(r.hour, r.minute) }, set: { v in
+                    let c = Calendar.current.dateComponents([.hour, .minute], from: v)
+                    edit(r.id) { $0.hour = c.hour ?? 10; $0.minute = c.minute ?? 25 }
+                }), displayedComponents: .hourAndMinute).labelsHidden()
+                Picker("", selection: Binding(get: { r.stopsAtTime }, set: { v in edit(r.id) { $0.stopsAtTime = v } })) {
+                    Text("for").tag(false)
+                    Text("until").tag(true)
+                }
+                .labelsHidden().frame(width: 70)
+                if r.stopsAtTime {
+                    DatePicker("", selection: Binding(get: { date(r.stopHour, r.stopMinute) }, set: { v in
+                        let c = Calendar.current.dateComponents([.hour, .minute], from: v)
+                        edit(r.id) { $0.stopHour = c.hour ?? 12; $0.stopMinute = c.minute ?? 0 }
+                    }), displayedComponents: .hourAndMinute).labelsHidden()
+                } else {
+                    TextField("", value: Binding(get: { r.minutes }, set: { v in edit(r.id) { $0.minutes = min(ScheduledRecording.longest, max(1, v)) } }), format: .number)
+                        .frame(width: 50).multilineTextAlignment(.trailing)
+                    Text("minutes")
+                }
+                Spacer()
+                Button(role: .destructive) { store.editShow { $0.recordSchedule.removeAll { $0.id == r.id } } } label: { Image(systemName: "minus.circle") }
+                    .buttonStyle(.borderless).help("Remove this scheduled recording")
+            }
+        }
+        HStack {
+            Button("Add a scheduled recording") { store.editShow { $0.recordSchedule.append(ScheduledRecording()) } }
+            if !store.show.serviceTimes.isEmpty {
+                Button("Add one for each service time") { addForServices() }
+                    .help("Starts 5 minutes before each service time in General, for 90 minutes")
+            }
+        }
+        if let (start, s) = RecordingScheduler.next(in: store.show.recordSchedule) {
+            Text("Next: \(start.formatted(.dateTime.weekday(.wide).day().month().hour().minute())), "
+                 + (s.stopsAtTime ? String(format: "until %d:%02d.", s.stopHour, s.stopMinute) : "for \(s.length) minutes.")).font(.caption)
+        }
+        Text("Recording starts by itself at these times and stops after the length or at the time given, into the recordings folder above. A recording already running then is left alone, and the schedule never stops a recording it didn't start. The stream never starts by the clock. Slides, macros and remotes can also start and stop recording (Record actions; OSC /record/on, /record/off, /record/toggle).")
+            .font(.caption).foregroundStyle(.secondary)
+    }
+
+    private func date(_ h: Int, _ m: Int) -> Date {
+        Calendar.current.date(bySettingHour: h, minute: m, second: 0, of: Date()) ?? Date()
+    }
+
+    private func edit(_ id: UUID, _ body: (inout ScheduledRecording) -> Void) {
+        store.editShow { s in if let i = s.recordSchedule.firstIndex(where: { $0.id == id }) { body(&s.recordSchedule[i]) } }
+    }
+
+    private func addForServices() { store.editShow { $0.recordSchedule = ScheduledRecording.adding(forServices: $0.serviceTimes, to: $0.recordSchedule) } }
 }

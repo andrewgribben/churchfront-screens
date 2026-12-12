@@ -101,11 +101,13 @@ struct Toolbar: View {
     var body: some View {
         HStack(spacing: 0) {
             HStack(spacing: 12) {
+                GoLiveControl()                 // Go Live and REC, in every mode
+                    .padding(.leading, 76)      // clear of the window buttons
+                Hairline(vertical: true).frame(height: 16)
                 HStack(spacing: 7) {
                     CueScreensLogo().frame(width: 18, height: 19)
                     Text("SCREENS").font(Signal.sans(13, .bold)).tracking(13 * 0.09)   // the logo says Churchfront
                 }
-                .padding(.leading, 76)          // clear of the window buttons
                 Hairline(vertical: true).frame(height: 16)
                 ModeSwitch()                    // always here, so it never moves
                 if ui.mode == .operate { CustomizeShowButton() }

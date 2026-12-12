@@ -25,6 +25,8 @@ extension Action {
         case .macro: return "Macro"
         case .next, .previous, .nextItem, .previousItem, .triggerSlide, .triggerPlaylistItem, .triggerGroup: return "Slides"
         case .showMode: return "Mode"
+        case .record: return "Record"
+        case .stream: return "Stream"
         case .sendMIDI: return "MIDI"
         case .sendTCP, .sendUDP, .sendOSC, .sendRossTalk, .http: return "Send"
         }

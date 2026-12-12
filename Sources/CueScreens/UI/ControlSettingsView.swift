@@ -225,7 +225,10 @@ struct ControlSettingsView: View {
                         Button(role: .destructive) { store.editShow { $0.mappings.removeAll { $0.id == m.id } } } label: { Image(systemName: "trash") }
                             .buttonStyle(.borderless)
                     }
-                    ActionEditor(action: $m.action)
+                    HStack(alignment: .top) {
+                        ActionEditor(action: $m.action)
+                        AddActionMenu(title: "Change action") { m.action = $0 }
+                    }
                 }
                 .padding(10)
                 .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(Signal.surfaceRaised))

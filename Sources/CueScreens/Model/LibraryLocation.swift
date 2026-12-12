@@ -30,13 +30,34 @@ enum LibraryLocation {
     // MARK: Recordings
 
     /// Recordings go in Movies, in the app's folder there, unless the operator chose another folder
-    /// (Settings, Library and Backups), saved on this Mac as `recordingsPath`.
+    /// (Settings, Library and Backups), saved on this Mac as `recordingsPath`. A library on another drive with
+    /// a Movies folder at its top records there instead (the library in /Volumes/External/Churchfront Screens
+    /// records to /Volumes/External/Movies), with the church's other video rather than on the Mac's own disk.
     static let recordingsKey = "recordingsPath"
 
     static var defaultRecordingsFolder: URL {
-        appFolder(in: FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask)[0])
+        driveMovies(for: currentLibrary) ?? appFolder(in: FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask)[0])
     }
-    static var defaultRecordingsName: String { "Movies/" + defaultRecordingsFolder.lastPathComponent }
+    static var defaultRecordingsName: String {
+        let d = defaultRecordingsFolder
+        return d.deletingLastPathComponent().path.hasPrefix("/Volumes/") ? d.path : "Movies/" + d.lastPathComponent
+    }
+
+    /// The library this launch opens, without opening it: a test's library, the chosen folder, or the default.
+    static var currentLibrary: URL {
+        if let env = ProcessInfo.processInfo.environment["CUESCREENS_LIBRARY"] { return URL(fileURLWithPath: env) }
+        return chosen.map { URL(fileURLWithPath: $0) } ?? defaultRoot
+    }
+
+    /// The Movies folder at the top of the drive `library` is on, when that is a drive other than the Mac's own
+    /// (under /Volumes) and the folder is there.
+    static func driveMovies(for library: URL) -> URL? {
+        let parts = library.standardizedFileURL.pathComponents          // ["/", "Volumes", "External", ...]
+        guard parts.count >= 3, parts[1] == "Volumes" else { return nil }
+        let movies = URL(fileURLWithPath: "/Volumes").appendingPathComponent(parts[2]).appendingPathComponent("Movies")
+        var isDir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: movies.path, isDirectory: &isDir) && isDir.boolValue ? movies : nil
+    }
     static var chosenRecordings: String? { UserDefaults.standard.string(forKey: recordingsKey) }
 
     /// Where recordings are set to go (whether or not that folder is there now).
