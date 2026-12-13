@@ -76,6 +76,33 @@ extension BugfixSelfTest {
         check("mediaSlide.video.noMacro", store.mediaSlide(MediaRef(path: video.path, kind: .video))?.groups.first?.slides.first?.actions.isEmpty == true)
         check("mediaSlide.audio.refused", store.mediaSlide(MediaRef(path: dir.appendingPathComponent("a.mp3").path, kind: .audio)) == nil)
 
+        // The connector's playlist tools follow the same rule: create_playlist, update_playlist and edit_playlist
+        // put a picture or video in as a one-slide presentation, never a bare media item.
+        func kinds(_ id: UUID) -> [PlaylistItemKind] { store.playlist(id)?.items.map(\.kind) ?? [] }
+        func isMediaSlide(_ k: PlaylistItemKind?, _ path: String, video: Bool) -> Bool {
+            guard case .presentation(let id)? = k, let p = store.presentation(id), p.kind == .other else { return false }
+            let ss = p.groups.flatMap(\.slides)
+            guard ss.count == 1, let m = ss[0].media, m.path == path else { return false }
+            return video ? (m.endBehavior == .hold && ss[0].actions == [.macro(lights.id)]) : m.adjust?.scaling == .fit
+        }
+        store.editShow { $0.macros.append(lights) }
+        _ = await AssistantTools.run("create_playlist", ["name": "Media Slides Tools", "items": [["presentation": song.name], ["media": video.path]]], confirm: { _ in true })
+        let tpl = store.show.playlists.first { $0.name == "Media Slides Tools" }
+        let tid = tpl?.id ?? UUID()
+        check("mediaSlide.tool.create", kinds(tid).count == 2 && isMediaSlide(kinds(tid).last, video.path, video: true))
+        let firstVideo = kinds(tid).last
+        _ = await AssistantTools.run("update_playlist", ["playlist": "Media Slides Tools", "items": [["media": video.path], ["presentation": song.name], ["media": picture.path]]], confirm: { _ in true })
+        let after = kinds(tid)
+        check("mediaSlide.tool.update", after.count == 3 && after.first == firstVideo && isMediaSlide(after.last, picture.path, video: false))
+        _ = await AssistantTools.run("edit_playlist", ["playlist": "Media Slides Tools", "insert": ["media": picture.path], "before": "1"], confirm: { _ in true })
+        let edited = kinds(tid)
+        check("mediaSlide.tool.edit", edited.count == 4 && isMediaSlide(edited.first, picture.path, video: false))
+        check("mediaSlide.tool.noBareMedia", !edited.contains { if case .media = $0 { return true }; return false })
+        let bad = await AssistantTools.run("edit_playlist", ["playlist": "Media Slides Tools", "insert": ["media": video.path], "after": "No Such Item"], confirm: { _ in true })
+        check("mediaSlide.tool.badPlaceMakesNothing", bad.isError && kinds(tid).count == 4 && !store.presentations.contains { $0.name == "Walk In" && !edited.contains(.presentation($0.id)) && $0.id != v?.id })
+        for k in edited { if case .presentation(let id) = k, id != song.id { store.delete(id) } }
+        store.editShow { $0.playlists.removeAll { $0.id == tid }; $0.macros.removeAll { $0.id == lights.id } }
+
         for x in items.compactMap({ i -> UUID? in if case .presentation(let id) = i.kind, id != song.id, id != other.id { return id }; return nil }) { store.delete(x) }
         store.delete(song.id); store.delete(other.id)
         store.editShow { $0.playlists.removeAll { $0.id == pl.id } }

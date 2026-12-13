@@ -30,7 +30,7 @@ enum AssistantTools {
             "color": ["type": "string", "description": "With header: its color, #RRGGBB"],
             "placeholder": ["type": "string", "description": "A slot to fill later, such as Song Placeholder"],
             "presentation": ["type": "string", "description": "Presentation id or exact name"],
-            "media": ["type": "string", "description": "Path of a media file in the media bin"],
+            "media": ["type": "string", "description": "Path of a media file in the media bin. A picture or video goes in as a one-slide presentation named after the file (no words, Worship Lyrics theme; a video plays once and fires the Lights: Video macro when there is one), so its slide can carry cues"],
         ]]
         return [
             tool("get_show", "What is set up, short: the current playlist with its items, other playlists, the presentations in it, names of themes, looks, screens, macros, timers, messages and props, counts, and what is live. section gives one part in full: presentations, playlists, screens (outputs, canvases, displays, Blackmagic, NDI), media, activity, or all; query filters presentations and media by name. For what the operator has open, get_now is smaller.",
@@ -349,7 +349,7 @@ enum AssistantTools {
             case "edit_playlist": return try editPlaylist(input)
             case "update_playlist":
                 let pl = try playlist(input["playlist"])
-                let newItems = input["items"] != nil ? Self.keepIDs(try items(input["items"]), from: pl.items) : nil
+                let newItems = input["items"] != nil ? Self.keepIDs(try items(input["items"], reuse: pl.items), from: pl.items) : nil
                 store.editShow { s in
                     guard let i = s.playlists.firstIndex(where: { $0.id == pl.id }) else { return }
                     if let n = input["name"] as? String { s.playlists[i].name = n }
@@ -778,9 +778,9 @@ enum AssistantTools {
         }
         var summary = ""
         if let ins = input["insert"] as? [String: Any] {
+            let at = try target(count: list.count)     // first, so a bad position makes nothing
             var it = try items([ins])[0]
             if let l = input["label"] as? String, !l.isEmpty { it.label = l }
-            let at = try target(count: list.count)
             list.insert(it, at: min(at, list.count))
             summary = "Added \(name(it)) to \(pl.name) at \(min(at, list.count - 1) + 1)"
         } else if let m = input["move"] as? String {
@@ -804,8 +804,12 @@ enum AssistantTools {
         return Outcome(text: json(["items": names]), summary: summary)
     }
 
-    static func items(_ v: Any?) throws -> [PlaylistItem] {
-        try (v as? [[String: Any]] ?? []).map { i in
+    /// Playlist items from a tool's input. A picture or video goes in as a one-slide presentation
+    /// (`Store.mediaSlide`), as a drop does, so it can carry lighting cues; one already in `reuse` (the
+    /// playlist being rewritten) for the same file is kept rather than made again. Everything is read
+    /// before anything is made, so a bad item leaves no stray presentations behind.
+    static func items(_ v: Any?, reuse: [PlaylistItem] = []) throws -> [PlaylistItem] {
+        let parsed: [PlaylistItem] = try (v as? [[String: Any]] ?? []).map { i in
             if let h = i["header"] as? String {
                 return PlaylistItem(kind: .header(h), color: (i["color"] as? String).flatMap(RGBA.init(hex:)))
             }
@@ -814,6 +818,25 @@ enum AssistantTools {
             if let m = i["media"] as? String { return PlaylistItem(kind: .media(try mediaRef(m))) }
             throw ToolError(message: "Each item needs a header, placeholder, presentation or media.")
         }
+        let store = Store.shared
+        var made: [UUID] = []
+        let out = parsed.map { item -> PlaylistItem in
+            guard case .media(let m) = item.kind, m.kind == .image || m.kind == .video else { return item }
+            let have = reuse.compactMap { r -> UUID? in
+                guard case .presentation(let id) = r.kind, !made.contains(id), let p = store.presentation(id), p.kind == .other else { return nil }
+                let slides = p.groups.flatMap(\.slides)
+                return slides.count == 1 && slides[0].media?.path == m.path ? id : nil
+            }.first
+            if let have { made.append(have); return PlaylistItem(kind: .presentation(have)) }
+            guard let p = store.mediaSlide(m) else { return item }
+            store.update(p)
+            made.append(p.id)
+            return PlaylistItem(kind: .presentation(p.id))
+        }
+        let files = parsed.compactMap { i -> MediaRef? in if case .media(let m) = i.kind, m.kind == .image || m.kind == .video { return m }; return nil }
+            .filter { m in !store.show.media.contains { $0.path == m.path } }
+        if !files.isEmpty { store.editShow { s in for m in files where !s.media.contains(where: { $0.path == m.path }) { s.media.append(m) } } }
+        return out
     }
 
     static func applyMedia(_ p: inout Presentation, _ media: MediaRef?, slides: [Int]?) {

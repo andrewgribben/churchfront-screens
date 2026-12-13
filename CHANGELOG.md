@@ -11,6 +11,9 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   after the file, so the slide can carry lighting cues. A video plays once and holds its last frame and fires the
   "Lights: Video" macro when the library has one; a picture is shown whole. Files from Finder also land in the
   media bin. A presentation dragged from the Library now goes in at the drop place too, not always at the end.
+- The same for the connector and MeTube: a picture or video given to create_playlist, update_playlist or
+  edit_playlist, or a MeTube download added to a playlist, goes into the service as that one-slide presentation,
+  never a bare media item. update_playlist keeps the slide already made for a file instead of making another.
 - Recording and streaming controls: one broadcast button at the left end of the top bar, under the window buttons,
   in every mode. It shows GO LIVE, green LIVE and the time live, a red dot with REC and the recording's time, green
   LIVE with a REC badge while both run, or STREAM FAILED (with the REC badge if the recording goes on). A click opens
