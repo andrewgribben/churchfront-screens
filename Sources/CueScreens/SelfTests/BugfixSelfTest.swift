@@ -41,6 +41,7 @@ enum BugfixSelfTest {
             playheads(check)
             await stillFrames(check)
             portraitStage(check)
+            multiviewScreenTiles(check)
             editModeChanges(check)
             await securityGuards(check)
             await compatibility(check)
@@ -202,6 +203,96 @@ enum BugfixSelfTest {
         } else {
             check("portraitStage.mismatchedCanvasFits", false)
         }
+    }
+
+    // A multiview's screen tile on NDI shows exactly what that screen sends: the video input under the words
+    // too, which the tile used to leave out (it drew the screen's words and pictures only).
+    private static func multiviewScreenTiles(_ check: (String, Bool) -> Void) {
+        let store = Store.shared, live = Live.shared
+        let originalShow = store.show, originalMedia = live.media, originalInput = live.videoInput
+        defer {
+            live.media = originalMedia
+            live.videoInput = originalInput
+            store.editShow { $0 = originalShow }
+        }
+        guard let li = store.show.looks.firstIndex(where: { $0.id == store.currentLook.id }) else {
+            check("multiviewTile.setup", false); return
+        }
+
+        // A made-up camera on the video input, solid cyan.
+        let cameraID = "test:multiview-input"
+        let camera = CameraCaptures.capture(cameraID)
+        var buffer: CVPixelBuffer?
+        CVPixelBufferCreate(kCFAllocatorDefault, 64, 36, kCVPixelFormatType_32BGRA,
+                            [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer)
+        if let buffer {
+            FrameCompositor.context.render(CIImage(color: CIColor(red: 0, green: 1, blue: 1)), to: buffer,
+                                           bounds: CGRect(x: 0, y: 0, width: 64, height: 36), colorSpace: FrameCompositor.sRGB)
+        }
+        camera.retain()
+        camera.setTestFrame(buffer)
+        defer { camera.setTestFrame(nil); camera.release() }
+
+        // Projector without the video input layer, Stream with it; a multiview with a tile for each and a
+        // label over the stream tile, on a blue background.
+        let projector = ScreenConfig(name: "Test projector", enabled: false)
+        let stream = ScreenConfig(name: "Test stream", enabled: false)
+        var layout = StageLayout(name: "Test multiview tiles", background: RGBA(r: 0, g: 0, b: 1))
+        for (i, id) in [projector.id, stream.id].enumerated() {
+            var item = StageItem(kind: .screen, box: Box(x: 40 + Double(i) * 960, y: 300, w: 800, h: 450), size: 52)
+            item.screenID = id
+            layout.items.append(item)
+        }
+        var label = StageItem(kind: .clock, box: Box(x: 1000, y: 310, w: 300, h: 56), size: 40)
+        label.clockFormat = "'Stream'"
+        layout.items.append(label)
+        let stage = ScreenConfig(name: "Test multiview", role: .stage, output: .ndi(name: "Test multiview", alpha: false),
+                                 stageLayoutID: layout.id, enabled: false, lightsShare: "off")
+        store.editShow {
+            $0.screens = [stage, projector, stream]
+            $0.stageLayouts = [layout]
+            $0.looks[li].screens[projector.id] = ScreenLook(layers: [.media, .slide, .messages])
+            $0.looks[li].screens[stream.id] = ScreenLook(layers: [.videoInput, .media, .slide, .messages])
+        }
+        live.media = nil
+        live.videoInput = MediaRef(path: "camera:" + cameraID, kind: .camera, loop: true, muted: true)
+
+        typealias Pixel = SIMD3<UInt8>
+        func pixel(_ frame: CVPixelBuffer, _ x: Int, _ y: Int) -> Pixel? {
+            guard CVPixelBufferLockBaseAddress(frame, .readOnly) == kCVReturnSuccess else { return nil }
+            defer { CVPixelBufferUnlockBaseAddress(frame, .readOnly) }
+            guard let base = CVPixelBufferGetBaseAddress(frame) else { return nil }
+            let p = base.advanced(by: y * CVPixelBufferGetBytesPerRow(frame) + x * 4).assumingMemoryBound(to: UInt8.self)
+            return Pixel(p[2], p[1], p[0])
+        }
+
+        // What the stream's own NDI output sends: the camera.
+        let streamOut = NDIOutputs.compositor(screenID: stream.id, format: .landscape, alpha: false)
+        streamOut.refreshOverlay()
+        let sent = streamOut.renderFrame().flatMap { pixel($0, 960, 700) }
+        check("multiviewTile.streamSendsCamera", sent == Pixel(0, 255, 255))
+
+        let multiview = NDIOutputs.compositor(screenID: stage.id, format: .landscape, alpha: false)
+        multiview.refreshOverlay()
+        if let frame = multiview.renderFrame() {
+            // Tile centres: the stream's tile shows the camera as the stream sends it; the projector's has no video input.
+            let streamTile = pixel(frame, 1000 + 400, 300 + 300), projectorTile = pixel(frame, 40 + 400, 300 + 225)
+            check("multiviewTile.streamTileShowsCamera", streamTile == Pixel(0, 255, 255) && streamTile == sent)
+            check("multiviewTile.projectorTileLeavesInputOut", projectorTile == Pixel(0, 0, 0))
+            check("multiviewTile.backgroundAround", pixel(frame, 10, 10) == Pixel(0, 0, 255))
+            // The label over the tile still draws over the camera: something other than cyan inside its box.
+            let labelBox = (1000..<1300).flatMap { x in stride(from: 315, to: 360, by: 3).map { (x, $0) } }
+            check("multiviewTile.labelOverTile", labelBox.contains { pixel(frame, $0.0, $0.1) != Pixel(0, 255, 255) })
+        } else {
+            check("multiviewTile.streamTileShowsCamera", false)
+        }
+
+        // Tiles nest as on the displays: never its own screen, and at most two deep.
+        let own = layout.items[1]
+        check("multiviewTile.nesting", FrameCompositor.showsScreen(own, own: stage.id, depth: 0)
+              && !FrameCompositor.showsScreen(own, own: stream.id, depth: 0)
+              && !FrameCompositor.showsScreen(own, own: stage.id, depth: 2)
+              && FrameCompositor.screenTiles(layout, own: stage.id, depth: 0).map(\.0) == [projector.id, stream.id])
     }
 
     // Bug 1: the live cue stays on its slide when the presentation changes.

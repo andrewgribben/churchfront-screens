@@ -179,6 +179,13 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 - Self-test runs use their own keychain entries, so they never wait on a prompt for this Mac's saved keys.
 
 ### Fixed
+- A multiview's screen tile on NDI (or DeckLink) didn't show what that screen sends: the camera on the video input
+  layer was missing under the words, so remote operators couldn't tell which camera was live. Video on the media
+  layer, a screen's canvas slice, placed videos and live props were left out or wrong the same way, because the
+  output drew the tile's screen as words and pictures only, once a second. Each screen tile is now that screen's
+  own compositor, the one its outputs use, laid in frame by frame, so the tile matches the stream exactly. Items
+  placed over a tile (a label, a clock) still draw over it. Screens nest as on the displays: never a tile of its own
+  screen, and at most two deep.
 - A stream that had been stopped and started again was ended about ten seconds later by the old stream's ffmpeg
   exiting: each stream now has its own number, and only the stream running now can be failed. A stream ended on
   purpose never reports a failure.
