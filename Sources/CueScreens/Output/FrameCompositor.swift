@@ -40,6 +40,9 @@ final class FrameCompositor: @unchecked Sendable {
     let height: Int
     let frameRate: Double
     let keying: Bool
+    /// How many screen tiles deep this is: 0 for an output, 1 for a screen shown in a stage tile, and so on.
+    /// Screens nest at most two deep, as they do on the displays (`FillSourceView`).
+    let depth: Int
     /// Where the whole screen's picture sits in the frame (Core Image's y runs up). The whole frame, unless
     /// the output sends one region of the screen 1:1 in its top left (an LED wall's half on each
     /// output of a group, each half read from one corner of a 1080p signal by the LED processor).
@@ -93,14 +96,17 @@ final class FrameCompositor: @unchecked Sendable {
         case camera(String), ndi(NDIFeed), window(WindowFeed)
     }
 
-    /// A video placed on a slide (stretched to its box), or a camera on a stage tile (filling its box,
-    /// cropped), and where it sits in output pixels.
+    /// A video placed on a slide (stretched to its box), a camera on a stage tile (filling its box,
+    /// cropped), or another screen on a stage tile (fitted, black around it), and where it sits in output pixels.
     struct PlacedFeed {
         var feed: VideoFeed?
         var camera: String? = nil
+        /// The other screen's own compositor: its whole frame, every layer, as that screen's outputs send it.
+        var screen: FrameCompositor? = nil
         var rect: CGRect
         init(feed: VideoFeed, rect: CGRect) { self.feed = feed; self.rect = rect }
         init(camera: String, rect: CGRect) { self.camera = camera; self.rect = rect }
+        init(screen: FrameCompositor, rect: CGRect) { self.screen = screen; self.rect = rect }
         func frame(_ now: CFTimeInterval) -> CVPixelBuffer? {
             if let feed { return feed.frame(hostTime: now) }
             return camera.flatMap(CameraCaptures.frame)
@@ -168,7 +174,8 @@ final class FrameCompositor: @unchecked Sendable {
     }()
     static let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
 
-    init(screenID: UUID, width: Int, height: Int, frameRate: Double, keying: Bool, placement: Placement? = nil) {
+    init(screenID: UUID, width: Int, height: Int, frameRate: Double, keying: Bool, placement: Placement? = nil, depth: Int = 0) {
+        self.depth = depth
         self.screenID = screenID
         self.width = max(16, width)
         self.height = max(16, height)
@@ -226,6 +233,15 @@ final class FrameCompositor: @unchecked Sendable {
         t.setEventHandler { [weak self] in self?.tick() }
         timer = t
         t.resume()
+    }
+
+    /// Watches the live state and keeps the layers current, without a timer or sinks: for a screen shown in
+    /// another output's stage tile, whose frames that output takes with `frameImage` as it composes its own.
+    @MainActor func startLayers() {
+        guard renderer == nil else { return }
+        let r = OverlayRenderer(compositor: self)
+        renderer = r
+        r.start()
     }
 
     /// Stops the timer and the observation. Waits for a frame in progress.
@@ -315,6 +331,28 @@ final class FrameCompositor: @unchecked Sendable {
     /// previous state while a transition runs. Nil only if the pool fails.
     func renderFrame(hostTime: CFTimeInterval = CACurrentMediaTime()) -> CVPixelBuffer? {
         guard let pool else { return nil }
+        let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        let image = frameImage(hostTime: hostTime)
+
+        var out: CVPixelBuffer?
+        guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &out) == kCVReturnSuccess, let out else { return nil }
+        CVBufferSetAttachment(out, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2, .shouldPropagate)
+        CVBufferSetAttachment(out, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2, .shouldPropagate)
+        // Wait for the GPU, so the bytes are final before a sink reads them.
+        let dest = CIRenderDestination(pixelBuffer: out)
+        dest.colorSpace = Self.sRGB
+        dest.alphaMode = .premultiplied
+        do {
+            _ = try Self.context.startTask(toRender: image, from: bounds, to: dest, at: .zero).waitUntilCompleted()
+        } catch {
+            return nil
+        }
+        return out
+    }
+
+    /// The frame for now as a picture in output pixels (origin at zero), not yet rendered: what `renderFrame`
+    /// sends, and what a stage tile showing this screen lays in.
+    func frameImage(hostTime: CFTimeInterval = CACurrentMediaTime()) -> CIImage {
         lock.lock()
         mediaTrack.holdUntilReady(hostTime)
         mediaTrack.prune(hostTime)
@@ -333,21 +371,7 @@ final class FrameCompositor: @unchecked Sendable {
         }
         image = image.cropped(to: visible)
         if placed && !keying { image = image.composited(over: CIImage(color: .black).cropped(to: bounds)) }
-
-        var out: CVPixelBuffer?
-        guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &out) == kCVReturnSuccess, let out else { return nil }
-        CVBufferSetAttachment(out, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2, .shouldPropagate)
-        CVBufferSetAttachment(out, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2, .shouldPropagate)
-        // Wait for the GPU, so the bytes are final before a sink reads them.
-        let dest = CIRenderDestination(pixelBuffer: out)
-        dest.colorSpace = Self.sRGB
-        dest.alphaMode = .premultiplied
-        do {
-            _ = try Self.context.startTask(toRender: image, from: bounds, to: dest, at: .zero).waitUntilCompleted()
-        } catch {
-            return nil
-        }
-        return out
+        return image
     }
 
     /// The placement's region in whole pixels, when it lies inside its screen and fits the frame; nil otherwise
@@ -427,6 +451,19 @@ final class FrameCompositor: @unchecked Sendable {
         case .overlay(let overlay, let videos):
             var img = CIImage.empty()
             for v in videos {
+                if let other = v.screen {
+                    // Another screen's whole frame, fitted in its tile on black (as `CanvasFit` draws it on a display).
+                    let e = CGRect(x: 0, y: 0, width: other.width, height: other.height)
+                    let s = min(v.rect.width / e.width, v.rect.height / e.height)
+                    let w = e.width * s, h = e.height * s
+                    img = other.frameImage(hostTime: now)
+                        .transformed(by: CGAffineTransform(scaleX: s, y: s))
+                        .transformed(by: CGAffineTransform(translationX: v.rect.midX - w / 2, y: v.rect.midY - h / 2))
+                        .composited(over: CIImage(color: .black).cropped(to: v.rect))
+                        .cropped(to: v.rect)
+                        .composited(over: img)
+                    continue
+                }
                 guard let pb = v.frame(now) else { continue }
                 let src = CIImage(cvPixelBuffer: pb)
                 let e = src.extent
@@ -553,12 +590,16 @@ private final class OverlayRenderer {
         heldFeeds = []
         for id in heldCameras { CameraCaptures.existing(id)?.release() }
         heldCameras = []
+        for t in screenTiles.values { t.stop() }
+        screenTiles = [:]
     }
 
     /// Videos placed on the slides showing, kept playing for this output.
     private var held: [MediaRef] = []
     private var heldFeeds: [MediaRef] = []
     private var heldCameras: [String] = []              // a stage layout's camera tiles
+    /// A stage layout's screen tiles: each screen's own compositor, at the tile's size, keyed by screen and size.
+    private var screenTiles: [String: FrameCompositor] = [:]
     private var lastSlideKey: AnyHashable?
     private var lastAnnounceKey: AnyHashable?
     private var lastMediaKey: AnyHashable?
@@ -633,7 +674,7 @@ private final class OverlayRenderer {
         var overlay = CIImage.empty()
         var content: AnyView?
         if let stageLayout {
-            content = AnyView(OverlayStage(layout: stageLayout))
+            content = AnyView(OverlayStage(layout: stageLayout).environment(\.fillDepth, c.depth))
         } else if let snapshot, !snapshot.isEmpty {
             content = AnyView(SnapshotOverlay(snapshot: snapshot))
         }
@@ -742,6 +783,27 @@ private final class OverlayRenderer {
         heldCameras = camIDs
         feeds += cams.map { FrameCompositor.PlacedFeed(camera: $0.0, rect: rect($0.1)) }
 
+        // A stage layout's screen tiles: the screen's whole frame from its own compositor, the same picture its
+        // outputs send (media, video input, words, props and placed videos, live), laid under the hole the
+        // tile leaves, every frame. Drawing the screen into this picture instead left out its video layers.
+        var tiles: [String: FrameCompositor] = [:]
+        for (id, b) in FrameCompositor.screenTiles(stageLayout, own: c.screenID, depth: c.depth) {
+            let tile = rect(b)
+            let shown = store.show.screens.first { $0.id == id }?.previewSize ?? canvasSize
+            let s = min(tile.width / max(1, shown.width), tile.height / max(1, shown.height))
+            let w = max(16, Int((shown.width * s).rounded())), h = max(16, Int((shown.height * s).rounded()))
+            let key = "\(id.uuidString) \(w)x\(h)"
+            let other = tiles[key] ?? screenTiles[key] ?? {
+                let o = FrameCompositor(screenID: id, width: w, height: h, frameRate: c.frameRate, keying: false, depth: c.depth + 1)
+                o.startLayers()
+                return o
+            }()
+            tiles[key] = other
+            feeds.append(FrameCompositor.PlacedFeed(screen: other, rect: tile))
+        }
+        for (key, old) in screenTiles where tiles[key] == nil { old.stop() }
+        screenTiles = tiles
+
         // The upper layers change with the slide's transition when the slide
         // changed, the announcement's when that did, else the show's.
         let slideKey: AnyHashable? = live.currentSlide.map { AnyHashable([AnyHashable($0.slide.id), AnyHashable(store.show.lookID)]) }
@@ -829,6 +891,18 @@ extension FrameCompositor {
     /// The cameras a stage layout's tiles show, and where.
     static func cameraTiles(_ layout: StageLayout?) -> [(String, Box)] {
         (layout?.items ?? []).compactMap { i in i.kind == .camera ? i.cameraID.map { ($0, i.box) } : nil }
+    }
+
+    /// The screens a stage layout's tiles show on an output at `depth`, and where. A tile showing its own screen,
+    /// a screen that isn't there, or one nested too deep draws its stand-in instead, as on the displays.
+    @MainActor static func screenTiles(_ layout: StageLayout?, own: UUID?, depth: Int) -> [(UUID, Box)] {
+        (layout?.items ?? []).compactMap { i in showsScreen(i, own: own, depth: depth) ? i.screenID.map { ($0, i.box) } : nil }
+    }
+
+    /// True when an output lays this tile's screen in from that screen's compositor.
+    @MainActor static func showsScreen(_ item: StageItem, own: UUID?, depth: Int) -> Bool {
+        guard item.kind == .screen, let id = item.screenID, id != own, depth < 2 else { return false }
+        return Store.shared.show.screens.contains { $0.id == id }
     }
 
     /// Draws a view as the outputs do (for the self-tests).
