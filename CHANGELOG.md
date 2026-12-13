@@ -197,6 +197,19 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   own compositor, the one its outputs use, laid in frame by frame, so the tile matches the stream exactly. Items
   placed over a tile (a label, a clock) still draw over it. Screens nest as on the displays: never a tile of its own
   screen, and at most two deep.
+- A picture placed on a slide shows whole, letterboxed in its box, instead of filling the box and cropping what
+  spills over. New pictures start as Fit wherever they are added: Insert in the editor and the object inspector, an
+  imported picture or PDF deck, the connector's place_media (which now takes scaling) and set_object (a new media
+  element given no `media.adjust`). Pictures already on slides keep what they have; set `media.adjust.scaling` to
+  `"fit"` (or adjust_media with placed and scaling fit) to letterbox one. The object inspector gains a Fit, Fill,
+  Stretch choice for a placed picture or video. Media dropped into a service as a slide fits through the same helper.
+- A slide that is only a picture (one placed picture, no words, no shapes) showed nothing on a screen whose look
+  sets its own theme (the Projector) or a lower third (the stream): those looks keep only a slide's words. Such a
+  slide is now media: going live, it plays its picture on the media layer, whole and fitted to the screen, on every
+  screen whose look includes the media layer, in that layer's place (over the video input, under the words), and
+  leaves the slide layer and any lower third empty. A screen whose look leaves out the media layer doesn't show it.
+  The next slide takes it off unless that slide brings media of its own, and Clear media takes it off. Slides with
+  words, songs and Bible verses are unchanged, lower thirds included.
 - A stream that had been stopped and started again was ended about ten seconds later by the old stream's ffmpeg
   exiting: each stream now has its own number, and only the stream running now can be failed. A stream ended on
   purpose never reports a failure.

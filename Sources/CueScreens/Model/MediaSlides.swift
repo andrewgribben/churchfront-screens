@@ -20,9 +20,7 @@ extension Store {
             // An adjustment from the bin may say loop; this one stops on its last frame.
             if m.adjust?.end != nil { m.adjust?.end = .hold }
         } else {
-            var a = m.adjust ?? MediaAdjust()
-            a.scaling = .fit
-            m.adjust = a
+            m.fitWhole()
         }
         let name = (m.path as NSString).lastPathComponent
         let title = (name as NSString).deletingPathExtension.isEmpty ? name : (name as NSString).deletingPathExtension

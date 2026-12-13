@@ -983,6 +983,7 @@ enum PlacedMedia {
         if h > canvasSize.height * 0.66 { h = canvasSize.height * 0.66; w = h * aspect }
         var media = m
         if media.kind == .video { media.muted = true }
+        media.fitWhole()
         return SlideElement(kind: .media, box: Box(x: (canvasSize.width - w) / 2, y: (canvasSize.height - h) / 2, w: w, h: h), media: media)
     }
 }
