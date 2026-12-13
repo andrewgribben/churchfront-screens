@@ -6,6 +6,14 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- Pictures and videos dropped on the service list, from the media bin or from Finder, go in where they are dropped,
+  each as a one-slide presentation (Other, the Worship Lyrics theme, no words, the file behind the slide) named
+  after the file, so the slide can carry lighting cues. A video plays once and holds its last frame and fires the
+  "Lights: Video" macro when the library has one; a picture is shown whole. Files from Finder also land in the
+  media bin. A presentation dragged from the Library now goes in at the drop place too, not always at the end.
+- The same for the connector and MeTube: a picture or video given to create_playlist, update_playlist or
+  edit_playlist, or a MeTube download added to a playlist, goes into the service as that one-slide presentation,
+  never a bare media item. update_playlist keeps the slide already made for a file instead of making another.
 - Recording and streaming controls: one broadcast button at the left end of the top bar, under the window buttons,
   in every mode. It shows GO LIVE, green LIVE and the time live, a red dot with REC and the recording's time, green
   LIVE with a REC badge while both run, or STREAM FAILED (with the REC badge if the recording goes on). A click opens
@@ -179,6 +187,9 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 - Self-test runs use their own keychain entries, so they never wait on a prompt for this Mac's saved keys.
 
 ### Fixed
+- Dragging an item from the media bin onto the service list (or any place that takes files) quit the app. The
+  drag offered the item as a file URL but could only read one, never give one out, and CoreTransferable stops the
+  app when asked for data a type can't export. Media items now hand out their file, and other commands decline.
 - A multiview's screen tile on NDI (or DeckLink) didn't show what that screen sends: the camera on the video input
   layer was missing under the words, so remote operators couldn't tell which camera was live. Video on the media
   layer, a screen's canvas slice, placed videos and live props were left out or wrong the same way, because the

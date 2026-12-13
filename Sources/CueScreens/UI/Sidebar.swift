@@ -554,16 +554,21 @@ struct Sidebar: View {
                             }
                     }
                     .onMove { from, to in editPlaylist { $0.items.move(fromOffsets: from, toOffset: to) } }
+                    // Between rows: a presentation from the Library, or a picture or video from the
+                    // media bin or Finder (as a slide of its own), goes in where it is dropped.
+                    .dropDestination(for: PlaylistDrop.self) { items, at in
+                        guard ui.allows(.editPlaylist) else { return }
+                        store.drop(items, into: pl.id, at: at)
+                    }
                 }
                 .listStyle(.sidebar)
                 .scrollContentBackground(.hidden)
                 .contentMargins(.top, 8, for: .scrollContent)
                 .showGate(.editPlaylist, disables: false)
-                .dropDestination(for: String.self) { strings, _ in
+                // Anywhere else in the list (below the last row, or an empty service): the end.
+                .dropDestination(for: PlaylistDrop.self) { items, _ in
                     guard ui.allows(.editPlaylist) else { return false }
-                    let ids = strings.compactMap(UUID.init(uuidString:)).filter { store.presentation($0) != nil }
-                    editPlaylist { pl in pl.items += ids.map { PlaylistItem(kind: .presentation($0)) } }
-                    return !ids.isEmpty
+                    return store.drop(items, into: pl.id, at: nil)
                 }
                 if pl.items.isEmpty {
                     Text("Drag songs here from the Library").font(Brand.font(11)).foregroundStyle(Brand.dim).padding(8)

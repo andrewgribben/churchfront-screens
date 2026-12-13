@@ -39,7 +39,11 @@ checks = {
     "wrongPlaylistNoDownload": out[1]["error"] and "No playlist" in out[1]["result"],
     "downloaded": not out[2]["error"] and os.path.exists(lib + "/Media/Test Clip.mp4"),
     "inBinOnce": sum(p.endswith("/Media/Test Clip.mp4") for p in media) == 1,
-    "inPlaylist": "Test Clip.mp4" in json.dumps(last),
+    # Into the service as a one-slide presentation (a slide carries cues), never a bare media item.
+    "inPlaylistAsSlide": "presentation" in last["kind"] and any(
+        "Test Clip.mp4" in json.dumps(json.load(open(lib + "/Presentations/" + f)))
+        and json.load(open(lib + "/Presentations/" + f))["id"] == last["kind"]["presentation"]["_0"]
+        for f in os.listdir(lib + "/Presentations") if f.endswith(".json")),
     "refused": out[3]["error"] and "Unsupported link" in out[3]["result"],
     "failed": out[4]["error"] and "Video unavailable" in out[4]["result"],
     "nameStaysInMedia": not out[5]["error"] and os.path.exists(lib + "/Media/Escaped Clip.mp4") and not os.path.exists(work + "/Escaped Clip.mp4"),

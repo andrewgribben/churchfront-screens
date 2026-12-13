@@ -132,9 +132,8 @@ enum MeTubeTools {
         let playlist = try (input["playlist"] as? String).map { try AssistantTools.playlist($0) }
         let refs = try await MeTube.fetch(input["url"] as? String ?? "")
         if let playlist {
-            Store.shared.editShow { s in
-                if let i = s.playlists.firstIndex(where: { $0.id == playlist.id }) { s.playlists[i].items += refs.map { PlaylistItem(kind: .media($0)) } }
-            }
+            // Into the service as one-slide presentations, like a drop: a slide can carry lighting cues.
+            Store.shared.insertMediaSlides(refs, into: playlist.id, at: nil)
         }
         let names = refs.map(\.name).joined(separator: ", ")
         return Outcome(text: "Added \(names) to the media bin" + (playlist.map { " and to the playlist \($0.name)." } ?? "."), summary: "MeTube: \(names)")
