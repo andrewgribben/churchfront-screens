@@ -133,7 +133,10 @@ enum BroadcastTools {
             (a .mov in the recordings folder: Movies/Churchfront Screens unless the operator chose another in Settings, \
             Library and Backups; status gives it, and record_start fails if that folder's drive isn't there); stream_start \
             and stream_stop (YouTube, Facebook or a custom RTMP address, with the stream key saved in Settings or the Record \
-            tab). Going live ends only when stream_stop is called. Start a stream only when the operator asks to go live. \
+            tab). destination sets where going live sends (in Broadcast mode too, where it becomes the one destination on); \
+            status gives destination, stream_to (the servers it would send to, never the key) or cant_stream, and while \
+            streaming stream_stats (frames in, encoded and dropped, out_kbps) and audio_running (rate, seconds read, \
+            failed reads, peak dB). Going live ends only when stream_stop is called. Start a stream only when the operator asks to go live. \
             Sound: audio picks the input; audio_channels picks which of its channels both the recording and the stream \
             take (status lists each input's channel count): a stereo pair as "13-14" (left 13, right 14) or "1,4", or \
             mono as "mono 3" or "mono 3,4" (mixed into the middle). Saved with that input. Cameras: status lists each \
@@ -176,11 +179,18 @@ enum BroadcastTools {
     static func run(_ input: [String: Any]) throws -> Outcome {
         let b = Broadcast.shared
         if let name = input["screen"] as? String, let s = Store.shared.show.screens.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) { b.screenID = s.id }
-        if let d = (input["destination"] as? String).flatMap(Broadcast.Destination.init(rawValue:)) { b.destination = d }
+        if let name = input["destination"] as? String {
+            guard let d = Broadcast.Destination.allCases.first(where: { $0.rawValue.caseInsensitiveCompare(name) == .orderedSame }) else {
+                throw AssistantTools.ToolError(message: "destination is YouTube, Facebook or Custom RTMP.")
+            }
+            guard !b.streaming || d == b.destination else { throw AssistantTools.ToolError(message: "End the stream before changing where it goes.") }
+            b.send(to: d)
+        }
         if let srv = input["server"] as? String { b.customServer = srv }
         if let a = input["audio"] as? String {
             if a.lowercased() == "none" { b.audioDeviceID = nil }
-            else if let d = Broadcast.audioDevices.first(where: { $0.localizedName.lowercased().contains(a.lowercased()) }) { b.audioDeviceID = d.uniqueID }
+            else if let d = Broadcast.audioDevices.first(where: { $0.localizedName.caseInsensitiveCompare(a) == .orderedSame })
+                        ?? Broadcast.audioDevices.first(where: { $0.localizedName.lowercased().contains(a.lowercased()) }) { b.audioDeviceID = d.uniqueID }
             else { throw AssistantTools.ToolError(message: "No audio input called \(a). There are: \(Broadcast.audioDevices.map(\.localizedName).joined(separator: ", ")).") }
         }
         if let c = input["audio_channels"] as? String {
@@ -252,7 +262,7 @@ enum BroadcastTools {
         default: break
         }
         var d: [String: Any] = ["screen": b.screen?.name ?? "none", "recording": b.recording, "streaming": b.streaming,
-                                "destination": b.destination.rawValue, "stream_key_saved": b.hasStreamKey,
+                                "destination": b.destinationText, "broadcast_mode": b.enabled, "stream_key_saved": b.hasStreamKey,
                                 "ffmpeg": Broadcast.ffmpeg ?? "not installed",
                                 "audio_inputs": Broadcast.audioDevices.map { d -> [String: Any] in
                                     ["name": d.localizedName, "channels": Broadcast.channelCount(d.uniqueID),
@@ -281,6 +291,17 @@ enum BroadcastTools {
             if let e = b.streamEndsAt { d["stream_ends_at"] = ClockModel.clock(e) }
         }
         if let f = b.streamFailure { d["stream_failed"] = f }
+        // Where going live sends (servers only, never a key), or why it can't.
+        if let servers = b.streamServers { d["stream_to"] = servers } else if let p = b.goLiveProblem { d["cant_stream"] = p }
+        if b.streaming {
+            var s = b.streamStats
+            s["out_kbps"] = Int(b.outKbps)
+            d["stream_stats"] = s
+        }
+        if let a = b.audioInfo {
+            d["audio_running"] = ["rate": Int(a.rate), "channels": a.channels, "seconds_read": Double(a.frames) / max(1, a.rate),
+                                  "failed_reads": a.failedReads, "peak_db": [Int(b.inputLevels.0), Int(b.inputLevels.1)]] as [String: Any]
+        }
         d.merge(Self.scheduleStatus()) { $1 }
         return Outcome(text: AssistantTools.json(d))
     }
