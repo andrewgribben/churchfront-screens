@@ -154,6 +154,16 @@ struct MediaRef: Codable, Hashable, Identifiable {
         return path == o.path && kind == o.kind && (adjust ?? MediaAdjust()) == (o.adjust ?? MediaAdjust())
     }
 
+    /// Placed on a slide, a picture shows whole, letterboxed in its box: a box of another
+    /// shape never crops it. Fill stays for the slide's own background (`Slide.media`),
+    /// and anyone can choose Fill for one placed picture (`adjust.scaling`).
+    mutating func fitWholeWhenPlaced() {
+        guard kind == .image else { return }
+        var a = adjust ?? MediaAdjust()
+        a.scaling = .fit
+        adjust = a
+    }
+
     static func from(url: URL) -> MediaRef? {
         let ext = url.pathExtension.lowercased()
         let images = ["jpg", "jpeg", "png", "heic", "tif", "tiff", "gif", "bmp", "webp"]
@@ -329,6 +339,27 @@ struct Slide: Codable, Hashable, Identifiable {
             .map(\.text).joined(separator: "\n")
         s.elements = words.isEmpty ? [] : [SlideElement(text: words)]
         s.background = nil               // a lower third never covers the stream
+        return s
+    }
+
+    /// Pictures, videos and live sources placed on the slide, in drawing order.
+    var pictures: [SlideElement] { elements.filter { $0.kind == .media || $0.kind == .image } }
+
+    /// The slide as a look with its own theme shows it: its pictures where the slide puts
+    /// them, under its words in one block in the theme's text box. A look's theme restyles
+    /// the words; it never takes away a picture the slide was made to show.
+    var restyled: Slide {
+        var s = flattened
+        s.elements = pictures + s.elements
+        return s
+    }
+
+    /// Only the slide's pictures, nothing behind them: what a lower third look shows of a
+    /// slide that has a picture and no words, rather than an empty bar or nothing.
+    var picturesAlone: Slide {
+        var s = self
+        s.elements = pictures
+        s.background = nil
         return s
     }
 

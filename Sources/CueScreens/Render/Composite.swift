@@ -70,7 +70,7 @@ struct ScreenComposite: View {
                     if let lt = s.lowerThird {
                         LowerThirdView(design: lt, words: s.slide.plainText).environment(\.buildStart, s.start)
                     } else {
-                        SlideCanvas(slide: s.slide, theme: s.theme, drawThemeBackground: bottom == nil, live: true)
+                        SlideCanvas(slide: s.slide, theme: s.theme, drawThemeBackground: bottom == nil && !s.bare, live: true)
                             .environment(\.buildStart, s.start)
                             .environment(\.buildClicks, s.clicks)
                     }
@@ -114,15 +114,7 @@ struct ScreenComposite: View {
     private var ownWords: Transition? { store.show.screens.first { $0.id == screenID }?.slideTransition }
     private var ownMedia: Transition? { store.show.screens.first { $0.id == screenID }?.mediaTransition }
 
-    private func slideItem(_ look: ScreenLook) -> ShownSlide? {
-        guard look.layers.contains(.slide), let ps = live.currentSlide, let p = live.presentation(for: live.slide),
-              (look.themeID == nil && look.lowerThirdID == nil) || !ps.slide.flattened.elements.isEmpty else { return nil }   // no empty lower third bar
-        if let lt = store.show.lowerThirds.first(where: { $0.id == look.lowerThirdID }) {
-            return ShownSlide(slide: ps.slide.flattened, theme: store.theme(for: p), start: live.slideShownAt, lowerThird: lt)
-        }
-        let t = theme(for: p, look: look)
-        return ShownSlide(slide: look.themeID != nil ? ps.slide.flattened : ps.slide, theme: t, start: live.slideShownAt, clicks: live.slideClicks)
-    }
+    private func slideItem(_ look: ScreenLook) -> ShownSlide? { ShownSlide.live(look: look) }
 
     private func announcementItem(_ look: ScreenLook) -> ShownSlide? {
         guard look.layers.contains(.announcements), let ps = live.playSlide(live.announcement),
@@ -130,12 +122,6 @@ struct ScreenComposite: View {
         return ShownSlide(slide: ps.slide, theme: store.theme(for: p), start: live.announceShownAt)
     }
 
-    private func theme(for p: Presentation, look: ScreenLook) -> Theme {
-        // A screen whose look sets a theme (the stream's lower third) uses the
-        // presentation's own stream theme when it has one.
-        if look.themeID != nil, let own = store.theme(p.streamThemeID) { return own }
-        return store.theme(look.themeID).map { store.withBuild($0, of: p) } ?? store.theme(for: p)
-    }
 }
 
 /// The bottom of a screen: the media layer's picture and, under it, the video input when that shows.
@@ -155,7 +141,42 @@ struct ShownSlide: Equatable {
     var clicks: [Date] = []
     /// Drawn as this lower third instead of a slide.
     var lowerThird: LowerThird? = nil
+    /// Drawn with nothing behind it, not even the theme's background: a picture a lower third look shows
+    /// in place of its bar, over the stream.
+    var bare = false
     var key: AnyHashable { AnyHashable([AnyHashable(slide.id), AnyHashable(theme.id), AnyHashable(lowerThird?.id)]) }
+
+    /// The live slide as `look` shows it, or nil when that look shows none of it.
+    ///   - No theme or lower third: the slide as it was made.
+    ///   - A theme of its own (the Projector's): the words restyled in that theme, the slide's pictures kept.
+    ///   - A lower third (the stream's): the words in its bar; a slide with a picture and no words shows the
+    ///     picture as the slide places it instead, never an empty bar.
+    /// The screens and the video outputs both ask here, so they always agree.
+    @MainActor static func live(look: ScreenLook) -> ShownSlide? {
+        let live = Live.shared, store = Store.shared
+        guard look.layers.contains(.slide), let ps = live.currentSlide, let p = live.presentation(for: live.slide) else { return nil }
+        if let lt = store.show.lowerThirds.first(where: { $0.id == look.lowerThirdID }) {
+            let words = ps.slide.flattened
+            if !words.elements.isEmpty {
+                return ShownSlide(slide: words, theme: store.theme(for: p), start: live.slideShownAt, lowerThird: lt)
+            }
+            let pictures = ps.slide.picturesAlone
+            guard !pictures.elements.isEmpty else { return nil }        // no empty lower third bar
+            return ShownSlide(slide: pictures, theme: theme(for: p, look: look), start: live.slideShownAt, bare: true)
+        }
+        let themed = look.themeID != nil
+        let slide = themed ? ps.slide.restyled : ps.slide
+        if (themed || look.lowerThirdID != nil) && slide.elements.isEmpty { return nil }
+        return ShownSlide(slide: slide, theme: theme(for: p, look: look), start: live.slideShownAt, clicks: live.slideClicks)
+    }
+
+    /// A screen whose look sets a theme (the stream's lower third) uses the presentation's own stream
+    /// theme when it has one.
+    @MainActor static func theme(for p: Presentation, look: ScreenLook) -> Theme {
+        let store = Store.shared
+        if look.themeID != nil, let own = store.theme(p.streamThemeID) { return own }
+        return store.theme(look.themeID).map { store.withBuild($0, of: p) } ?? store.theme(for: p)
+    }
 
     /// Seconds its words take to build out, the longest of its text boxes; 0 when none do.
     var outLength: Double {

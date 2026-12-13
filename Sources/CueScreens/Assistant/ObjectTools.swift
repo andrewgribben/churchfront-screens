@@ -59,7 +59,7 @@ enum ObjectTools {
         return [
             tool("get_object", "Read anything in the library exactly as it is stored, as JSON. Without id: that kind's list (id and name) and what its fields mean. With id: the whole thing, every field. Read before set_object, and use it as the shape for new ones. Kinds: " + kinds.joined(separator: ", ") + ". Settings (kind setting, id its key): " + settings.map(\.key).joined(separator: ", ") + ".",
                                 ["kind": kind, "id": ["type": "string", "description": "Id or exact name (for setting: its key)"]], ["kind"]),
-            tool("set_object", "Change or add anything in the library as JSON, live and safe during a service (what is on screen follows by id). With an existing id or name, the fields given are merged into it (objects merge, lists and values replace); replace true writes the whole object instead. Without one, it is added (an id is made; missing fields take defaults). Keep ids you read: slides, groups, elements and items are followed by id. Dictionaries keyed by id (a look's screens) are stored as a list of id, value, id, value. Returns the saved object.",
+            tool("set_object", "Change or add anything in the library as JSON, live and safe during a service (what is on screen follows by id). With an existing id or name, the fields given are merged into it (objects merge, lists and values replace); replace true writes the whole object instead. Without one, it is added (an id is made; missing fields take defaults). Keep ids you read: slides, groups, elements and items are followed by id. Dictionaries keyed by id (a look's screens) are stored as a list of id, value, id, value. A picture element (kind media) added to a slide shows whole in its box (media.adjust.scaling \"fit\"); \"fill\" covers the box and crops. Returns the saved object.",
                                 ["kind": kind, "id": ["type": "string", "description": "Id or exact name of the one to change; omit to add"],
                                  "object": ["type": "object", "description": "The fields to set"],
                                  "replace": ["type": "boolean", "description": "Write the whole object instead of merging"],
@@ -206,7 +206,8 @@ enum ObjectTools {
             }
             var d = json as? [String: Any] ?? [:]
             if let existing { d["id"] = existing.id.uuidString } else if d["id"] == nil { d["id"] = UUID().uuidString }
-            let p = try decode(Presentation.self, d)
+            var p = try decode(Presentation.self, d)
+            fitNewPictures(&p, existing: existing)
             try verify(obj, try dict(p) as? [String: Any] ?? [:])
             if existing == nil, store.presentation(p.id) != nil { throw AssistantTools.ToolError(message: "A presentation with that id exists; give it as id to change it.") }
             store.update(p)
@@ -327,6 +328,22 @@ enum ObjectTools {
 
     /// The lenient decoders skip a field they don't know and default one of the wrong type, which would
     /// save a change that quietly did nothing. Every field given must come back as given.
+    /// A picture added to a slide here shows whole in its box, as one placed in the editor or with
+    /// place_media does, unless the JSON gives its media an adjust of its own (scaling fill to cover the box).
+    static func fitNewPictures(_ p: inout Presentation, existing: Presentation?) {
+        let old = Set((existing?.groups ?? []).flatMap { $0.slides.flatMap { $0.elements.map(\.id) } })
+        for g in p.groups.indices {
+            for s in p.groups[g].slides.indices {
+                for e in p.groups[g].slides[s].elements.indices {
+                    let el = p.groups[g].slides[s].elements[e]
+                    guard el.kind == .media, !old.contains(el.id), var m = el.media, m.adjust == nil else { continue }
+                    m.fitWholeWhenPlaced()
+                    p.groups[g].slides[s].elements[e].media = m
+                }
+            }
+        }
+    }
+
     static func verify(_ patch: [String: Any], _ saved: [String: Any], at path: String = "") throws {
         var unknown: [String] = [], wrong: [String] = []
         for (k, v) in patch where k != "id" {

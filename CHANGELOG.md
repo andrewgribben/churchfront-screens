@@ -197,6 +197,18 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   own compositor, the one its outputs use, laid in frame by frame, so the tile matches the stream exactly. Items
   placed over a tile (a label, a clock) still draw over it. Screens nest as on the displays: never a tile of its own
   screen, and at most two deep.
+- A picture placed on a slide shows whole, letterboxed in its box, instead of filling the box and cropping what
+  spills over. New pictures start as Fit wherever they are added: Insert in the editor and the object inspector, an
+  imported picture or PDF deck, the connector's place_media (which now takes scaling) and set_object (a new media
+  element given no `media.adjust`). Pictures already on slides keep what they have; set `media.adjust.scaling` to
+  `"fit"` (or adjust_media with placed and scaling fit) to letterbox one. The object inspector gains a Fit, Fill,
+  Stretch choice for a placed picture or video. The media a slide fires on the media layer still fills the screen.
+- A slide whose content is a picture (with no words) showed nothing on a screen whose look sets its own theme (the
+  Projector) or draws a lower third (the stream): those looks kept only a slide's words, so the picture was dropped
+  and the empty slide left the layer clear. A look's theme now restyles the words and keeps the slide's pictures
+  where the slide puts them; a lower third look shows a picture-only slide as its picture, over the stream with
+  nothing behind it, rather than an empty bar. Slides with words still show as the lower third. The screens, the
+  video outputs (NDI, Blackmagic, the stream) and the multiview all decide this in one place.
 - A stream that had been stopped and started again was ended about ten seconds later by the old stream's ffmpeg
   exiting: each stream now has its own number, and only the stream running now can be failed. A stream ended on
   purpose never reports a failure.
