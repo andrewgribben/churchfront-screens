@@ -1277,15 +1277,11 @@ enum BugfixSelfTest {
         let xr = AudioChannelPick(mode: .pair, left: 13, right: 14)
         check("243.fitted", xr.fitted(to: 18) == xr && xr.fitted(to: 2) == AudioChannelPick(mode: .pair, left: 2, right: 2)
               && AudioChannelPick().fitted(to: 1) == AudioChannelPick(mode: .pair, left: 1, right: 1))
-        check("243.filter", xr.ffmpegFilter(deviceChannels: 18) == "pan=stereo|c0=c12|c1=c13"
-              && AudioChannelPick().ffmpegFilter(deviceChannels: 2) == nil
-              && AudioChannelPick().ffmpegFilter(deviceChannels: 18) == "pan=stereo|c0=c0|c1=c1"
-              && AudioChannelPick(mode: .mono, left: 3, right: 4).ffmpegFilter(deviceChannels: 8) == "pan=stereo|c0=0.5*c2+0.5*c3|c1=0.5*c2+0.5*c3")
-        let args = Streamer.arguments(targets: ["rtmp://example.invalid/live/key"], options: .init(), audioDevice: "X18/XR18", audioFilter: xr.ffmpegFilter(deviceChannels: 18))
-        let af = args.firstIndex(of: "-af")
-        check("243.streamArgs", af.map { args[$0 + 1] == "pan=stereo|c0=c12|c1=c13" } == true && args.contains(":X18/XR18"))
-        check("243.silentNoFilter", !Streamer.arguments(targets: ["rtmp://example.invalid/x"], options: .init(), audioDevice: nil, audioFilter: "pan=stereo|c0=c1|c1=c1").contains("-af"))
-
+        // The stream's sound is the app's own capture (the same chosen channels as the recording): ffmpeg only
+        // passes the app's FLV on, never capturing or filtering sound itself.
+        let args = Streamer.arguments(targets: ["rtmp://example.invalid/live/key"])
+        check("243.streamArgs", args.contains("copy") && args.contains("pipe:0") && !args.contains("avfoundation") && !args.contains("-af")
+              && !args.contains("rawvideo") && !args.contains("+nobuffer"))
         // 18 channels in, each channel's samples at (channel number) / 100: the recording gets 13 and 14.
         func sample(channels: Int, frames: Int, int16: Bool) -> CMSampleBuffer? {
             let bytesPer = int16 ? 2 : 4

@@ -267,11 +267,11 @@ extension BugfixSelfTest {
 
         // Ending the stream ends ffmpeg: it sees its input end and finishes, and nothing keeps sending (a file here).
         if let ff = Broadcast.ffmpeg {
-            check("rec.streamArgsShortest", Streamer.arguments(targets: ["rtmp://127.0.0.1/x"], options: .init(), audioDevice: nil, audioFilter: nil).contains("-shortest"))
+            check("rec.streamArgsCopy", Streamer.arguments(targets: ["rtmp://127.0.0.1/x"]).suffix(6) == ["-map", "0", "-c", "copy", "-f", "flv", "rtmp://127.0.0.1/x"].suffix(6))
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("selftest-stream-\(UUID().uuidString).ts")
             var pb: CVPixelBuffer?
             CVPixelBufferCreate(nil, 1920, 1080, kCVPixelFormatType_32BGRA, nil, &pb)
-            if let pb, let s = try? Streamer(ffmpeg: ff, targets: [file.path], audioDevice: nil, onFail: { _ in }) {
+            if let pb, let s = try? Streamer(ffmpeg: ff, targets: [file.path], withSound: false, onFail: { _ in }) {
                 for _ in 0..<15 { s.deliver(pb); await wait(1.0 / 30) }
                 let t0 = Date()
                 s.stop()
@@ -284,6 +284,8 @@ extension BugfixSelfTest {
             }
             try? FileManager.default.removeItem(at: file)
         }
+
+        await streamEncoding(check)
 
         // Going live by the clock. Every stream here goes to a closed port on this Mac and fails; never a real service.
         if Broadcast.ffmpeg != nil {

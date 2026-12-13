@@ -11,8 +11,9 @@ import Observation
 /// Recording is built in (H.264 and AAC in a .mov, in the folder and at the quality set in Settings, Library
 /// and Backups). It can start with the stream (which can go live by the clock: GoLiveScheduler) or from an action.
 /// Streaming sends the same picture to YouTube, Facebook, Resi or any RTMP
-/// address through ffmpeg (Homebrew's, or one placed beside the app). Stream
-/// keys live in the keychain.
+/// address: encoded here (the hardware H.264 encoder and AAC, StreamEncoder) and
+/// sent on by ffmpeg (Homebrew's, or one placed beside the app) without
+/// re-encoding. Stream keys live in the keychain.
 @MainActor
 @Observable
 final class Broadcast {
@@ -136,15 +137,26 @@ final class Broadcast {
             else { applyInput() }
         }
     }
-    /// The destinations that go live together. One encode, sent to each (ffmpeg's tee).
-    var destinations: Set<Destination> = Set((UserDefaults.standard.stringArray(forKey: "broadcastDestinations") ?? ["YouTube"]).compactMap(Destination.init)) {
+    /// The destinations that go live together in Broadcast mode. One encode, sent to each (ffmpeg's tee).
+    var destinations: Set<Destination> = Broadcast.savedDestinations() {
         didSet { UserDefaults.standard.set(destinations.map(\.rawValue), forKey: "broadcastDestinations") }
+    }
+    /// The destinations last turned on; before any were, the one destination last picked (so a church that set
+    /// Custom RTMP and then turned Broadcast mode on goes on sending there, not to YouTube).
+    static func savedDestinations(_ d: UserDefaults = .standard) -> Set<Destination> {
+        if let saved = d.stringArray(forKey: "broadcastDestinations") { return Set(saved.compactMap(Destination.init)) }
+        return [savedDestination(d)]
+    }
+    /// Picks where going live sends, in both modes: the one destination, and in Broadcast mode that one alone.
+    func send(to d: Destination) {
+        destination = d
+        destinations = [d]
     }
     enum Preset: String, CaseIterable, Identifiable {
         case hd720 = "720p30", hd1080 = "1080p30", hd1080p60 = "1080p60"
         var id: String { rawValue }
         var fps: Int { self == .hd1080p60 ? 60 : 30 }
-        var scale: String? { self == .hd720 ? "1280:720" : nil }
+        var size: (Int, Int) { self == .hd720 ? (1280, 720) : (1920, 1080) }
         var kbps: Int { switch self { case .hd720: 3000; case .hd1080: 6000; case .hd1080p60: 9000 } }
     }
     var preset: Preset = Preset(rawValue: UserDefaults.standard.string(forKey: "broadcastPreset") ?? "") ?? .hd1080 {
@@ -263,6 +275,8 @@ final class Broadcast {
     @ObservationIgnored private var compositor: FrameCompositor?
     @ObservationIgnored private var recorder: Recorder?
     @ObservationIgnored private var streamer: Streamer?
+    /// Counts streams started, so an old stream's ffmpeg ending late can never stop a newer stream.
+    @ObservationIgnored private var streamGeneration = 0
     @ObservationIgnored private var audio: AudioCapture?
 
     static let keyAccount = "broadcast.streamkey"
@@ -296,9 +310,13 @@ final class Broadcast {
         let c = FrameCompositor(screenID: s.id, width: 1920, height: 1080, frameRate: Double(enabled ? preset.fps : 30), keying: false)
         c.start()
         compositor = c
-        if let id = audioDeviceID, let dev = AVCaptureDevice(uniqueID: id) {
-            let a = AudioCapture(device: dev, channels: channels(for: id), deviceChannels: Self.channelCount(id))
-            try a.start()
+        if let id = audioDeviceID {
+            let a = AudioCapture(uid: id, channels: channels(for: id))
+            do { try a.start() } catch {
+                // A sound input that isn't there leaves the picture going, with silence; the log says why.
+                Live.shared.log("Sound input: " + error.localizedDescription + " Going on without sound.")
+                return
+            }
             audio = a
             let ls = LevelSink()
             a.add(ls)
@@ -400,35 +418,61 @@ final class Broadcast {
         for u in urls { try Self.checkTestCopyTarget(u) }      // the last word before ffmpeg starts
         try ensurePipeline()
         outKbps = 0; encoderDrops = 0; framesDropped = 0
-        let opts = Streamer.Options(fps: enabled ? preset.fps : 30, kbps: enabled ? bitrateKbps : 6000, scale: enabled ? preset.scale : nil)
-        let audioName = audioDeviceID.flatMap { AVCaptureDevice(uniqueID: $0)?.localizedName }
-        let audioFilter = audioDeviceID.flatMap { id in audioName.map { _ in channels(for: id).ffmpegFilter(deviceChannels: Self.channelCount(id)) } } ?? nil
-        let s = try Streamer(ffmpeg: ff, targets: urls, options: opts, audioDevice: audioName, audioFilter: audioFilter,
+        let size = enabled ? preset.size : (1920, 1080)
+        let opts = Streamer.Options(fps: enabled ? preset.fps : 30, kbps: enabled ? bitrateKbps : 6000, width: size.0, height: size.1)
+        streamGeneration += 1
+        let generation = streamGeneration
+        let s = try Streamer(ffmpeg: ff, targets: urls, options: opts, withSound: audio != nil,
                              onProgress: { kbps, drops, local in
-                                 Task { @MainActor in let b = Broadcast.shared; b.outKbps = kbps; b.encoderDrops = drops; b.framesDropped = local }
+                                 Task { @MainActor in
+                                     let b = Broadcast.shared
+                                     guard b.streamGeneration == generation else { return }
+                                     b.outKbps = kbps; b.encoderDrops = drops; b.framesDropped = local
+                                 }
                              }) { [weak self] message in
-            Task { @MainActor in
-                guard let self, self.streaming else { return }
-                let message = Self.readableFailure(message)
-                self.lastError = message
-                Live.shared.log("Stream: \(message)")
-                self.stopStreaming(failed: message)
-            }
+            Task { @MainActor in self?.streamFailed(message, generation: generation) }
         }
         streamer = s
         compositor?.add(s)
+        audio?.add(s)
         streaming = true
         streamStarted = Date()
         streamStarter = starter
         streamEndsAt = nil
         streamFailure = nil
         lastError = nil
-        Live.shared.log("Streaming \(screen?.name ?? "the program") to " + destinationText + (starter == .schedule ? " (on schedule)" : ""))
+        Live.shared.log("Streaming \(screen?.name ?? "the program") to " + destinationText + " (" + urls.map(Self.serverText).joined(separator: ", ") + ")"
+                        + (starter == .schedule ? " (on schedule)" : ""))
         recordAlongside()
     }
 
+    /// A stream address cut to its server, to show where a stream goes without its key: "rtmp://live.restream.io".
+    static func serverText(_ url: String) -> String {
+        guard let u = URL(string: url), let scheme = u.scheme, let host = u.host else { return "?" }
+        return scheme + "://" + host + (u.port.map { ":\($0)" } ?? "")
+    }
+    /// The servers going live would send to now, or nil when it couldn't go live.
+    var streamServers: [String]? { (try? streamTargets())?.urls.map(Self.serverText) }
+
+    /// The streamer's counts (frames in, encoded and dropped; sound packets), while streaming.
+    var streamStats: [String: Any] { streamer?.stats ?? [:] }
+    /// The sound input's rate, channels, frames read and failed reads, while it runs.
+    var audioInfo: (rate: Double, channels: Int, frames: Int64, failedReads: Int)? { audio?.info }
+
     /// Where the stream goes, for the operator: "YouTube" or "Facebook, YouTube".
     var destinationText: String { enabled ? destinations.map(\.rawValue).sorted().joined(separator: ", ") : destination.rawValue }
+
+    /// The stream numbered `generation` failed: stops it if it is the one running now. An earlier stream's ffmpeg
+    /// ending late once stopped the stream that replaced it about ten seconds after it started.
+    func streamFailed(_ ffmpegMessage: String, generation: Int) {
+        guard streaming, streamGeneration == generation else { return }
+        let message = Self.readableFailure(ffmpegMessage)
+        lastError = message
+        Live.shared.log("Stream: \(message)")
+        stopStreaming(failed: message)
+    }
+    /// The number of the stream running now (or last run).
+    var currentStreamGeneration: Int { streamGeneration }
 
     /// With "Record when streaming" on, a stream that starts starts a recording too, unless one is running.
     private func recordAlongside() {
@@ -444,6 +488,7 @@ final class Broadcast {
     func stopStreaming(failed: String? = nil) {
         guard streaming, let s = streamer else { return }
         compositor?.remove(s)
+        audio?.remove(s)
         s.stop()
         streamer = nil
         streaming = false
@@ -584,29 +629,40 @@ final class Recorder: FrameSink, AudioSink, @unchecked Sendable {
 
 // MARK: - Streamer
 
-/// Raw frames into ffmpeg's stdin; ffmpeg encodes with the Mac's hardware
-/// encoder and sends RTMP. Sound comes from ffmpeg's own capture of the
-/// input device, so the two stay on one clock inside ffmpeg.
-final class Streamer: FrameSink, @unchecked Sendable {
+/// The stream: this app encodes (StreamEncoder: the hardware H.264 encoder and AAC) and writes FLV into ffmpeg's
+/// input; ffmpeg sends it on to each destination unchanged (-c copy), which takes it a few megabits a second.
+/// Sound comes from the app's own capture of the input (AudioCapture), never ffmpeg's.
+final class Streamer: FrameSink, AudioSink, StreamOutput, @unchecked Sendable {
     private let process = Process()
     private let input = Pipe()
     private let lock = NSLock()
     private var open = true
+    private var stopped = false
+    private var failed = false
     private let queue = DispatchQueue(label: "cuescreens.stream", qos: .userInitiated)
-    private var pending = 0
+    private var pending = 0                        // bytes queued for ffmpeg, not yet written
+    private var lastMoved = CACurrentMediaTime()   // when a write last finished, or the queue was last empty
+    private var watchdog: DispatchSourceTimer?
+    private var encoder: StreamEncoder?
+    private let onFail: @Sendable (String) -> Void
 
-    struct Options { var fps = 30; var kbps = 6000; var scale: String? = nil }
-    private var localDrops = 0
-    private let onProgress: (@Sendable (Double, Int, Int) -> Void)?
+    struct Options: Equatable {
+        var fps = 30
+        var kbps = 6000
+        var width = 1920
+        var height = 1080
+    }
+    /// How long ffmpeg may take nothing (the server stopped reading, the connection hung) before the stream counts as failed.
+    static let stallLimit: TimeInterval = 20
 
-    init(ffmpeg: String, targets: [String], options: Options = Options(), audioDevice: String?, audioFilter: String? = nil,
+    init(ffmpeg: String, targets: [String], options: Options = Options(), withSound: Bool,
          onProgress: (@Sendable (Double, Int, Int) -> Void)? = nil, onFail: @escaping @Sendable (String) -> Void) throws {
-        self.onProgress = onProgress
+        self.onFail = onFail
         process.executableURL = URL(fileURLWithPath: ffmpeg)
-        process.arguments = Self.arguments(targets: targets, options: options, audioDevice: audioDevice, audioFilter: audioFilter)
+        process.arguments = Self.arguments(targets: targets)
         process.standardInput = input
-        // A frame written after ffmpeg has gone (it failed, or lost the server) gets an error, not SIGPIPE, which
-        // would end the whole app; the stream's failure is reported from ffmpeg's exit instead.
+        // A write after ffmpeg has gone (it failed, or lost the server) gets an error, not SIGPIPE, which would end
+        // the whole app; the stream's failure is reported from ffmpeg's exit instead.
         _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
         // This app's ends of the pipes stay out of ffmpeg: holding its own input's write end, ffmpeg never saw the
         // input end and kept streaming after the stream was ended.
@@ -623,68 +679,87 @@ final class Streamer: FrameSink, @unchecked Sendable {
                 let line = String(buffer[..<r.lowerBound]); buffer.removeSubrange(..<r.upperBound)
                 if line.hasPrefix("bitrate="), let v = Double(line.dropFirst(8).replacingOccurrences(of: "kbits/s", with: "")) { kbps = v }
                 if line.hasPrefix("drop_frames="), let d = Int(line.dropFirst(12)) {
-                    self.lock.lock(); let local = self.localDrops; self.lock.unlock()
-                    self.onProgress?(kbps, d, local)
+                    onProgress?(kbps, d, self.encoder?.framesDropped ?? 0)
                 }
             }
         }
         let err = Pipe()
         _ = fcntl(err.fileHandleForReading.fileDescriptor, F_SETFD, FD_CLOEXEC)
         process.standardError = err
-        process.terminationHandler = { p in
+        process.terminationHandler = { [weak self] p in
             let msg = String(data: err.fileHandleForReading.availableData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            if p.terminationStatus != 0 { onFail(msg.isEmpty ? "ffmpeg stopped (\(p.terminationStatus))" : String(msg.suffix(4000))) }
+            // Ended by stop(): not a failure, whatever ffmpeg's exit status.
+            self?.fail(msg.isEmpty ? "ffmpeg stopped (\(p.terminationStatus))" : String(msg.suffix(4000)))
         }
+        encoder = try StreamEncoder(settings: .init(fps: options.fps, kbps: options.kbps, width: options.width, height: options.height),
+                                    output: self, withSound: withSound)
         try process.run()
+        let w = DispatchSource.makeTimerSource(queue: .global())
+        w.schedule(deadline: .now() + 2, repeating: 2)
+        w.setEventHandler { [weak self] in self?.checkMoving() }
+        watchdog = w
+        w.resume()
     }
 
-    /// ffmpeg's arguments. `audioFilter` picks and places the input's channels (its pan filter).
-    static func arguments(targets: [String], options: Options, audioDevice: String?, audioFilter: String?) -> [String] {
+    /// ffmpeg's arguments: FLV from this app on its input, sent to each destination as it is.
+    static func arguments(targets: [String]) -> [String] {
         var args = ["-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1",
-                    "-f", "rawvideo", "-pix_fmt", "bgra", "-s", "1920x1080", "-r", "\(options.fps)", "-thread_queue_size", "64", "-i", "pipe:0"]
-        if let audioDevice {
-            args += ["-f", "avfoundation", "-thread_queue_size", "1024", "-i", ":" + audioDevice]
-        } else {
-            args += ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"]   // platforms want an audio track
-        }
-        let k = options.kbps
-        args += ["-map", "0:v", "-map", "1:a"]
-        if let scale = options.scale { args += ["-vf", "scale=" + scale] }
-        if audioDevice != nil, let audioFilter { args += ["-af", audioFilter] }
-        args += ["-c:v", "h264_videotoolbox", "-b:v", "\(k)k", "-maxrate", "\(k)k", "-bufsize", "\(k * 2)k", "-g", "\(options.fps * 2)", "-pix_fmt", "yuv420p",
-                 "-c:a", "aac", "-b:a", "160k", "-ar", "48000"]
-        // The sound never ends by itself (a live input, or silence): the stream ends when the picture does.
-        args += ["-shortest"]
+                    // No -fflags nobuffer: with it ffmpeg drops what it read while finding the streams, the
+                    // first second of picture.
+                    "-probesize", "1000000", "-analyzeduration", "1000000",
+                    "-f", "flv", "-i", "pipe:0", "-map", "0", "-c", "copy"]
         if targets.count == 1, let target = targets.first {
             args += ["-f", target.hasPrefix("rtmp") ? "flv" : "mpegts", target]
         } else {
             // One encode, sent to each destination; one that fails doesn't stop the others.
-            args += ["-flags", "+global_header", "-f", "tee",
-                     targets.map { "[f=\($0.hasPrefix("rtmp") ? "flv" : "mpegts"):onfail=ignore]\($0)" }.joined(separator: "|")]
+            args += ["-f", "tee", targets.map { "[f=\($0.hasPrefix("rtmp") ? "flv" : "mpegts"):onfail=ignore]\($0)" }.joined(separator: "|")]
         }
         return args
     }
 
-    func deliver(_ buffer: CVPixelBuffer) {
+    func deliver(_ buffer: CVPixelBuffer) { encoder?.deliver(buffer) }
+    func deliver(audio sample: CMSampleBuffer) { encoder?.deliver(audio: sample) }
+
+    /// Frames the encoder dropped because ffmpeg wasn't keeping up, and the encoder's counts, for the status.
+    var stats: [String: Any] {
+        guard let e = encoder else { return [:] }
+        return ["frames_in": e.framesIn, "frames_encoded": e.framesEncoded, "frames_dropped": e.framesDropped,
+                "audio_packets": e.audioPackets, "audio_resyncs": e.audioResyncs, "hardware_encoder": e.isHardware]
+    }
+
+    // MARK: StreamOutput
+
+    func send(_ data: Data) {
         lock.lock()
-        guard open, pending < 3 else { if open { localDrops += 1 }; lock.unlock(); return }     // drop a frame rather than fall behind
-        pending += 1
+        guard open else { lock.unlock(); return }
+        if pending == 0 { lastMoved = CACurrentMediaTime() }
+        pending += data.count
         lock.unlock()
-        CVPixelBufferLockBaseAddress(buffer, .readOnly)
-        let w = CVPixelBufferGetWidth(buffer), h = CVPixelBufferGetHeight(buffer)
-        let stride = CVPixelBufferGetBytesPerRow(buffer)
-        var data = Data(count: w * h * 4)
-        if let base = CVPixelBufferGetBaseAddress(buffer) {
-            data.withUnsafeMutableBytes { dst in
-                for y in 0..<h { memcpy(dst.baseAddress! + y * w * 4, base + y * stride, w * 4) }
-            }
-        }
-        CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
         queue.async { [weak self] in
             guard let self else { return }
             try? self.input.fileHandleForWriting.write(contentsOf: data)
-            self.lock.lock(); self.pending -= 1; self.lock.unlock()
+            self.lock.lock(); self.pending -= data.count; self.lastMoved = CACurrentMediaTime(); self.lock.unlock()
         }
+    }
+
+    var backlog: Int { lock.lock(); defer { lock.unlock() }; return pending }
+
+    /// ffmpeg took nothing for `stallLimit` with the stream waiting: the server stopped reading (once the
+    /// connection hung half closed and viewers saw black while the app kept waiting). Reported as a failure.
+    private func checkMoving() {
+        lock.lock()
+        let stuck = open && pending > 0 && CACurrentMediaTime() - lastMoved > Self.stallLimit
+        lock.unlock()
+        if stuck { fail("The stream server stopped taking the stream (nothing could be sent for \(Int(Self.stallLimit)) seconds).") }
+    }
+
+    /// Reports the stream's failure once, unless it was ended on purpose.
+    private func fail(_ message: String) {
+        lock.lock()
+        let report = !stopped && !failed
+        failed = true
+        lock.unlock()
+        if report { onFail(message) }
     }
 
     /// Seconds ffmpeg gets to finish after the stream ends before it is told to stop (SIGTERM), and then made to.
@@ -693,10 +768,13 @@ final class Streamer: FrameSink, @unchecked Sendable {
 
     var isRunning: Bool { process.isRunning }
 
-    /// Ends the stream: closes ffmpeg's input once the frames already queued are written, so it finishes cleanly.
-    /// The stop and the kill after it don't wait on that queue: a write stuck there (ffmpeg no longer reading)
-    /// once left ffmpeg sending to the server after the stream had ended.
+    /// Ends the stream: the encoder's last frames go out, then ffmpeg's input closes so it finishes cleanly.
+    /// The stop and the kill after it don't wait on the write queue: a write stuck there (ffmpeg no longer
+    /// reading) once left ffmpeg sending to the server after the stream had ended.
     func stop() {
+        lock.lock(); stopped = true; lock.unlock()
+        watchdog?.cancel(); watchdog = nil
+        encoder?.finish()
         lock.lock(); open = false; lock.unlock()
         queue.async { [input] in try? input.fileHandleForWriting.close() }
         let process = self.process
@@ -762,19 +840,6 @@ struct AudioChannelPick: Codable, Hashable {
         case .mono:
             let m = right > 0 ? (value(left - 1) + value(right - 1)) * 0.5 : value(left - 1)
             return (m, m)
-        }
-    }
-
-    /// ffmpeg's pan filter for the stream's sound; nil when the device's own two channels go as they are.
-    func ffmpegFilter(deviceChannels: Int) -> String? {
-        let p = fitted(to: deviceChannels)
-        if p.isPassThrough(deviceChannels: deviceChannels) { return nil }
-        let l = p.left - 1, r = p.right - 1
-        switch p.mode {
-        case .pair: return "pan=stereo|c0=c\(l)|c1=c\(r)"
-        case .mono:
-            let m = p.right > 0 ? "0.5*c\(l)+0.5*c\(r)" : "c\(l)"
-            return "pan=stereo|c0=\(m)|c1=\(m)"
         }
     }
 
@@ -865,43 +930,45 @@ struct AudioChannelPick: Codable, Hashable {
     }
 }
 
-/// Sound from an input device, for recordings: the chosen two of its channels, as stereo.
-final class AudioCapture: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, @unchecked Sendable {
-    private let session = AVCaptureSession()
-    private let queue = DispatchQueue(label: "cuescreens.audio")
+/// Sound from an input device, for the recording, the stream and the meter: the chosen two of its channels, as
+/// stereo (32 bit float, interleaved), stamped by the host clock. Read through Core Audio's HAL (HALAudioInput),
+/// which takes every channel cleanly from an 18 channel XR18 where AVFoundation's capture lost samples.
+final class AudioCapture: @unchecked Sendable {
     private let lock = NSLock()
     private var sinks: [AudioSink] = []
-    let device: AVCaptureDevice
+    private var input: HALAudioInput?
+    let uid: String
     let channels: AudioChannelPick
-    private let passThrough: Bool
 
-    init(device: AVCaptureDevice, channels: AudioChannelPick = AudioChannelPick(), deviceChannels: Int = 2) {
-        self.device = device
+    init(uid: String, channels: AudioChannelPick = AudioChannelPick()) {
+        self.uid = uid
         self.channels = channels
-        passThrough = channels.isPassThrough(deviceChannels: deviceChannels)
+    }
+
+    /// The input's sample rate and what it has read (for the status).
+    var info: (rate: Double, channels: Int, frames: Int64, failedReads: Int)? {
+        guard let i = input else { return nil }
+        let c = i.counts
+        return (i.sampleRate, i.channels, c.frames, c.failedReads)
     }
 
     func start() throws {
-        let input = try AVCaptureDeviceInput(device: device)
-        let out = AVCaptureAudioDataOutput()
-        out.setSampleBufferDelegate(self, queue: queue)
-        session.beginConfiguration()
-        if session.canAddInput(input) { session.addInput(input) }
-        if session.canAddOutput(out) { session.addOutput(out) }
-        session.commitConfiguration()
-        session.startRunning()
+        guard let id = AudioInputs.deviceID(uid: uid) else { throw Broadcast.Problem("The sound input isn't connected.") }
+        // Core Audio gives silence until the microphone is allowed; ask, as AVFoundation's capture did.
+        if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined { AVCaptureDevice.requestAccess(for: .audio) { _ in } }
+        let i = HALAudioInput(deviceID: id, pick: channels) { [weak self] samples, frames, rate, host in
+            guard let self, let sound = AudioChannelPick.stereoBuffer(samples, frames: frames, rate: rate,
+                                                                      at: CMClockMakeHostTimeFromSystemUnits(host)) else { return }
+            self.lock.lock(); let targets = self.sinks; self.lock.unlock()
+            for s in targets { s.deliver(audio: sound) }
+        }
+        try i.start()
+        input = i
     }
 
-    func stop() { session.stopRunning() }
+    func stop() { input?.stop(); input = nil }
     func add(_ s: AudioSink) { lock.lock(); sinks.append(s); lock.unlock() }
     func remove(_ s: AudioSink) { lock.lock(); sinks.removeAll { $0 === s }; lock.unlock() }
-
-    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        lock.lock(); let targets = sinks; lock.unlock()
-        // Every channel the device has comes in (18 from an XR18); the sinks get the chosen two.
-        guard let sound = passThrough ? sampleBuffer : channels.stereo(from: sampleBuffer) else { return }
-        for s in targets { s.deliver(audio: sound) }
-    }
 }
 
 /// Peaks of the incoming sound, for the meter.

@@ -155,6 +155,20 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   file is ordinary video for the media layer, not a source on the video input layer.
 
 ### Changed
+- The live stream is encoded in the app: each frame goes to the Mac's hardware H.264 encoder (VideoToolbox) and the
+  sound to AAC, muxed as FLV, and ffmpeg only passes that on to the server unchanged (`-c copy`). Raw 1080p frames
+  piped into ffmpeg (about 250 MB a second) got about 10 different frames a second through; the stream now carries
+  all 30. When ffmpeg or the server falls behind, frames are dropped before encoding and the picture picks up on a
+  key frame, rather than queueing.
+- Recording and stream sound is read through Core Audio's HAL input unit (every channel of the device, the chosen two
+  kept) instead of AVFoundation's capture, and the stream's sound comes from that same capture instead of ffmpeg's
+  own. ffmpeg's capture of an XR18's 18 channels lost samples (crackle) and stalled its picture with it. A 44.1 kHz
+  input is resampled to 48 kHz for the stream. With no sound input, or one that sends nothing for a second, the
+  stream carries silence so it keeps a sound track.
+- Connector: the broadcast tool's `destination` sets where going live sends in Broadcast mode too, and status adds
+  `stream_to` (the servers, never the key) or `cant_stream`, `broadcast_mode`, and while streaming `stream_stats`
+  (frames in, encoded, dropped, out_kbps, hardware encoder) and `audio_running` (rate, seconds read, failed reads,
+  peak dB). The log names the server a stream goes to.
 - Presentation API: `GET /v1/presentation/focused` answers the focused presentation's id (uuid, name, index),
   as documented, instead of the whole presentation; `presentation/active` includes each group's and slide's uuid.
 - CLAUDE.md: song search may fetch lyrics from public web sources with documented APIs; open-source code may be
@@ -165,6 +179,14 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 - Self-test runs use their own keychain entries, so they never wait on a prompt for this Mac's saved keys.
 
 ### Fixed
+- A stream that had been stopped and started again was ended about ten seconds later by the old stream's ffmpeg
+  exiting: each stream now has its own number, and only the stream running now can be failed. A stream ended on
+  purpose never reports a failure.
+- The stream went to YouTube although Custom RTMP was picked: in Broadcast mode the destinations list started as
+  YouTube and the connector's `destination` set only the other mode's choice. The list now starts from the
+  destination last picked, and `destination` sets both.
+- A stream whose server stopped reading (the connection left half closed) showed as live while sending nothing;
+  after 20 seconds with nothing taken it now stops and shows STREAM FAILED with the reason.
 - Ending the stream could leave ffmpeg running and still sending to the server: it held its own input open so never
   saw it end, the silent or live sound kept going, and the stop that should have followed waited behind a stuck
   frame. ffmpeg now sees its input end and stops with the picture (`-shortest`), and is told to stop after 3 seconds
