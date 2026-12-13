@@ -187,6 +187,13 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 - Dragging an item from the media bin onto the service list (or any place that takes files) quit the app. The
   drag offered the item as a file URL but could only read one, never give one out, and CoreTransferable stops the
   app when asked for data a type can't export. Media items now hand out their file, and other commands decline.
+- A multiview's screen tile on NDI (or DeckLink) didn't show what that screen sends: the camera on the video input
+  layer was missing under the words, so remote operators couldn't tell which camera was live. Video on the media
+  layer, a screen's canvas slice, placed videos and live props were left out or wrong the same way, because the
+  output drew the tile's screen as words and pictures only, once a second. Each screen tile is now that screen's
+  own compositor, the one its outputs use, laid in frame by frame, so the tile matches the stream exactly. Items
+  placed over a tile (a label, a clock) still draw over it. Screens nest as on the displays: never a tile of its own
+  screen, and at most two deep.
 - A stream that had been stopped and started again was ended about ten seconds later by the old stream's ffmpeg
   exiting: each stream now has its own number, and only the stream running now can be failed. A stream ended on
   purpose never reports a failure.
