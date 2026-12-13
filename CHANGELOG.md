@@ -163,6 +163,12 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   file is ordinary video for the media layer, not a source on the video input layer.
 
 ### Changed
+- The section keys follow ProPresenter's default group hotkeys, so an operator trained there presses the same keys:
+  A S D F G H go to Verse 1 to 6, C X Z to Chorus 1 to 3, B N M to Bridge 1 to 3, P Pre-Chorus, T Tag, I Intro,
+  E Ending, O Outro. Each key finds one exact section: a plain Verse, Chorus or Bridge counts as number 1, names
+  match without regard to case, spaces or hyphens ("PreChorus", "Pre Chorus"), and "Final Chorus" or "Chorus 2"
+  is never C. It goes to the next place that section starts after the live slide, else its first; a section the
+  song lacks does nothing. V (any verse) is gone: ProPresenter has no such key. Help and Settings list the new keys.
 - The live stream is encoded in the app: each frame goes to the Mac's hardware H.264 encoder (VideoToolbox) and the
   sound to AAC, muxed as FLV, and ffmpeg only passes that on to the server unchanged (`-c copy`). Raw 1080p frames
   piped into ffmpeg (about 250 MB a second) got about 10 different frames a second through; the stream now carries
