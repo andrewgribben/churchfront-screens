@@ -337,7 +337,7 @@ enum ObjectTools {
                 for e in p.groups[g].slides[s].elements.indices {
                     let el = p.groups[g].slides[s].elements[e]
                     guard el.kind == .media, !old.contains(el.id), var m = el.media, m.adjust == nil else { continue }
-                    m.fitWholeWhenPlaced()
+                    m.fitWhole()
                     p.groups[g].slides[s].elements[e].media = m
                 }
             }

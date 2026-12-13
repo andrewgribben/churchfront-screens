@@ -42,7 +42,7 @@ struct CompositeOverlay: View {
                 if let lt = s.lowerThird {
                     LowerThirdView(design: lt, words: s.slide.plainText)
                 } else {
-                    OverlaySlideCanvas(slide: s.slide, theme: s.theme, videosBehind: !includeMedia, themeBackground: !s.bare)
+                    OverlaySlideCanvas(slide: s.slide, theme: s.theme, videosBehind: !includeMedia)
                 }
             }
             if look.layers.contains(.announcements), let ps = live.playSlide(live.announcement),
@@ -181,7 +181,7 @@ struct SnapshotOverlay: View {
             }
             if let s = snapshot.slide, let lt = s.lowerThird {
                 LowerThirdView(design: lt, words: s.slide.plainText).environment(\.buildStart, s.start)
-            } else if let s = snapshot.slide { OverlaySlideCanvas(slide: s.slide, theme: s.theme, videosBehind: true, themeBackground: snapshot.themeBackground && !s.bare).environment(\.buildStart, s.start).environment(\.buildClicks, s.clicks) }
+            } else if let s = snapshot.slide { OverlaySlideCanvas(slide: s.slide, theme: s.theme, videosBehind: true, themeBackground: snapshot.themeBackground).environment(\.buildStart, s.start).environment(\.buildClicks, s.clicks) }
             if let s = snapshot.announcement { OverlaySlideCanvas(slide: s.slide, theme: s.theme, videosBehind: true, themeBackground: snapshot.themeBackground).environment(\.buildStart, s.start) }
             ForEach(snapshot.props) { prop in
                 ZStack(alignment: .topLeading) {

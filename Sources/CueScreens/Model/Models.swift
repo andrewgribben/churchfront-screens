@@ -154,10 +154,10 @@ struct MediaRef: Codable, Hashable, Identifiable {
         return path == o.path && kind == o.kind && (adjust ?? MediaAdjust()) == (o.adjust ?? MediaAdjust())
     }
 
-    /// Placed on a slide, a picture shows whole, letterboxed in its box: a box of another
-    /// shape never crops it. Fill stays for the slide's own background (`Slide.media`),
-    /// and anyone can choose Fill for one placed picture (`adjust.scaling`).
-    mutating func fitWholeWhenPlaced() {
+    /// A picture shows whole, letterboxed in its box or the screen, never cropped: how every
+    /// picture placed on a slide starts, and a picture dropped into a service as its own slide.
+    /// Fill (cover and crop) is still one choice away in `adjust.scaling`. Videos are left as they are.
+    mutating func fitWhole() {
         guard kind == .image else { return }
         var a = adjust ?? MediaAdjust()
         a.scaling = .fit
@@ -342,25 +342,29 @@ struct Slide: Codable, Hashable, Identifiable {
         return s
     }
 
-    /// Pictures, videos and live sources placed on the slide, in drawing order.
-    var pictures: [SlideElement] { elements.filter { $0.kind == .media || $0.kind == .image } }
-
-    /// The slide as a look with its own theme shows it: its pictures where the slide puts
-    /// them, under its words in one block in the theme's text box. A look's theme restyles
-    /// the words; it never takes away a picture the slide was made to show.
-    var restyled: Slide {
-        var s = flattened
-        s.elements = pictures + s.elements
-        return s
-    }
-
-    /// Only the slide's pictures, nothing behind them: what a lower third look shows of a
-    /// slide that has a picture and no words, rather than an empty bar or nothing.
-    var picturesAlone: Slide {
-        var s = self
-        s.elements = pictures
-        s.background = nil
-        return s
+    /// The picture a slide is made of when it is nothing else: one placed picture, no words (an
+    /// empty text box doesn't count), no shapes or other objects. Such a slide is media, not words:
+    /// it plays on the media layer, whole and fitted to the screen, wherever a look includes that
+    /// layer, and leaves the slide layer (and any lower third) empty. Nil for any other slide.
+    var pictureMedia: MediaRef? {
+        var found: MediaRef? = nil
+        for e in elements {
+            switch e.kind {
+            case .text:
+                guard e.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, e.fill == nil, e.source == nil else { return nil }
+            case .media:
+                guard found == nil, let m = e.media, m.kind == .image else { return nil }
+                found = m
+            case .image:
+                guard found == nil, let path = e.imagePath else { return nil }
+                found = MediaRef(path: path, kind: .image, loop: false)
+            case .shape:
+                return nil
+            }
+        }
+        guard var m = found else { return nil }
+        m.fitWhole()
+        return m
     }
 
     static func text(_ s: String, label: String = "") -> Slide {

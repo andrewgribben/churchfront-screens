@@ -204,7 +204,7 @@ enum TransitionTools {
                 throw ToolError(message: "That slide has \(placed.count) placed pictures or videos.")
             }
             apply(&m)
-            if input["reset"] as? Bool == true { m.fitWholeWhenPlaced() }    // as it was placed: whole in its box
+            if input["reset"] as? Bool == true { m.fitWhole() }    // as it was placed: whole in its box
             s.elements[placed[n - 1]].media = m
             result = m
         } else {

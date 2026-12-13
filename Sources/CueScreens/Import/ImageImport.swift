@@ -118,7 +118,7 @@ enum ImageImport {
             if h > canvasSize.height { h = canvasSize.height; w = h * aspect }
             let box = Box(x: (canvasSize.width - w) / 2, y: (canvasSize.height - h) / 2, w: w, h: h)
             var picture = MediaRef(path: u.path, kind: .image, loop: false)
-            picture.fitWholeWhenPlaced()
+            picture.fitWhole()
             var el = SlideElement(kind: .media, box: box, media: picture)
             el.name = u.deletingPathExtension().lastPathComponent
             var slide = Slide(elements: [el])
