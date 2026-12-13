@@ -169,6 +169,21 @@ final class Live {
         return pl.items.indices.first(where: holds)
     }
 
+    /// A section key (see `SectionHotkeys`): the live presentation, or the open one when nothing is live,
+    /// goes to the next place that section starts after the live slide, else its first. Nothing happens
+    /// when the presentation has no such section.
+    func jumpToSection(_ section: SectionHotkeys.Section, source: String = "key") {
+        guard let cue = slide ?? focusCue(), let p = presentation(for: cue),
+              let index = SectionHotkeys.target(section, in: p.ordered(), after: slide?.index ?? -1) else {
+            log("\(source): Go to \(section.title) (not in this presentation)")
+            return
+        }
+        log("\(source): Go to \(section.title)")
+        mediaTransitionNow = store.show.mediaTransition
+        slideTransitionNow = p.slideTransition ?? store.show.slideTransition
+        trigger(Cue(presentationID: p.id, index: index, playlistID: cue.playlistID, itemIndex: cue.itemIndex))
+    }
+
     func perform(_ action: Action, source: String = "operator") {
         log("\(source): \(action.title)")
         // Changes that don't come from a slide use the show's transitions.

@@ -226,10 +226,12 @@ final class KeyControl {
             live.perform(.macro(m.id), source: "key")
             return true
         }
-        // A letter jumps to the group that starts with it: C chorus, V verse, B bridge.
-        if let ch = e.charactersIgnoringModifiers?.lowercased(), ch.count == 1,
-           let group = Self.hotkeys[ch] {
-            live.perform(.triggerGroup(name: group), source: "key")
+        // A letter jumps to its section, on ProPresenter's layout: A to H verses, C X Z choruses,
+        // B N M bridges, P T I E O (see SectionHotkeys). Only an unmodified letter (Shift ignored, as caps).
+        if e.modifierFlags.intersection([.option, .control]).isEmpty,
+           let ch = e.charactersIgnoringModifiers?.lowercased(), ch.count == 1,
+           let section = SectionHotkeys.keys[ch] {
+            live.jumpToSection(section)
             return true
         }
         return false
@@ -303,8 +305,6 @@ final class KeyControl {
         96: .clear(.messages),      // F5
         97: .clearToLogo,           // F6
     ]
-
-    static let hotkeys = ["c": "Chorus", "v": "Verse", "b": "Bridge", "p": "Pre-Chorus", "t": "Tag", "e": "Ending", "i": "Intro"]
 }
 
 struct CueScreensCommands: Commands {
@@ -432,7 +432,7 @@ struct HelpView: View {
         ("Right Arrow, Down Arrow, Space", "Next slide"),
         ("Left Arrow, Up Arrow", "Previous slide"),
         ("Command Down Arrow, Command Up Arrow", "Next or previous playlist item"),
-        ("C, V, B, P, T, E, I", "Chorus, Verse, Bridge, Pre-Chorus, Tag, Ending, Intro"),
+    ] + SectionHotkeys.helpRows + [
         ("F1", "Clear all"),
         ("F2 to F5", "Clear slide, media, overlays, messages"),
         ("F6", "Clear to logo (choose the logo in Settings, General)"),

@@ -62,6 +62,7 @@ enum BugfixSelfTest {
             await recordingControls(check)
             await mediaSlides(check)
             await placedPictures(check)
+            await sectionHotkeys(check)
             r["failed"] = r.filter { ($0.value as? Bool) == false }.map(\.key).sorted()
             Store.shared.saveNow()
             if let d = try? JSONSerialization.data(withJSONObject: r, options: [.prettyPrinted, .sortedKeys]) {
@@ -1697,6 +1698,87 @@ enum BugfixSelfTest {
         check("246.actionSaves", action == .playVideoInput(cam))
 
         store.editShow { $0.looks[li] = beforeLook; $0.clearAllClearsVideoInput = beforeSetting }
+    }
+
+    // Section keys follow ProPresenter's layout and find one exact section each.
+    private static func sectionHotkeys(_ check: (String, Bool) -> Void) async {
+        typealias S = SectionHotkeys.Section
+        let sec = SectionHotkeys.section(named:)
+        // Names: number, plain is 1, case, spacing and hyphens; sections with no key.
+        check("sk.name.verse1", sec("Verse 1") == S(kind: "verse", number: 1))
+        check("sk.name.plainVerse", sec("Verse") == S(kind: "verse", number: 1))
+        check("sk.name.case", sec("vERSE 3") == S(kind: "verse", number: 3) && sec("CHORUS") == S(kind: "chorus", number: 1))
+        check("sk.name.noSpace", sec("Chorus2") == S(kind: "chorus", number: 2))
+        let pre = S(kind: "prechorus", number: 1)
+        check("sk.name.preChorus", ["Pre-Chorus", "PreChorus", "Pre Chorus", "pre-chorus", "PRE CHORUS"].allSatisfy { sec($0) == pre })
+        check("sk.name.finalChorus", sec("Final Chorus") == nil)
+        check("sk.name.others", sec("Verse 2b") == nil && sec("Interlude") == nil && sec("Tag 2") == nil && sec("Tag") == S(kind: "tag", number: 1))
+        // The key map.
+        let k = SectionHotkeys.keys
+        check("sk.keys.verses", ["a", "s", "d", "f", "g", "h"].enumerated().allSatisfy { k[$0.element] == S(kind: "verse", number: $0.offset + 1) })
+        check("sk.keys.choruses", k["c"] == S(kind: "chorus", number: 1) && k["x"] == S(kind: "chorus", number: 2) && k["z"] == S(kind: "chorus", number: 3))
+        check("sk.keys.bridges", k["b"] == S(kind: "bridge", number: 1) && k["n"] == S(kind: "bridge", number: 2) && k["m"] == S(kind: "bridge", number: 3))
+        check("sk.keys.singles", k["p"] == pre && k["t"]?.kind == "tag" && k["i"]?.kind == "intro" && k["e"]?.kind == "ending" && k["o"]?.kind == "outro")
+        check("sk.keys.noV", k["v"] == nil)
+
+        // A song: Intro, Verse 1, Chorus, Verse 2, Pre Chorus, Chorus 2, Final Chorus, played Intro V1 C V2 PC C2 V1 Final.
+        let store = Store.shared, live = Live.shared, ui = UIState.shared
+        func g(_ n: String, _ count: Int = 2) -> SlideGroup { SlideGroup(name: n, color: .white, slides: (0..<count).map { slide("\(n) \($0)") }) }
+        let intro = g("Intro", 1), v1 = g("Verse 1"), c1 = g("Chorus"), v2 = g("verse 2"), pc = g("Pre Chorus"), c2 = g("Chorus 2"), fin = g("Final Chorus")
+        var p = Presentation(name: "Section Keys Song", kind: .song, groups: [intro, v1, c1, v2, pc, c2, fin])
+        let arr = Arrangement(name: "Sung", groupIDs: [intro.id, v1.id, c1.id, v2.id, pc.id, c2.id, v1.id, fin.id])
+        p.arrangements = [arr]; p.arrangementID = arr.id
+        store.update(p)
+        let o = p.ordered()
+        func start(_ grp: SlideGroup, _ nth: Int = 0) -> Int? { o.filter { $0.group.id == grp.id && $0.slideIndex == 0 }[safe: nth]?.index }
+        let t = { (key: String, after: Int) in SectionHotkeys.target(k[key]!, in: o, after: after) }
+        check("sk.target.first", t("a", -1) == start(v1) && t("c", -1) == start(c1) && t("x", -1) == start(c2) && t("s", -1) == start(v2))
+        check("sk.target.nextAfterLive", t("a", start(c1)!) == start(v1, 1))
+        check("sk.target.wraps", t("a", start(v1, 1)!) == start(v1))
+        check("sk.target.preChorus", t("p", -1) == start(pc) && t("i", -1) == start(intro))
+        check("sk.target.missing", t("z", -1) == nil && t("b", -1) == nil && t("e", -1) == nil && t("o", -1) == nil && t("h", -1) == nil)
+        // A song whose only chorus is "Chorus 2": C doesn't find it, X does.
+        let only2 = [PlaySlide(index: 0, groupIndex: 0, slideIndex: 0, group: g("Chorus 2"), slide: slide("x"))]
+        check("sk.target.chorus2NotC", SectionHotkeys.target(k["c"]!, in: only2, after: -1) == nil && SectionHotkeys.target(k["x"]!, in: only2, after: -1) == 0)
+
+        // Through the engine: live on Verse 1.
+        live.perform(.triggerSlide(presentation: p.id, index: start(v1)!), source: "test")
+        live.jumpToSection(k["c"]!, source: "test")
+        check("sk.live.chorus", live.slide?.index == start(c1) && live.slide?.presentationID == p.id)
+        live.jumpToSection(k["x"]!, source: "test")
+        check("sk.live.chorus2", live.slide?.index == start(c2))
+        live.jumpToSection(k["z"]!, source: "test")
+        check("sk.live.missingStays", live.slide?.index == start(c2))
+        live.jumpToSection(k["a"]!, source: "test")
+        check("sk.live.verse1Next", live.slide?.index == start(v1, 1))
+
+        // Through the key handler on the operator window: letters jump; typing in a text field doesn't.
+        let wasEditing = ui.editing, wasShow = ui.showMode
+        ui.editing = false
+        if let w = NSApp.windows.first(where: { $0.title == TestCopy.mainWindowTitle }) {
+            func key(_ c: String, _ code: UInt16) -> Bool {
+                let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber,
+                                         context: nil, characters: c, charactersIgnoringModifiers: c, isARepeat: false, keyCode: code)!
+                return KeyControl.shared.handle(e)
+            }
+            w.makeFirstResponder(nil)
+            live.perform(.triggerSlide(presentation: p.id, index: start(intro)!), source: "test")
+            check("sk.key.s", key("s", 1) && live.slide?.index == start(v2))
+            check("sk.key.p", key("p", 35) && live.slide?.index == start(pc))
+            check("sk.key.missingSwallowed", key("m", 46) && live.slide?.index == start(pc))
+            check("sk.key.vUnbound", !key("v", 9) && live.slide?.index == start(pc))
+            let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 80, height: 20))
+            w.contentView?.addSubview(field)
+            w.makeFirstResponder(field)
+            check("sk.key.typingIgnored", w.firstResponder is NSTextView && !key("c", 8) && live.slide?.index == start(pc))
+            w.makeFirstResponder(nil)
+            field.removeFromSuperview()
+        } else {
+            check("sk.key.mainWindow", false)
+        }
+        ui.editing = wasEditing; ui.showMode = wasShow
+        live.perform(.clear(.slide), source: "test")
+        store.delete(p.id)
     }
 }
 private extension Action {

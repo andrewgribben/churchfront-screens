@@ -897,7 +897,7 @@ struct GeneralSettings: View {
                 }
             }
             Section("Keys") {
-                Text("Right, down or space: next slide. Left or up: previous. F1 clear all, F2 slide, F3 media, F4 overlays, F5 messages, F6 logo. C, V, B, P, T, E, I jump to Chorus, Verse, Bridge, Pre-Chorus, Tag, Ending, Intro. Command up and down change playlist item. Command 1 shows or hides screens.")
+                Text("Right, down or space: next slide. Left or up: previous. F1 clear all, F2 slide, F3 media, F4 overlays, F5 messages, F6 logo. Section keys, as in ProPresenter: A S D F G H Verse 1 to 6, C X Z Chorus 1 to 3, B N M Bridge 1 to 3, P Pre-Chorus, T Tag, I Intro, E Ending, O Outro. Command up and down change playlist item. Command 1 shows or hides screens.")
                     .foregroundStyle(.secondary)
             }
         }
