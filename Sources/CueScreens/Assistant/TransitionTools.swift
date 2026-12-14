@@ -25,7 +25,9 @@ enum TransitionTools {
                 presentation (and a slide) to set theirs; clear removes their own so they follow the level above. \
                 Give a screen (its name) to set that output's own fades, such as a slower media fade on the \
                 LED wall than on the side screens: a screen's own fade wins over the show's, the presentation's \
-                and the slide's. clear with a screen puts it back to following them.
+                and the slide's. clear with a screen puts it back to following them. report (with only layer) \
+                changes nothing and lists the show's, every screen's own, and each presentation and slide count \
+                that sets its own, as the Design area's Transitions page shows them.
                 """,
                  ["layer": ["type": "string", "enum": ["slide", "media", "both"]],
                   "kind": ["type": "string", "enum": Transition.Kind.allCases.map(\.rawValue)],
@@ -33,7 +35,8 @@ enum TransitionTools {
                   "direction": ["type": "string", "enum": Transition.Direction.allCases.map(\.rawValue)],
                   "presentation": str, "slide": slide,
                   "screen": ["type": "string", "description": "A screen's name, for that output's own fades"],
-                  "clear": ["type": "boolean", "description": "Remove the screen's, presentation's or slide's own transition"]],
+                  "clear": ["type": "boolean", "description": "Remove the screen's, presentation's or slide's own transition"],
+                  "report": ["type": "boolean", "description": "Change nothing; list every level's transitions"]],
                  ["layer"]),
             tool("adjust_media", """
                 Change how a picture or video is shown: scaling (fill, fit, stretch), zoom (1 is the \
@@ -105,6 +108,7 @@ enum TransitionTools {
     // MARK: set_transition
 
     static func setTransition(_ input: [String: Any]) throws -> Outcome {
+        if input["report"] as? Bool == true { return report() }
         let layer = input["layer"] as? String ?? "both"
         let clear = input["clear"] as? Bool ?? false
         func build(_ base: Transition) -> Transition {
@@ -156,6 +160,20 @@ enum TransitionTools {
         }
         return Outcome(text: "The show: words \(store.show.slideTransition.summary), media \(store.show.mediaTransition.summary).",
                        summary: "Set the show's transitions")
+    }
+
+    /// Every level at once: the show's, each screen's own, and presentations (and slides) with their own.
+    static func report() -> Outcome {
+        let store = Store.shared
+        var lines = ["The show: words \(store.show.slideTransition.summary), media \(store.show.mediaTransition.summary)."]
+        for sc in TransitionOverrides.screens(store.show) {
+            lines.append("Screen \(sc.name): words \(sc.slideTransition?.summary ?? "the show's"), media \(sc.mediaTransition?.summary ?? "the show's").")
+        }
+        for e in TransitionOverrides.presentations(store.presentations) {
+            lines.append("\(e.name): \(TransitionsPage.describe(e)).")
+        }
+        if lines.count == 1 { lines.append("No screen, presentation or slide sets its own.") }
+        return Outcome(text: lines.joined(separator: "\n"), summary: "Listed transitions")
     }
 
     // MARK: adjust_media

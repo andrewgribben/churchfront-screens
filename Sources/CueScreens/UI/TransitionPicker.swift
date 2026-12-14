@@ -99,56 +99,6 @@ struct TransitionPreview: View {
     }
 }
 
-/// The show's two transitions, for Settings and the Layers popover.
-struct ShowTransitions: View {
-    var store = Store.shared
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Slides (words)").font(Signal.sans(12, .semibold))
-                TransitionEditor(transition: store.showBinding.slideTransition, opaque: false)
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Media (backgrounds and video)").font(Signal.sans(12, .semibold))
-                TransitionEditor(transition: store.showBinding.mediaTransition, opaque: true)
-            }
-            Text("A presentation or a single slide can have its own, in the editor.")
-                .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
-        }
-    }
-}
-
-/// The show's transitions on the main screen:
-/// words and media each Cut or Fade, with a fader and a box to type the time.
-/// Edit mode only; a presentation or slide with its own still wins.
-struct TransitionBar: View {
-    var store = Store.shared
-
-    var body: some View {
-        // A narrow window drops the heading, then the faders; the boxes stay.
-        ViewThatFits(in: .horizontal) {
-            row(heading: true, faders: true)
-            row(heading: false, faders: true)
-            row(heading: false, faders: false)
-        }
-        .padding(.horizontal, 16)
-        .frame(height: 36)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Signal.surface)
-    }
-
-    private func row(heading: Bool, faders: Bool) -> some View {
-        HStack(spacing: 18) {
-            if heading { Caps("Transitions").fixedSize() }
-            LayerTransitionControl(title: "Words", transition: store.showBinding.slideTransition, fader: faders)
-            Hairline(vertical: true).frame(height: 16)
-            LayerTransitionControl(title: "Media", transition: store.showBinding.mediaTransition, fader: faders)
-        }
-        .fixedSize()
-    }
-}
-
 /// Cut or Fade, the fader, and the seconds box for one layer.
 struct LayerTransitionControl: View {
     var title: String
@@ -190,6 +140,6 @@ struct LayerTransitionControl: View {
             Text("s").font(Signal.sans(11)).foregroundStyle(Signal.inkMuted).fixedSize()
         }
         .fixedSize()
-        .help("\(title): the show's default. A presentation or a slide can have its own, in the editor.")
+        .help("\(title): a screen's own wins, then a slide's, then its presentation's, then this")
     }
 }

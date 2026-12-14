@@ -193,6 +193,35 @@ enum DesignSelfTest {
         ui.showTab = .macros
         await capture(MainView(), big, "s10-show-mixer-links")
         UserDefaults.standard.set(false, forKey: "mixerOpen")
+        // One transitions control: Design's Transitions page with a screen and a song that set their own, the quick
+        // picker in Show mode's foot bar and its popover, Edit mode with no bar over the slides, and Settings, General.
+        let trShow = store.show
+        let trSong = store.presentations.first(where: { $0.kind == .song }) ?? store.presentations.first
+        if var p = trSong {
+            p.mediaTransition = Transition(kind: .push, duration: 0.8, direction: .left)
+            if !p.groups.isEmpty, !p.groups[0].slides.isEmpty { p.groups[0].slides[0].transition = Transition(kind: .dip, duration: 1) }
+            store.update(p)
+        }
+        if let i = store.show.screens.firstIndex(where: { $0.enabled && $0.role != .stage }) {
+            store.editShow { $0.screens[i].mediaTransition = Transition(kind: .dissolve, duration: 2) }
+        }
+        ui.showMode = false
+        DesignWindow.open(.transitions)
+        await capture(MainView(), big, "t1-design-transitions")
+        ui.editTab = .slides
+        ui.presentationID = trSong?.id
+        await capture(MainView(), big, "t2-edit-slides-no-transition-bar")
+        ui.showMode = true
+        await capture(MainView(), big, "t3-show-quick-picker")
+        await capture(TransitionQuickControls().padding(14), CGSize(width: 520, height: 210), "t4-quick-picker-popover")
+        ui.customizingShow = true
+        await capture(MainView(), big, "t5-customize-transitions-gate")
+        ui.customizingShow = false
+        UserDefaults.standard.set(SettingsView.Page.general.rawValue, forKey: "settingsPage")
+        await capture(SettingsView(), settingsSize, "t6-settings-general-link")
+        UserDefaults.standard.set(wasPage, forKey: "settingsPage")
+        if let trSong { store.update(trSong) }
+        store.editShow { $0 = trShow }
         // Remotes: Help's Remote commands page, the indicator in the top bar with a remote connected, its popover.
         ui.helpTab = .remote
         await capture(HelpView(), CGSize(width: 820, height: 1500), "r1-help-remote-commands")

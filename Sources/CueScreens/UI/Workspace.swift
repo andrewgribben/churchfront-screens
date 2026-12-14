@@ -52,8 +52,6 @@ struct MainView: View {
                             ResizeHandle(value: $ui.monitorHeight, range: UIState.monitorMin...max(UIState.monitorMin, total - dock - 140),
                                          reset: UIState.monitorDefault, growsDown: true)
                         }
-                        // The show's transitions, in reach. Edit mode only.
-                        if ui.mode == .program { TransitionBar(); Hairline() }
                         GateChips(gates: [.fireSlides, .editSlides])
                         SlideArea().frame(maxWidth: .infinity, maxHeight: .infinity)
                         // The service order is its own strip under the slides, apart from the media and audio browser.

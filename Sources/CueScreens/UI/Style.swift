@@ -358,7 +358,7 @@ final class UIState {
         static func named(_ s: String) -> EditTab? {
             switch s.lowercased() {
             case "slides", "slide", "service", "library": .slides
-            case "design", "looks", "look", "themes", "theme", "stage", "stage layouts", "lower thirds", "lower third", "canvases", "canvas": .design
+            case "design", "looks", "look", "themes", "theme", "stage", "stage layouts", "lower thirds", "lower third", "canvases", "canvas", "transitions", "transition", "fades": .design
             case "macros", "macro": .macros
             case "tools", "screens", "timers", "messages", "timers and messages": .tools
             default: nil

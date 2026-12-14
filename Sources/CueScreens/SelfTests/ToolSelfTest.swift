@@ -574,16 +574,17 @@ enum ToolSelfTest {
             }
             w.close()
         }
-        await capture(ShowTransitions().padding(20), CGSize(width: 460, height: 260), "transitions")
-        await capture(TransitionBar(), CGSize(width: 900, height: 36), "transition-bar")
-        await capture(TransitionBar(), CGSize(width: 440, height: 36), "transition-bar-narrow")
-        // Type into the bar's boxes and pick Cut, as an operator would.
+        await capture(TransitionsPage(), CGSize(width: 1000, height: 760), "transitions")
+        await capture(TransitionQuickControls().padding(14), CGSize(width: 520, height: 200), "transition-bar")
+        await capture(HStack { TransitionQuickPicker(); Spacer() }.padding(6), CGSize(width: 440, height: 36), "transition-bar-narrow")
+        // Type into the quick picker's boxes and pick Cut, as an operator would.
         do {
             let st = Store.shared
             let before = st.show
-            let w = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 900, height: 36), styleMask: [.titled], backing: .buffered, defer: false)
+            let w = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 520, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
             w.isReleasedWhenClosed = false
-            w.contentView = NSHostingView(rootView: TransitionBar())
+            UserDefaults.standard.set("", forKey: "transitionBarScreen")     // every screen, the show's
+            w.contentView = NSHostingView(rootView: TransitionQuickControls())
             w.orderFront(nil)
             try? await Task.sleep(nanoseconds: 800_000_000)
             func fields(_ v: NSView) -> [NSTextField] { v.subviews.flatMap { ($0 as? NSTextField).map { [$0] } ?? fields($0) }.filter { $0.isEditable } }

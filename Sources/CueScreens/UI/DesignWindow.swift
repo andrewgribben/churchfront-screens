@@ -15,6 +15,7 @@ final class DesignWindow {
         case stage(UUID?)
         case lowerThird(UUID?)
         case canvas(UUID?)
+        case transitions
     }
     var pick: Pick = .look(nil)
     /// The sample the theme preview draws, by presentation type.
@@ -87,6 +88,7 @@ extension DesignWindow.Pick {
         case "stage", "stage layouts", "stage layout": .stage(nil)
         case "lower thirds", "lower third": .lowerThird(nil)
         case "canvases", "canvas": .canvas(nil)
+        case "transitions", "transition", "fades", "fade": .transitions
         default: nil
         }
     }
@@ -163,6 +165,8 @@ struct DesignView: View {
                     } else { empty("Add a lower third with +, then choose it on a screen in a look") }
                 case .canvas(let id):
                     CanvasPage().onAppear { if let id { ui.canvasID = id } }.onChange(of: id) { _, n in if let n { ui.canvasID = n } }
+                case .transitions:
+                    TransitionsPage()
                 }
             }
             .frame(minWidth: 640, maxWidth: .infinity, maxHeight: .infinity)
@@ -356,6 +360,20 @@ struct DesignSidebar: View {
                     Text("None yet").foregroundStyle(Signal.inkSubtle).tag(DesignWindow.Pick.canvas(nil))
                 }
             } header: { header("Canvases") { addCanvas() } }
+
+            // The one home for transitions: the show's, each screen's, and who has their own.
+            Section {
+                HStack(spacing: 6) {
+                    Image(systemName: "rectangle.righthalf.inset.filled.arrow.right").foregroundStyle(Signal.inkSubtle)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Transitions")
+                        Text("Words \(store.show.slideTransition.summary), media \(store.show.mediaTransition.summary)")
+                            .font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
+                    }
+                    Spacer()
+                }
+                .tag(DesignWindow.Pick.transitions)
+            } header: { Text("Show") }
         }
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
@@ -426,7 +444,7 @@ struct DesignSidebar: View {
         case .stage(let id): store.show.stageLayouts.first { $0.id == id }?.name ?? "this stage layout"
         case .lowerThird(let id): store.show.lowerThirds.first { $0.id == id }?.name ?? "this lower third"
         case .canvas(let id): store.canvas(id)?.name ?? "this canvas"
-        case nil: ""
+        case .transitions, nil: ""
         }
     }
     private var deletingNote: String {

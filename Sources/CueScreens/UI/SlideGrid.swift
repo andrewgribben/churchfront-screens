@@ -36,7 +36,7 @@ struct SlideSizeBar: View {
     @Bindable var ui = UIState.shared
     var body: some View {
         HStack(spacing: 8) {
-            ScreenTransitionsBar()
+            TransitionQuickPicker()
             Spacer()
             Button { ui.thumbSize = max(140, ui.thumbSize - 40) } label: { Image(systemName: "square.grid.3x3").font(.system(size: 10)) }
                 .buttonStyle(.plain).foregroundStyle(Signal.inkSubtle).help("Smaller slides")
@@ -50,90 +50,15 @@ struct SlideSizeBar: View {
     }
 }
 
-/// Words and media fades for the whole show or one screen, at the foot of the slides.
-/// A screen's own fade wins over the show's, the presentation's and the slide's.
-struct ScreenTransitionsBar: View {
-    @State private var store = Store.shared
-    @AppStorage("transitionBarScreen") private var screenKey = ""      // "" is the show's (every screen)
-    @State private var table = false
-    @State private var editing: Layer? = nil
-
-    private var screens: [ScreenConfig] { store.show.screens.filter { $0.enabled && $0.role != .stage } }
-    private var screen: ScreenConfig? { screens.first { $0.id.uuidString == screenKey } }
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Button { table.toggle() } label: {
-                Label("Transitions", systemImage: "rectangle.righthalf.inset.filled.arrow.right").font(Signal.sans(11))
-            }
-            .buttonStyle(.plain).foregroundStyle(table ? Signal.accent : Signal.inkMuted)
-            .help("Words and media fades for every screen")
-            .popover(isPresented: $table, arrowEdge: .top) { ScreenTransitionsTable().padding(14) }
-
-            Menu {
-                Button("All screens") { screenKey = "" }
-                Divider()
-                ForEach(screens) { s in Button(s.name) { screenKey = s.id.uuidString } }
-            } label: { Text(screen?.name ?? "All screens").font(Signal.sans(11)) }
-            .menuStyle(.borderlessButton).fixedSize()
-            .help("Which screen the Words and Media fades change")
-
-            chip("Words", .slide)
-            chip("Media", .media)
-        }
-    }
-
-    private func current(_ layer: Layer) -> Transition? {
-        layer == .media ? screen?.mediaTransition : screen?.slideTransition
-    }
-
-    private func show(_ layer: Layer) -> Transition { layer == .media ? store.show.mediaTransition : store.show.slideTransition }
-
-    private func chip(_ title: String, _ layer: Layer) -> some View {
-        let own = current(layer)
-        return HStack(spacing: 5) {
-            Text(title).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
-            Button { editing = layer } label: {
-                Text((own ?? show(layer)).summary).font(Signal.mono(11))
-                    .foregroundStyle(own != nil ? Signal.accent : Signal.ink)
-                    .padding(.horizontal, 7).padding(.vertical, 2)
-                    .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(own != nil ? Signal.accentSoft : Signal.surfaceRaised))
-            }
-            .buttonStyle(.plain)
-            .help(own != nil ? "\(screen?.name ?? "") has its own \(title.lowercased()) fade" : "The show's \(title.lowercased()) fade")
-            .popover(isPresented: Binding(get: { editing == layer }, set: { if !$0 { editing = nil } }), arrowEdge: .top) {
-                Group {
-                    if let s = screen {
-                        InheritedTransitionEditor(title: "\(s.name): \(title.lowercased())", transition: ScreenTransitions.binding(s.id, layer),
-                                                  inherited: show(layer), inheritedFrom: "the show's, or the song's and slide's", opaque: layer == .media)
-                    } else {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Every screen: \(title.lowercased())").font(Signal.sans(12, .semibold))
-                            TransitionEditor(transition: ScreenTransitions.showBinding(layer), opaque: layer == .media)
-                            Text("Songs and slides can set their own. A screen's own fade wins over all of them.")
-                                .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
-                        }
-                    }
-                }
-                .padding(14).frame(width: 340)
-            }
-        }
-    }
-}
-
 /// Every audience screen with its own words and media fades, or the show's.
 struct ScreenTransitionsTable: View {
     @State private var store = Store.shared
-    private var screens: [ScreenConfig] { store.show.screens.filter { $0.enabled && $0.role != .stage } }
+    /// The audience screens that are on: stage screens always cut.
+    static func screens(_ show: ShowConfig) -> [ScreenConfig] { show.screens.filter { $0.enabled && $0.role != .stage } }
+    private var screens: [ScreenConfig] { Self.screens(store.show) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Transitions by screen").font(Signal.sans(13, .semibold))
-                Spacer()
-                Text("Show: words \(store.show.slideTransition.summary), media \(store.show.mediaTransition.summary)")
-                    .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
-            }
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
                 GridRow {
                     Text("Screen"); Text("Words (lyrics, text)"); Text("Media (backgrounds, video)")
@@ -143,15 +68,14 @@ struct ScreenTransitionsTable: View {
                     Divider().gridCellUnsizedAxes(.horizontal)
                     GridRow {
                         Text(s.name).font(Signal.sans(12))
-                        CompactScreenTransition(screenID: s.id, layer: .slide).frame(width: 300, alignment: .leading)
-                        CompactScreenTransition(screenID: s.id, layer: .media).frame(width: 300, alignment: .leading)
+                        CompactScreenTransition(screenID: s.id, layer: .slide).frame(minWidth: 280, alignment: .leading)
+                        CompactScreenTransition(screenID: s.id, layer: .media).frame(minWidth: 280, alignment: .leading)
                     }
                 }
             }
-            Text("A screen's own fade wins over the show's, the song's and the slide's. Stage screens always cut.")
+            Text("A screen's own wins over the show's, the presentation's and the slide's. Stage screens always cut.")
                 .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
         }
-        .frame(width: 800)
     }
 }
 

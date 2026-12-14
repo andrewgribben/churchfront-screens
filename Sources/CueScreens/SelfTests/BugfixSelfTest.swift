@@ -72,6 +72,7 @@ enum BugfixSelfTest {
             showModeOverlays(check)
             await operatorPanelAndDesign(check)
             await settingsHomesAndRemotes(check)
+            await oneTransitionsControl(check)
             await recordingControls(check)
             await mediaSlides(check)
             await placedPictures(check)

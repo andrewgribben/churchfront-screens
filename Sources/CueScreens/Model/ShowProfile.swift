@@ -31,7 +31,7 @@ enum ShowGate: String, Codable, CaseIterable, Identifiable {
     // Toolbar
     case lookMenu, screensButton, outputsSwitch, layerClears
     // Center
-    case monitors, fireSlides, editSlides, bottomDock
+    case monitors, fireSlides, editSlides, bottomDock, transitions
     // Inspector
     case outputPreviews, timers, messages, overlays, macros, stage, sync, record
 
@@ -53,6 +53,7 @@ enum ShowGate: String, Codable, CaseIterable, Identifiable {
         case .fireSlides: "Fire slides"
         case .editSlides: "Edit slides"
         case .bottomDock: "Service, media and audio"
+        case .transitions: "Transitions"
         case .outputPreviews: "Output previews"
         case .timers: "Timers"
         case .messages: "Messages"
@@ -73,6 +74,7 @@ enum ShowGate: String, Codable, CaseIterable, Identifiable {
         case .fireSlides: "clicking a slide to put it on screen"
         case .editSlides: "editing, pasting, duplicating, deleting and dropping onto slides"
         case .layerClears: "clearing one layer at a time (Clear all always works)"
+        case .transitions: "changing the words and media transitions"
         default: title.lowercased()
         }
     }
