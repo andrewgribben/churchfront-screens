@@ -12,12 +12,41 @@ final class ControlServices {
     /// "Listening on 7788", "Off" or the error.
     var status: [String: String] = [:]
     static let serviceNames = ["MIDI", "RossTalk", "TCP", "UDP", "OSC", "HTTP", "Presentation API"]
-    /// The last text commands in from any service, newest last, for Setup's Network page.
-    struct Command: Identifiable { let id = UUID(); let at: Date; let source: String; let text: String; let ok: Bool }
+    /// The last text commands in from any service, newest last, for Settings, Control, Network and the remote indicator.
+    /// A command that came in. `refused` holds why one that was understood was not run (going live from a
+    /// remote while that is off), so the lists can tell it from one that wasn't understood.
+    struct Command: Identifiable {
+        let id = UUID(); let at: Date; let source: String; let text: String; let ok: Bool; var refused: String? = nil
+        /// The word the command lists show: ok, refused or unknown.
+        var result: String { ok ? "ok" : refused != nil ? "refused" : "unknown" }
+    }
     var recent: [Command] = []
-    func note(_ text: String, source: String, ok: Bool) {
-        recent.append(Command(at: Date(), source: source, text: text, ok: ok))
+    func note(_ text: String, source: String, ok: Bool, refused: String? = nil) {
+        recent.append(Command(at: Date(), source: source, text: text, ok: ok, refused: refused))
         if recent.count > 60 { recent.removeFirst(recent.count - 60) }
+    }
+
+    // MARK: Remotes
+
+    /// The ways a remote (Companion, a Stream Deck, a switcher, a script) reaches the app, by service name.
+    static let remoteSources: Set<String> = ["TCP", "UDP", "OSC", "HTTP", "RossTalk", "Presentation API"]
+    /// The addresses with a connection open now, by service (the connection-based ones: TCP, HTTP, RossTalk and
+    /// the Presentation API, whose status stream Companion keeps open).
+    var peers: [String: [String]] = [:]
+    func setPeers(_ name: String, _ list: [String]) { peers[name] = list.isEmpty ? nil : list }
+    /// The newest command from a remote.
+    var lastRemote: Command? { recent.last { Self.remoteSources.contains($0.source) } }
+    /// Seconds a remote counts as there after its last command, for the ones that don't keep a connection open
+    /// (UDP, OSC, a Stream Deck sending one HTTP request a press).
+    static let recentWindow: TimeInterval = 120
+    enum RemoteState: Equatable { case off, waiting, connected }
+    /// Off while no service a remote uses is listening; connected while one has a connection open or sent a
+    /// command in the last two minutes; waiting otherwise.
+    func remoteState(at now: Date = Date()) -> RemoteState {
+        let listening = Self.remoteSources.contains { (status[$0] ?? "").lowercased().hasPrefix("listening") }
+        if peers.values.contains(where: { !$0.isEmpty }) { return .connected }
+        if let last = lastRemote, now.timeIntervalSince(last.at) < Self.recentWindow { return .connected }
+        return listening ? .waiting : .off
     }
 
     @ObservationIgnored private let rossTalk = RossTalk.makeServer()

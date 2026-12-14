@@ -6,7 +6,7 @@ enum NetworkControl {
     /// TCP: one command a line, answered "OK" or "ERR unknown command".
     static func makeTCPServer() -> TCPLineServer {
         TCPLineServer(name: "TCP") { line, _ in
-            TextCommand.run(line, source: "TCP") ? "OK\r\n" : "ERR unknown command\r\n"
+            TextCommand.reply(line, source: "TCP") + "\r\n"
         }
     }
 

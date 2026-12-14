@@ -40,8 +40,8 @@ struct ScreenSetupView: View {
     private var header: some View {
         HStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 4) {
-                Caps("System", color: Signal.accent)
-                Text("VIDEO OUTPUTS").font(Signal.title).tracking(-0.28)
+                Caps("Settings", color: Signal.accent)
+                Text("SCREENS").font(Signal.title).tracking(-0.28)
             }
             Spacer()
             PillButton(title: "Identify displays", height: Signal.controlMD) { OutputWindows.shared.identify() }

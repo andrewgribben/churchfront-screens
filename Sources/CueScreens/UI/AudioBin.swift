@@ -159,34 +159,23 @@ struct AudioBin: View {
             if let u = chosen, let d = out.devices.first(where: { $0.uid == u }) { return d.name }
             return "Mac default (\(out.defaultName))"
         }()
-        return Menu {
-            Button { out.choose(nil) } label: {
-                let t = "Mac default (\(out.defaultName))"
-                if out.chosenUID.isEmpty && out.chosenName.isEmpty { Label(t, systemImage: "checkmark") } else { Text(t) }
-            }
-            Divider()
-            ForEach(out.devices) { d in
-                Button { out.choose(d) } label: {
-                    let t = d.channels == 2 ? d.name : "\(d.name) (\(d.channels) channels)"
-                    if d.uid == chosen { Label(t, systemImage: "checkmark") } else { Text(t) }
-                }
-            }
-        } label: {
+        // Chosen in one place, Settings, Audio: this names it and opens that page.
+        return Button { UIState.shared.openSettings(.audio) } label: {
             HStack(spacing: 4) {
                 Image(systemName: out.missing ? "exclamationmark.triangle.fill" : "hifispeaker")
                     .font(.system(size: 10))
                 Text(label).font(Signal.sans(11, .semibold)).lineLimit(1)
-                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
+                Image(systemName: "arrow.up.right").font(.system(size: 8, weight: .bold))
             }
             .foregroundStyle(out.missing ? Signal.warning : Signal.inkMuted)
             .padding(.horizontal, 8).frame(height: 22)
             .background(RoundedRectangle(cornerRadius: 4).fill(Signal.surfaceRaised))
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden)
+        .buttonStyle(.plain)
         .fixedSize()
         .help(out.missing
               ? "\(out.chosenName) isn't connected, so the sound is playing through the Mac's default output. It moves back when the device returns."
-              : "Where \(AppIdentity.name) sends its sound: music, slide audio and video sound. Dante Virtual Soundcard's channels 1 and 2 are left and right.")
+              : "Where \(AppIdentity.name) sends its sound: music, slide audio and video sound. Change it in Settings, Audio.")
     }
 
     // MARK: What's here

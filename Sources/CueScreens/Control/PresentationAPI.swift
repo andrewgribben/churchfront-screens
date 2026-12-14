@@ -68,7 +68,12 @@ enum PresentationAPI {
     static func respond(_ req: HTTPRequest, path: String) -> HTTPResponse {
         let parts = path.split(separator: "/").map(String.init)      // ["v1", "presentation", "active", ...]
         let store = Store.shared, live = Live.shared
-        func run(_ a: Action) -> HTTPResponse { live.perform(a, source: "Presentation API"); return ok() }
+        // Each request that does something is noted, so the operator window's remote indicator and Settings,
+        // Control, Network show Companion's last press as they do a text command's.
+        func run(_ a: Action) -> HTTPResponse {
+            ControlServices.shared.note("\(req.method) \(path)", source: "Presentation API", ok: true)
+            live.perform(a, source: "Presentation API"); return ok()
+        }
         func ok() -> HTTPResponse { HTTPResponse(status: 204, contentType: "text/plain", body: Data()) }
         let isRead = req.method == "GET" || req.method == "HEAD"
 
@@ -238,6 +243,7 @@ enum PresentationAPI {
             // /v1/timers/start | stop | reset: every timer.
             guard rest.count >= 2 else { return .error(404, "not found") }
             let ids = store.show.timers.map(\.id)
+            if ["start", "stop", "reset"].contains(rest[1]) { ControlServices.shared.note("\(req.method) \(path)", source: "Presentation API", ok: true) }
             switch rest[1] {
             case "start": ids.forEach { live.perform(.startTimer($0), source: "Presentation API") }
             case "stop": ids.forEach { live.perform(.stopTimer($0), source: "Presentation API") }

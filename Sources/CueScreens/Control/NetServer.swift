@@ -48,6 +48,7 @@ class NetServer: @unchecked Sendable {
         for c in connections.values { c.cancel() }
         connections = [:]
         order = []
+        reportPeers()
     }
 
     private func open(attempt: Int, generation gen: Int) {
@@ -128,12 +129,25 @@ class NetServer: @unchecked Sendable {
         }
         c.start(queue: queue)
         accepted(c)
+        reportPeers()
     }
 
     private func forget(_ c: NWConnection) {
         let key = ObjectIdentifier(c)
         connections.removeValue(forKey: key)
         order.removeAll { $0 == key }
+        reportPeers()
+    }
+
+    /// Whether an open connection means a remote is there. UDP's flows stay open after one datagram, so it says
+    /// nothing about who is there now.
+    var reportsPeers: Bool { true }
+
+    /// The addresses connected now, for the operator window's remote indicator. On queue.
+    private func reportPeers() {
+        guard reportsPeers else { return }
+        let n = name, list = order.compactMap { connections[$0] }.map(NetServer.peer)
+        onMain { ControlServices.shared.setPeers(n, list) }
     }
 
     /// Closes every open connection the access settings no longer allow, so turning off control from other
@@ -226,6 +240,7 @@ final class TCPLineServer: NetServer, @unchecked Sendable {
 final class UDPServer: NetServer, @unchecked Sendable {
     typealias Handler = @MainActor (Data, String) -> Void
     private let handler: Handler
+    override var reportsPeers: Bool { false }
 
     init(name: String, handler: @escaping Handler) {
         self.handler = handler

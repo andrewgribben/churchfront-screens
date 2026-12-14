@@ -588,7 +588,7 @@ struct CanvasScreenInspector: View {
                         if s.output == .none { StatusChip("Not patched", .warn) } else { StatusChip("Patched", .good) }
                         Text(EngineerText.output(s.output)).font(Signal.sans(12)).lineLimit(2)
                     }
-                    Button("Patch in Setup") { ui.engineerPage = .videoOut; ui.mode = .engineer }
+                    Button("Patch in Settings") { ui.openSettings(.video, tab: "Ports") }
                         .buttonStyle(.borderless).font(Signal.sans(12))
                 }
                 .padding(12)

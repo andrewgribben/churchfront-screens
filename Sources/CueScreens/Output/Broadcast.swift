@@ -306,7 +306,7 @@ final class Broadcast {
 
     private func ensurePipeline() throws {
         guard compositor == nil else { return }
-        guard let s = screen else { throw Problem("There's no screen to send. Add one in Screen Setup.") }
+        guard let s = screen else { throw Problem("There's no screen to send. Add one in Settings, Screens.") }
         let c = FrameCompositor(screenID: s.id, width: 1920, height: 1080, frameRate: Double(enabled ? preset.fps : 30), keying: false)
         c.start()
         compositor = c
@@ -401,7 +401,7 @@ final class Broadcast {
         guard Self.isStreamAddress(server) else { throw Problem("The stream address has to start with rtmp:// or rtmps://.") }
         if destination != .custom && key == nil { throw Problem("Add the \(destination.rawValue) stream key first.") }
         if let key, !Self.isSafeKey(key) { throw Problem("The \(destination.rawValue) stream key has characters a stream key can't have.") }
-        guard screen != nil else { throw Problem("There's no screen to send. Add one in Screen Setup.") }
+        guard screen != nil else { throw Problem("There's no screen to send. Add one in Settings, Screens.") }
         let url = key.map { server.hasSuffix("/") ? server + $0 : server + "/" + $0 } ?? server
         try Self.checkTestCopyTarget(url)
         return (ff, [url])

@@ -158,17 +158,14 @@ struct PropGrid: View {
 }
 
 /// The Macros tab, for running a service: the look across the top, the macros as tiles that
-/// say what they do, and a clear bar. Making and changing macros and looks happens in Settings.
+/// say what they do, and a clear bar. Macros are made and changed in one place, Edit mode's Macros workspace.
 struct MacrosTool: View {
     var store = Store.shared
     var live = Live.shared
     @State private var collection: UUID?
     @State private var width: CGFloat = 320          // the grids follow the inspector width
-    /// Show mode's operator panel pins the clear commands itself and edits a macro in place.
+    /// Show mode's operator panel pins the clear commands itself.
     var showClear = true
-    var quickEdit = false
-    @State private var editingMacro: UUID?
-    @Environment(\.openSettings) private var openSettings
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -178,16 +175,11 @@ struct MacrosTool: View {
             macroSection.padding(.vertical, 16)
             if showClear { Hairline(); clearSection.padding(.top, 16) }
         }
-        .sheet(item: Binding(get: { editingMacro.map(IDBox.init) }, set: { editingMacro = $0?.id })) { box in MacroEditorSheet(macroID: box.id) }
         .background(GeometryReader { g in Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { _, w in width = w } })
     }
 
-    private func settings(_ page: SettingsView.Page, macro: UUID? = nil) {
-        if quickEdit, page == .macros, let macro { editingMacro = macro; return }
-        if let macro { UserDefaults.standard.set(macro.uuidString, forKey: "macroToEdit") }
-        UserDefaults.standard.set(page.rawValue, forKey: "settingsPage")
-        openSettings()
-    }
+    /// The one macro editor, Edit mode's Macros workspace, on this macro.
+    private func editMacro(_ id: UUID?) { UIState.shared.editMacro(id) }
 
     private func header(_ title: String, help: String, add: (() -> Void)? = nil, addHelp: String = "", edit: @escaping () -> Void) -> some View {
         HStack(spacing: 10) {
@@ -255,14 +247,14 @@ struct MacrosTool: View {
 
     private var macroSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            header("Macros", help: "A macro runs several commands with one click.", add: newMacro, addHelp: "New macro") { settings(.macros) }
+            header("Macros", help: "A macro runs several commands with one click.", add: newMacro, addHelp: "New macro") { editMacro(nil) }
             let current = store.show.macroCollections.first { $0.id == collection }
             if !store.show.macroCollections.isEmpty { collectionChips }
             let list = CollectionBar.visible(store.show.macros, in: current)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: width < 260 ? 1 : (width >= 470 ? 3 : 2)), spacing: 8) {
                 ForEach(Array(list.enumerated()), id: \.element.id) { i, m in
                     MacroTile(macro: m, number: current != nil ? i + 1 : nil, last: live.lastMacroID == m.id,
-                              edit: { settings(.macros, macro: m.id) }, collectionPath: \.macroCollections)
+                              edit: { editMacro(m.id) }, collectionPath: \.macroCollections)
                 }
                 if list.isEmpty { Button(action: newMacro) {
                     HStack(spacing: 6) {
@@ -307,7 +299,7 @@ struct MacrosTool: View {
             s.macros.append(m)
             if let c = collection, let i = s.macroCollections.firstIndex(where: { $0.id == c }) { s.macroCollections[i].items.append(m.id) }
         }
-        settings(.macros, macro: m.id)
+        editMacro(m.id)
     }
 
     // MARK: Clear
@@ -670,56 +662,6 @@ struct MacroTile: View {
 }
 
 struct IDBox: Identifiable { var id: UUID }
-
-/// Edit one macro: its name, color and commands. Commands drag in from the
-/// panels the same way they drag onto slides.
-struct MacroEditorSheet: View {
-    var macroID: UUID
-    var store = Store.shared
-    @Environment(\.dismiss) private var dismiss
-    @State private var targeted = false
-
-    private var binding: Binding<Macro>? {
-        guard let i = store.show.macros.firstIndex(where: { $0.id == macroID }) else { return nil }
-        return Binding(get: { store.show.macros.indices.contains(i) ? store.show.macros[i] : Macro(name: "") },
-                       set: { v in store.editShow { if $0.macros.indices.contains(i) { $0.macros[i] = v } } })
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let m = binding {
-                HStack {
-                    TextField("Name", text: m.name).textFieldStyle(.roundedBorder).font(Signal.sans(15, .semibold)).frame(maxWidth: 320)
-                    ColorPicker("Color", selection: Binding(get: { m.wrappedValue.color.color }, set: { m.wrappedValue.color = RGBA($0) }))
-                    Spacer()
-                    Button("Run now (goes live)") { Live.shared.perform(.macro(macroID)) }
-                }
-                Text("It runs these in order. Add one with Add action, or drag a timer, prop, message, look or command here from the panel.")
-                    .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
-                ScrollView {
-                    ActionListEditor(actions: m.actions).padding(.vertical, 4)
-                }
-                .padding(8)
-                .background(RoundedRectangle(cornerRadius: 8).fill(targeted ? Signal.accent.opacity(0.12) : .clear))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(targeted ? Signal.accent : Brand.line, style: StrokeStyle(lineWidth: 1, dash: targeted ? [] : [4])))
-                .dropDestination(for: SlideCommand.self) { items, _ in
-                    for item in items {
-                        for a in item.actions where !m.wrappedValue.actions.contains(a) { m.wrappedValue.actions.append(a) }
-                        if let media = item.media { m.wrappedValue.actions.append(.playMedia(media)) }
-                    }
-                    return !items.isEmpty
-                } isTargeted: { targeted = $0 }
-            } else {
-                Text("That macro was deleted.")
-            }
-            HStack {
-                Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(20).frame(width: 640, height: 520)
-    }
-}
 
 struct StageTool: View {
     var store = Store.shared

@@ -48,13 +48,13 @@ struct SetupPage<Body: View, Side: View, Trailing: View>: View {
         HStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    PageHeader(eyebrow: "Setup", title: title, subtitle: subtitle) { trailing }
+                    PageHeader(eyebrow: "Settings", title: title, subtitle: subtitle) { trailing }
                     content
                 }
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            InspectorColumn(width: 420) { inspector }
+            InspectorColumn(width: 340) { inspector }
         }
     }
 }
@@ -99,7 +99,7 @@ struct VideoInPage: View {
     }
 
     var body: some View {
-        SetupPage(title: "Video in", subtitle: "Every picture this Mac can take in: cameras, capture card inputs and NDI on the network.") {
+        SetupPage(title: "Video inputs", subtitle: "Every picture this Mac can take in: cameras, capture card inputs and NDI on the network.") {
             Button("Look again") { refresh() }
         } content: {
             group("Cameras and capture cards", note: cameras.isEmpty ? "None found" : "Found on this Mac", items: sources.filter { $0.kind != "NDI" },
@@ -238,7 +238,7 @@ struct AudioPage: View {
             else { StatusChip((out.chosenName.isEmpty ? "Mac default (\(out.defaultName))" : out.chosenName) + " · running", .good) }
         } content: {
             KitPanel(title: "Out", note: "The app's own sound, mixed and sent to the console") {
-                HStack(alignment: .center, spacing: 16) {
+                HStack(alignment: .center, spacing: 10) {
                     strip("Music", deck.musicLevels, Binding(get: { deck.volume }, set: { deck.volume = $0 }), muted: Binding(get: { deck.musicMuted }, set: { deck.musicMuted = $0 }))
                     strip("Video", deck.videoLevels, Binding(get: { deck.videoVolume }, set: { deck.videoVolume = $0 }), muted: Binding(get: { deck.videoMuted }, set: { deck.videoMuted = $0 }))
                     strip("Main", deck.levels, Binding(get: { deck.master }, set: { deck.master = $0 }), muted: Binding(get: { deck.mainMuted }, set: { deck.mainMuted = $0 }))
@@ -329,10 +329,11 @@ struct AudioPage: View {
 
     private func channelRow(_ ch: String, _ what: String, _ db: Float) -> some View {
         HStack(spacing: 12) {
-            Text(ch).font(Signal.mono(12)).frame(width: 74, alignment: .leading)
-            Text(what).font(Signal.sans(12)).foregroundStyle(Signal.inkMuted)
-            Spacer()
-            LevelMeter(levels: (db, db)).frame(width: 180, height: 10)
+            Text(ch).font(Signal.mono(12)).lineLimit(1).fixedSize()
+            Text(what).font(Signal.sans(12)).foregroundStyle(Signal.inkMuted).lineLimit(1).fixedSize()
+            Spacer(minLength: 8)
+            // The meter gives up width first, so the page fits the Settings window at its narrowest.
+            LevelMeter(levels: (db, db)).frame(minWidth: 24, maxWidth: 180).frame(height: 10)
         }
     }
 
@@ -344,12 +345,13 @@ struct AudioPage: View {
                     Text(name).font(Signal.sans(13, .semibold))
                     Text(does).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
                 }
-                .frame(width: 210, alignment: .leading)
-                Text(device).font(Signal.sans(12)).lineLimit(1).frame(width: 200, alignment: .leading)
+                .frame(width: 180, alignment: .leading)
+                // The device name and the meter give up width first, so the page fits Settings at its narrowest.
+                Text(device).font(Signal.sans(12)).lineLimit(1).frame(minWidth: 100, maxWidth: 200, alignment: .leading)
                 Text(channel.map { $0 == 0 ? "All channels" : "Channel \($0)" } ?? "–").font(Signal.sans(12)).foregroundStyle(Signal.inkMuted).frame(width: 90, alignment: .leading)
-                LevelMeter(levels: levels).frame(height: 10)
+                LevelMeter(levels: levels).frame(minWidth: 40).frame(height: 10)
                 StatusChip(state == "Off" || state == "Not set" ? state : (running ? (state.count > 14 ? "On" : state) : state), running ? .good : .off)
-                    .frame(width: 110, alignment: .trailing)
+                    .frame(width: 90, alignment: .trailing)
             }
             .listRow(selected: pick == piece)
         }
@@ -571,6 +573,14 @@ struct NetworkPage: View {
             }
             KitPanel {
                 VStack(alignment: .leading, spacing: 8) {
+                    Toggle("Let remotes go live", isOn: bind(\.allowRemoteGoLive)).toggleStyle(.switch).controlSize(.small)
+                    Text("Off, a remote's \"go live\" is refused, so a mis-pressed Stream Deck key can't start the stream. Ending it always works. Macros and triggers set up here are not affected.")
+                        .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            KitPanel {
+                VStack(alignment: .leading, spacing: 8) {
                     Toggle("Accept control from other computers", isOn: bind(\.allowRemoteControl)).toggleStyle(.switch).controlSize(.small)
                     Text("Off, only apps on this Mac (Companion, a Stream Deck, Claude) can control the screens. On, so can other computers and devices on this network: list their addresses to allow only them.")
                         .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
@@ -597,8 +607,13 @@ struct NetworkPage: View {
                     .padding(.horizontal, 14).frame(height: 32)
                     .overlay(alignment: .bottom) { Hairline() }
                     ForEach(Self.list, id: \.key) { s in row(s) }
-                    Text("Every service takes the same words: next, previous, clear all, look Service, macro Sermon, slide 3, stage Two minutes. OSC uses addresses: /next, /look/Service.")
-                        .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Every service takes the same words: next, clear all, look Service, macro Walk-in, props Corner Bug, stage message Two minutes. OSC uses addresses: /next, /look/Service.")
+                            .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 8)
+                        Button("Remote commands…") { UIState.shared.openHelp(.remote) }.buttonStyle(.link).font(Signal.sans(12))
+                    }
+                    .padding(14).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         } inspector: {
@@ -628,7 +643,7 @@ struct NetworkPage: View {
                             Text(r.at.formatted(date: .omitted, time: .standard)).font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle).frame(width: 82, alignment: .leading)
                             Text(r.text).font(Signal.mono(11)).lineLimit(1)
                             Spacer()
-                            Text(r.ok ? "ok" : "unknown").font(Signal.sans(11)).foregroundStyle(r.ok ? Signal.success : Signal.warning)
+                            Text(r.result).font(Signal.sans(11)).foregroundStyle(r.ok ? Signal.success : Signal.warning)
                         }
                         .padding(.vertical, 5).overlay(alignment: .top) { Hairline() }
                     }
@@ -748,7 +763,7 @@ struct SyncPage: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("LISTENS TO").font(Signal.sans(9, .bold)).tracking(1.2).foregroundStyle(Signal.inkSubtle)
-                    Button(from) { UIState.shared.engineerPage = page }.buttonStyle(.link).font(Signal.sans(12)).lineLimit(1)
+                    Button(from) { UIState.shared.openSetup(page) }.buttonStyle(.link).font(Signal.sans(12)).lineLimit(1)
                 }
                 .frame(width: 230, alignment: .leading)
                 StatusChip(on.wrappedValue ? (state.count > 16 ? "On" : state) : "Off", on.wrappedValue ? .good : .off)

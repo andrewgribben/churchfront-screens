@@ -64,6 +64,7 @@ extension BugfixSelfTest {
 
         // M3: the Edit workspaces, in the row under the toolbar, and the inspector that follows them.
         check("m3.tabs.order", UIState.EditTab.allCases.map(\.rawValue) == ["Slides", "Design", "Macros", "Timers and messages"])
+        ui.editTab = .slides   // from a known tab: the last one used is kept between launches
         ui.editTab = .macros
         check("m3.inspector.macros", ui.inspector == .macro && ui.bottom == .macros && !ui.browserOff)
         ui.inspector = .tools

@@ -231,7 +231,7 @@ enum RemoteAPI {
         let password = Store.shared.show.control.remotePassword
         let fromThisMac = NetAccess.isLoopback(req.peer)
         if !fromThisMac && password.isEmpty {
-            return .error(401, "set a remote password in Setup > Network to use the remote from another computer")
+            return .error(401, "set a remote password in Settings > Control > Network to use the remote from another computer")
         }
         if !password.isEmpty {
             if PasswordGuard.isLockedOut(req.peer) { return .error(429, "too many wrong passwords; try again in a minute") }
@@ -279,7 +279,15 @@ enum RemoteAPI {
             let lines = NetworkControl.lines(Data(text.utf8))
             guard !lines.isEmpty else { return .error(400, "no command") }
             var ok = true
-            for l in lines { ok = TextCommand.run(l, source: "HTTP") && ok }
+            var refusal: String? = nil
+            for l in lines {
+                switch TextCommand.outcome(l, source: "HTTP") {
+                case .ok: break
+                case .unknown: ok = false
+                case .refused(let why): ok = false; refusal = why
+                }
+            }
+            if let refusal { return .error(403, refusal) }
             return ok ? .json(["ok": true]) : .error(400, "unknown command")
         case ("GET", "/api/trigger"), ("POST", "/api/trigger"):
             guard let id = req.query["presentation"].flatMap(UUID.init(uuidString:)),

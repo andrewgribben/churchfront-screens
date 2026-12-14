@@ -3,7 +3,7 @@ import AVFoundation
 
 // Broadcast mode, for churches where this Mac is the live stream encoder: a camera, capture card or
 // switcher comes in, the stream screen's look puts the graphics over it, and it goes out by RTMP to one or
-// more destinations, with a copy recorded here. Off by default (Engineer, Video in); a church with its own
+// more destinations, with a copy recorded here. Off by default (Settings, Video Inputs); a church with its own
 // encoder sends the Alpha Key to its switcher instead.
 
 struct BroadcastWorkspace: View {
@@ -271,7 +271,7 @@ struct BroadcastSetupPage: View {
                         ForEach(inputs, id: \.path) { m in Text((m.kind == .ndi ? "NDI · " : "") + m.name).tag(m.path) }
                     }.labelsHidden()
                 }
-                Text("Pick a screen with no output of its own, or make one. Its look decides what goes over the input: set it under Edit, Looks. The input's port is patched in Setup.")
+                Text("Pick a screen with no output of its own, or make one. Its look decides what goes over the input: set it under Edit, Looks. The input's port is set in Settings, Video Inputs.")
                     .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -359,7 +359,7 @@ struct BroadcastSetupPage: View {
                 if let id = b.audioDeviceID {
                     FieldRow("Channels") { AudioChannelPicker(deviceID: id) }
                 }
-                Text("Usually the console's stream mix, over Dante or USB (an XR18's USB sends 18 channels: pick the two with the stream mix). The same choice is on Setup, Audio.")
+                Text("Usually the console's stream mix, over Dante or USB (an XR18's USB sends 18 channels: pick the two with the stream mix). The same input is listed in Settings, Audio.")
                     .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
             }
         }

@@ -213,8 +213,9 @@ final class UIState {
         /// Control-Command and this number switches to it, whether or not Stream is showing.
         var number: Int { switch self { case .operate: 1; case .program: 2; case .broadcast: 3; case .engineer: 4 } }
         var id: String { rawValue }
-        /// Stream shows only on a Mac that encodes the stream (Setup, Video in).
-        @MainActor static var visible: [Mode] { allCases.filter { $0 != .broadcast || Broadcast.shared.enabled } }
+        /// Stream shows only on a Mac that encodes the stream (Settings, Video Inputs). Setup is no longer a mode:
+        /// its pages are Settings pages, and asking for it opens Settings there.
+        @MainActor static var visible: [Mode] { allCases.filter { $0 != .engineer && ($0 != .broadcast || Broadcast.shared.enabled) } }
         var icon: String {
             switch self {
             case .operate: "play.rectangle"
@@ -228,13 +229,14 @@ final class UIState {
             case .operate: "Show: run the service (Control-Command-1)"
             case .program: "Edit: slides, macros, looks and canvases (Control-Command-2)"
             case .broadcast: "Stream: the live stream from this Mac (Control-Command-3)"
-            case .engineer: "Setup: video, audio, MIDI and network ins and outs (Control-Command-4)"
+            case .engineer: "Setup: video, audio, MIDI and network, in Settings (Control-Command-4)"
             }
         }
     }
-    var mode: Mode = Mode.named(UserDefaults.standard.string(forKey: "uiMode") ?? "")
-        ?? (UserDefaults.standard.bool(forKey: "showMode") ? .operate : .program) {
+    var mode: Mode = UIState.savedMode {
         didSet {
+            // Setup's pages live in Settings: asking for the mode opens Settings there and leaves the window as it was.
+            if mode == .engineer { mode = oldValue; openSetup(engineerPage); return }
             UserDefaults.standard.set(mode.rawValue, forKey: "uiMode")
             UserDefaults.standard.set(mode == .operate, forKey: "showMode")
             if mode != .operate { customizingShow = false }
@@ -247,6 +249,12 @@ final class UIState {
             if mode == .operate, !Bottom.visible.contains(bottom) { bottom = .media }
             fitToShowMode()
         }
+    }
+    /// The mode saved last time. A saved Setup, from before Setup moved into Settings, opens in Edit.
+    static var savedMode: Mode {
+        let m = Mode.named(UserDefaults.standard.string(forKey: "uiMode") ?? "")
+            ?? (UserDefaults.standard.bool(forKey: "showMode") ? .operate : .program)
+        return m == .engineer ? .program : m
     }
     /// Show mode is Operator now. Kept as a switch so commands, menus and gates still work:
     /// on is Operator, off is Programmer.
@@ -277,7 +285,7 @@ final class UIState {
     /// Broadcast mode's two pages.
     enum BroadcastPage: String, CaseIterable { case live = "Live", setup = "Setup" }
     var broadcastPage: BroadcastPage = .live
-    /// Engineer mode's I/O pages.
+    /// Setup's I/O pages, now pages of Settings. Kept by name, so "setup midi" and older links still find theirs.
     enum EngineerPage: String, CaseIterable, Identifiable {
         case videoOut = "Video out", videoIn = "Video in", audio = "Audio", midi = "MIDI", network = "Network", sync = "Sync and timecode"
         var id: String { rawValue }
@@ -294,6 +302,36 @@ final class UIState {
     }
     var engineerPage: EngineerPage = EngineerPage(rawValue: UserDefaults.standard.string(forKey: "engineerPage") ?? "") ?? .videoOut {
         didSet { UserDefaults.standard.set(engineerPage.rawValue, forKey: "engineerPage") }
+    }
+
+    // MARK: One home per setting
+
+    /// Bumped to ask the operator window, which holds SwiftUI's openSettings action, to open the Settings window.
+    /// Commands, menus and links anywhere set the page first, then bump this.
+    var settingsRequest = 0
+    /// Opens Settings on a page, and on one of its tabs (Screens: screens or ports; Control: midi or network).
+    func openSettings(_ page: SettingsView.Page, tab: String? = nil) {
+        UserDefaults.standard.set(page.rawValue, forKey: "settingsPage")
+        if let tab { UserDefaults.standard.set(tab, forKey: SettingsView.tabKey(page)) }
+        settingsRequest &+= 1
+    }
+    /// Setup's old pages, each opened where it lives now.
+    func openSetup(_ p: EngineerPage) {
+        engineerPage = p
+        let home = SettingsView.home(of: p)
+        openSettings(home.page, tab: home.tab)
+    }
+    /// Bumped to open the Help window, on `helpTab`.
+    var helpRequest = 0
+    var helpTab: HelpView.Tab = .keys
+    func openHelp(_ tab: HelpView.Tab) { helpTab = tab; helpRequest &+= 1 }
+    /// The one macro editor: Edit mode's Macros workspace, on this macro (the first, with none given).
+    func editMacro(_ id: UUID?) {
+        mode = .program
+        editTab = .macros
+        if let id { macroToEdit = id } else if macroToEdit.flatMap({ m in Store.shared.show.macros.first { $0.id == m } }) == nil {
+            macroToEdit = Store.shared.show.macros.first?.id
+        }
     }
     /// The By the clock panel, opened from the clock strip.
     var clockPanel = false

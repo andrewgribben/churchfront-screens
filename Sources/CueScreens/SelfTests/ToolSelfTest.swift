@@ -219,12 +219,12 @@ enum ToolSelfTest {
             var views: [(String, AnyView)] = only == "screens" ? [("screens", AnyView(ScreenSetupView()))]
                 : only == "library" ? [("library-settings", AnyView(LibrarySettings())), ("settings-all", AnyView(SettingsView()))] : [
                 ("library-settings", AnyView(LibrarySettings())),
-                ("connections-settings", AnyView(ConnectionsSettings())), ("macros-settings", AnyView(MacrosSettings())),
+                ("connections-settings", AnyView(ConnectionsSettings())), ("network-settings", AnyView(NetworkPage())), ("midi-settings", AnyView(MIDIPage())),
                 ("items", AnyView(ItemsSettings())), ("general", AnyView(GeneralSettings())), ("screens", AnyView(ScreenSetupView())),
                 ("new-song", AnyView(NewSongSheet())), ("new-song-words", AnyView(NewSongSheet(startOnWords: true))), ("macros-tool", AnyView(ScrollView { MacrosTool() })),
                 ("settings-all", AnyView(SettingsView())), ("main", AnyView(MainView())),
             ]
-            if let m = store.show.macros.first { views.append(("macro-sheet", AnyView(MacroEditorSheet(macroID: m.id)))) }
+            if let m = store.show.macros.first { views.append(("macro-editor", AnyView(ScrollView { MacroDetail(macro: .constant(m)) }))) }
             var lines: [String] = []
             // CUESCREENS_VIEWHEIGHTS=500,520,...: each view at each window height (a scroll bar loop shows near one).
             let heights = (ProcessInfo.processInfo.environment["CUESCREENS_VIEWHEIGHTS"] ?? "800").split(separator: ",").compactMap { Double($0) }
@@ -277,20 +277,12 @@ enum ToolSelfTest {
             out.append(["tools_json_valid": JSONSerialization.isValidJSONObject(AssistantTools.definitions)])
             Store.shared.saveNow()
             if ProcessInfo.processInfo.environment["CUESCREENS_SETUPSTRESS"] != nil {
-                // Screen Setup open in a window for a while, with Identify and redraws.
-                // Open it the way the toolbar does: SwiftUI's own Screen Setup window.
-                func findItem(_ menu: NSMenu?) -> (NSMenu, Int)? {
-                    guard let menu else { return nil }
-                    for (i, item) in menu.items.enumerated() {
-                        if item.title == "Screen Setup" { return (menu, i) }
-                        if let r = findItem(item.submenu) { return r }
-                    }
-                    return nil
-                }
-                if let (menu, i) = findItem(NSApp.mainMenu) { menu.performActionForItem(at: i) }
+                // Settings, Screens open for a while, with Identify and redraws. Opened the way the toolbar's Screens
+                // button does, through the operator window's openSettings.
+                UIState.shared.openSettings(.video, tab: "Screens")
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
-                guard let w = NSApp.windows.first(where: { $0.title == "Screen Setup" }) else {
-                    out.append(["setupstress": "Screen Setup window did not open"]); return
+                guard let w = NSApp.windows.first(where: { $0.title == "\(AppIdentity.name) Settings" }) else {
+                    out.append(["setupstress": "Settings window did not open"]); return
                 }
                 for round in 0..<4 {
                     try? await Task.sleep(nanoseconds: 1_000_000_000)

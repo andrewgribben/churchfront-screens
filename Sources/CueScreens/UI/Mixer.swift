@@ -183,16 +183,11 @@ struct MixerPanel: View {
         return (d?.name ?? output.chosenName) + ((d?.channels ?? 0) > 2 ? " · 1–2" : "")
     }
 
+    /// Where the sound goes is chosen in one place, Settings, Audio; the strip names it and links there.
     private var outputMenu: AnyView {
-        AnyView(Menu {
-            Button("The Mac's default (\(output.defaultName))") { output.choose(nil) }
-            Divider()
-            ForEach(output.devices) { d in
-                Button((d.uid == output.resolvedUID ? "✓ " : "") + d.name) { output.choose(d) }
-            }
-        } label: { label(outputName) }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-        .help("Where \(AppIdentity.name) sends its sound"))
+        AnyView(Button { UIState.shared.openSettings(.audio) } label: { label(outputName) }
+            .buttonStyle(.plain)
+            .help("Where \(AppIdentity.name) sends its sound. Change it in Settings, Audio."))
     }
 
     /// The singer's input and channel, as a label.
@@ -206,19 +201,11 @@ struct MixerPanel: View {
         let c = store.show.control
         let name = c.guideDevice.isEmpty ? "Default input" : (ins.first { $0.uid == c.guideDevice }?.name ?? "Not connected")
         let ch = c.guideChannel == 0 ? "all" : "ch \(c.guideChannel)"
+        // Listening is run from here; the input and its channel are set in Settings, Audio.
         return AnyView(Menu {
             Button(c.guideEnabled ? "Stop listening" : "Listen for the guide") { setGuide { $0.guideEnabled.toggle() } }
             Divider()
-            Button((c.guideDevice.isEmpty ? "✓ " : "") + "The Mac's default input") { setGuide { $0.guideDevice = "" } }
-            ForEach(ins) { d in
-                Button((d.uid == c.guideDevice ? "✓ " : "") + d.name) { setGuide { $0.guideDevice = d.uid } }
-            }
-            Divider()
-            Menu("Channel: \(ch)") {
-                Button("All, mixed") { setGuide { $0.guideChannel = 0 } }
-                let max = ins.first { $0.uid == c.guideDevice }?.channels ?? 2
-                ForEach(1...Swift.max(1, Swift.min(max, 64)), id: \.self) { n in Button("Channel \(n)") { setGuide { $0.guideChannel = n } } }
-            }
+            Button("Change the input in Settings…") { UIState.shared.openSettings(.audio) }
         } label: { label(name + " · " + ch) }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden))
     }
@@ -230,14 +217,9 @@ struct MixerPanel: View {
 
     private var recordMenu: AnyView {
         let name = broadcast.audioDeviceID.flatMap { id in recordDevs.first { $0.id == id }?.name } ?? "No input"
-        return AnyView(Menu {
-            Button((broadcast.audioDeviceID == nil ? "✓ " : "") + "No sound") { broadcast.audioDeviceID = nil }
-            ForEach(recordDevs, id: \.id) { d in
-                Button((d.id == broadcast.audioDeviceID ? "✓ " : "") + d.name) { broadcast.audioDeviceID = d.id }
-            }
-        } label: { label(name) }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-        .help("The input recorded and streamed with the program (changes take effect on the next start)"))
+        return AnyView(Button { UIState.shared.openSettings(.audio) } label: { label(name) }
+            .buttonStyle(.plain)
+            .help("The input recorded and streamed with the program. Change it in Settings, Audio."))
     }
 }
 
