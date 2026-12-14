@@ -49,10 +49,11 @@ enum MediaFilter {
 
     /// A video composition that applies `a` to every frame at `renderSize`,
     /// or nil when the picture is unchanged (the player then draws the file
-    /// as is, which is cheaper).
-    static func composition(for asset: AVAsset, _ a: MediaAdjust?, renderSize: CGSize = canvasSize) -> AVVideoComposition? {
+    /// as is, which is cheaper). `pointScale` is pixels per screen point, for the offsets and blur: by default
+    /// the render size against one 1920 by 1080 screen; a canvas's whole picture passes its own.
+    static func composition(for asset: AVAsset, _ a: MediaAdjust?, renderSize: CGSize = canvasSize, pointScale: CGFloat? = nil) -> AVVideoComposition? {
         guard let a, a.changesPicture else { return nil }
-        let scale = renderSize.width / canvasSize.width
+        let scale = pointScale ?? renderSize.width / canvasSize.width
         let comp = AVMutableVideoComposition(asset: asset) { request in
             let out = apply(request.sourceImage, a, into: renderSize, pointScale: scale)
             request.finish(with: out, context: nil)

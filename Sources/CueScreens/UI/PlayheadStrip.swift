@@ -107,8 +107,10 @@ struct PlayheadStrip: View {
             guard let m = Live.shared.media, let slot = MediaDeck.shared.slotIfShowing(m) else { return }
             if slot.player.rate == 0 { slot.player.rate = Float(m.adjust?.speed ?? 1) } else { slot.player.pause() }
         case .canvas(let path):
-            guard let p = CanvasPlayers.shared.existing(path) else { return }
-            if p.rate == 0 { p.play() } else { p.pause() }
+            let ps = CanvasPlayers.shared.all(path)
+            guard let p = ps.first else { return }
+            let play = p.rate == 0
+            for q in ps { if play { q.play() } else { q.pause() } }
         case .music:
             let d = AudioDeck.shared
             if d.paused { d.resume() } else { d.pause() }
@@ -125,8 +127,9 @@ struct PlayheadStrip: View {
             let at = CMTime(seconds: (m.adjust?.inPoint ?? 0) + t, preferredTimescale: 600)
             slot.player.seek(to: at, toleranceBefore: .zero, toleranceAfter: CMTime(seconds: 0.1, preferredTimescale: 600))
         case .canvas(let path):
-            CanvasPlayers.shared.existing(path)?.seek(to: CMTime(seconds: t, preferredTimescale: 600),
-                                                      toleranceBefore: .zero, toleranceAfter: CMTime(seconds: 0.1, preferredTimescale: 600))
+            for p in CanvasPlayers.shared.all(path) {
+                p.seek(to: CMTime(seconds: t, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: CMTime(seconds: 0.1, preferredTimescale: 600))
+            }
         case .music:
             AudioDeck.shared.seek(to: t)
         }
