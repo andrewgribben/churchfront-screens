@@ -74,6 +74,21 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   Control-Command-3 is in the View menu on every Mac (with streaming off the panel says how to turn it on), and a
   window last left in Stream mode opens in Show with the panel open. The connector's status shows whether the panel
   is open (`stream_panel`). From the UX review's "two modes and one Settings, with Stream as a panel".
+- Stream is a panel, not a mode, and GO LIVE opens it. One GO LIVE button sits at the top right, left of Remote and
+  Outputs, in every mode; it turns green with LIVE and the time when live, shows REC, STREAM FAILED and a scheduled
+  LIVE IN countdown as before, and a click opens or closes the Stream panel instead of a popover. The panel opens over
+  the right column of Show or Edit, so the slides and monitors stay in view, and holds everything Stream mode had: the
+  Live page (preview, Go live and End broadcast, Record, bitrate, dropped frames, destinations, graphics on the stream,
+  stream sound, and a stream failure to dismiss), the Setup page (input and stream screen, destinations and keys,
+  encoder, sound) and the recordings folder. The panel's Go live button does the going live and asks first (Stream
+  mode's went live at once). The GO LIVE button beside the logo is gone, and Remote's icon is now a remote control, so
+  the two never look alike. Closing the panel (GO LIVE again, the close button, Escape, Control-Command-3 or
+  "stream close") leaves the stream and recording running. The mode switch has two modes, Show and Edit. Still the
+  same: View > Stream on Control-Command-3 (now on every Mac; with streaming off the panel says how to turn it on);
+  "stream", "stream live", "stream setup" and "broadcast" open the panel on that page; and Companion, MIDI and remote
+  stream start, stop and toggle, still subject to Let remotes go live. A window last left in Stream mode opens in Show
+  with the panel open. The connector's status shows whether the panel is open (`stream_panel`). From the UX review's
+  "two modes and one Settings, with Stream as a panel".
 
 ### Fixed
 - Canvas videos honour the media's adjust (fit, fill, stretch, zoom, offsets, flips, colour), as canvas pictures

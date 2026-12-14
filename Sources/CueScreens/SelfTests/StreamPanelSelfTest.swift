@@ -64,6 +64,9 @@ extension BugfixSelfTest {
         check("stream.menu.key", NSApp.mainMenu == nil
               || (key?.keyEquivalent == "3" && key?.keyEquivalentModifierMask.isSuperset(of: [.command, .control]) == true))
 
+        // Help names the key and the GO LIVE button's new place; the old Stream mode row is gone.
+        check("stream.help.key", HelpView.keyRows.contains { $0.0 == "Control Command 3" && $0.1.contains("Stream panel") && $0.1.contains("top right") }
+              && !HelpView.keyRows.contains { $0.1 == "Stream mode" })
         check("stream.panel.neverWentLive", b.streaming == wasStreaming)
     }
 }

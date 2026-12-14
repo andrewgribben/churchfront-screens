@@ -127,15 +127,11 @@ struct Toolbar: View {
     private func bar(_ clears: ClearBar.Fit, compact: Bool) -> some View {
         HStack(spacing: 0) {
             HStack(spacing: 12) {
-                // The window buttons sit in the strip above this bar, so its left end is free: the broadcast
-                // button goes there, lined up under them, in every mode.
-                GoLiveControl()
-                    .padding(.leading, 12)
-                Hairline(vertical: true).frame(height: 16)
                 HStack(spacing: 7) {
                     CueScreensLogo().frame(width: 18, height: 19)
                     Text("Screens").font(Signal.sans(13, .semibold))   // the logo says Churchfront
                 }
+                .padding(.leading, 14)
                 if TestCopy.isMarked { TestCopyBadge() }
                 Hairline(vertical: true).frame(height: 16)
                 ModeSwitch()                    // always here, so it never moves
@@ -152,6 +148,8 @@ struct Toolbar: View {
             HStack(spacing: 12) {
                 paneButtons
                 Hairline(vertical: true).frame(height: 16)
+                // The stream: GO LIVE, green with the stream's state, opens or closes the Stream panel, in every mode.
+                GoLiveControl()
                 // Whether Companion or a Stream Deck is there, and what it last sent.
                 RemoteIndicator(compact: compact)
                 monitorsButton.showGate(.monitors, compact: true)

@@ -126,7 +126,8 @@ struct RemoteIndicator: View {
             let failed = last.map { !$0.ok && ctx.date.timeIntervalSince($0.at) < 30 } ?? false
             Button { open.toggle() } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 11))
+                    // A remote control, not the broadcast waves: the GO LIVE capsule beside it is the stream.
+                    Image(systemName: "av.remote").font(.system(size: 11))
                     Circle().fill(dot(state, failed: failed)).frame(width: 6, height: 6)
                     if !compact { LabelText("Remote", size: 11) }
                 }

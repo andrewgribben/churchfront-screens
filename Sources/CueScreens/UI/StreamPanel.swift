@@ -5,7 +5,7 @@ import AVFoundation
 // switcher comes in, the stream screen's look puts the graphics over it, and it goes out by RTMP to one or
 // more destinations, with a copy recorded here. Off by default (Settings, Video Inputs); a church with its own
 // encoder sends the Alpha Key to its switcher instead. The panel opens over the right column of Show or Edit
-// (the toolbar's Stream button, Control-Command-3, or the GO LIVE popover), so the slides and monitors stay in
+// (the GO LIVE button at the top right, Control-Command-3, View > Stream, or the stream command), so the slides and monitors stay in
 // view while the stream runs. Closing it changes nothing about the stream.
 
 struct StreamPanel: View {
@@ -116,6 +116,13 @@ struct BroadcastLivePage: View {
                     }
                 }
                 if let error { Notice(tone: .danger, title: "The stream stopped", text: error) }
+                else if let failure = b.streamFailure {
+                    // Shown on the GO LIVE button too, until dismissed here or the stream goes live again.
+                    VStack(alignment: .leading, spacing: 6) {
+                        Notice(tone: .danger, title: "The stream stopped by itself", text: failure)
+                        Button("Dismiss") { b.clearStreamFailure() }.controlSize(.small)
+                    }
+                }
                 else if let e = b.lastError { Notice(tone: .warning, title: "Last stream problem", text: e) }
                 HStack(spacing: 8) {
                     if b.streaming {

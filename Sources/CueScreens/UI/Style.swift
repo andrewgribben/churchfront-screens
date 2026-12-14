@@ -281,7 +281,7 @@ final class UIState {
         }
     }
     /// The Stream panel: the live stream's controls, recording and setup, over the right column of Show or Edit.
-    /// Opens from the toolbar's Stream button, Control-Command-3, the GO LIVE popover and the stream command. It starts
+    /// Opens and closes from the GO LIVE button at the top right, Control-Command-3 (View > Stream) and the stream command. It starts
     /// open when the window was last left in the old Stream mode.
     var streamPanel = Mode.named(UserDefaults.standard.string(forKey: "uiMode") ?? "") == .broadcast
     /// Opens the Stream panel, on a page when one is named.
