@@ -32,6 +32,18 @@ extension BugfixSelfTest {
             check("column.tabs.hiddenSyncRefused", ui.showTab == .messages)
         }
 
+        // Edit's Slides, Design and Macros give the whole column to their inspector, with no previews or tabs above
+        // it; Timers and messages and Show mode show the shared column.
+        ui.mode = .program
+        var full: [UIState.EditTab: Bool] = [:]
+        for t in UIState.EditTab.allCases { ui.editTab = t; full[t] = RightColumn.fullHeightInspector(ui) }
+        check("column.edit.fullHeightInspector", full[.slides] == true && full[.design] == true && full[.macros] == true && full[.tools] == false)
+        ui.mode = .operate
+        check("column.show.sharedColumn", !RightColumn.fullHeightInspector(ui))
+        ui.mode = .program; ui.customizingShow = true
+        check("column.customize.sharedColumn", !RightColumn.fullHeightInspector(ui))
+        ui.customizingShow = false
+
         // The older tool names land on the shared tabs; Record opens the Stream panel.
         ui.mode = .program
         ui.tool = .stage

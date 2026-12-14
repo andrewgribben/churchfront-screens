@@ -24,6 +24,9 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   in setting shortcuts ({value: {sections: {verse2: "Q"}}}); go to <section> and section <name> are unchanged.
 
 ### Changed
+- Edit's Slides and Design give the whole right column to the slide inspector again, and Macros to the macro editor,
+  as before the shared column: no output previews, playheads, mixer or tabs above them, and Changes today back to its
+  full height. Show mode and Edit's Timers and messages keep the shared column (previews, then the tabs).
 - One right column in Show and Edit, drawn by the same code in the same order. At the top, the Outputs previews:
   Edit's (one screen large, several in a 2-column grid, the meter and mixer button beside them, a drag divider for
   their height) with Show's multi-select picker, so any set of screens can be shown; the choice and the height are
