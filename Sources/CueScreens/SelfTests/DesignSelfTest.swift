@@ -259,6 +259,9 @@ enum DesignSelfTest {
             GoLiveControl(); GoLiveControl(preview: .live); GoLiveControl(preview: .liveRecording); GoLiveControl(preview: .recording)
             GoLiveControl(preview: .failed(recording: false)); RemoteIndicator()
         }.padding(12).background(Signal.chrome), CGSize(width: 760, height: 60), "st6-golive-states-beside-remote")
+        // The whole top bar, wide and at the narrowest window, with GO LIVE last at the right end.
+        await capture(VStack(spacing: 0) { Toolbar(); Spacer() }, CGSize(width: 1560, height: 60), "st7-top-bar-wide")
+        await capture(VStack(spacing: 0) { Toolbar(); Spacer() }, CGSize(width: MainView.minWidth, height: 60), "st8-top-bar-narrowest")
         r["stream_panel_never_live"] = !bc.streaming
         bc.enabled = wasEnabled; ui.streamPanel = wasPanel; ui.broadcastPage = wasStreamPage
 

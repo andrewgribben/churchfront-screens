@@ -522,7 +522,7 @@ struct HelpView: View {
         (k.key, k.action == .clearToLogo ? "Clear to logo (choose the logo in Settings, General)"
             : k.action == .clearAll ? "Clear all (the video input, such as a camera, stays up)" : k.title)
     } + KeyMap.helpRows + [
-        ("Control Command 3", "Show or hide the Stream panel (the GO LIVE button at the top right does the same)"),
+        ("Control Command 3", "Show or hide the Stream panel (the GO LIVE button at the far right of the top bar does the same)"),
         ("Control Command 4", "Settings, on the setup page last used (screens, inputs, audio, MIDI, network)"),
         ("Command Z, Shift Command Z", "Undo and redo: in a text box, the slide editor, or the library (a deleted song, a playlist change)"),
         ("Command C, X, V, D", "Copy, cut, paste or duplicate the selected slide"),

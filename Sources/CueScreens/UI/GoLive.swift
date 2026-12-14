@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The top bar's one broadcast button, at the right beside the Remote indicator, in every mode.
+/// The top bar's one broadcast button, the last control at the right end, above the Stream panel it opens, in every mode.
 ///
 /// One capsule shows the state: GO LIVE (idle), red LIVE and how long (streaming), a red dot, REC and how long
 /// (recording only), red LIVE with a REC badge (both), or STREAM FAILED (with the REC badge if a recording is still

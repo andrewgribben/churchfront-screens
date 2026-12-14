@@ -148,19 +148,21 @@ struct Toolbar: View {
             HStack(spacing: 12) {
                 paneButtons
                 Hairline(vertical: true).frame(height: 16)
-                // The stream: GO LIVE, green with the stream's state, opens or closes the Stream panel, in every mode.
-                GoLiveControl()
                 // Whether Companion or a Stream Deck is there, and what it last sent.
                 RemoteIndicator(compact: compact)
                 monitorsButton.showGate(.monitors, compact: true)
                 screensButton.showGate(.screensButton, compact: true)
                 outputs(label: !compact).showGate(.outputsSwitch, compact: true)
+                SettingsLink { Image(systemName: "slider.horizontal.3").foregroundStyle(Signal.inkMuted) }
+                    .buttonStyle(.plain).help("Settings (Command Comma)")
                 if !compact {
                     Text(StageItemView.clock("h:mm:ss").string(from: live.now)).font(Signal.mono(13, .semibold))
                         .foregroundStyle(Signal.inkMuted).frame(width: 74, alignment: .trailing)
                 }
-                SettingsLink { Image(systemName: "slider.horizontal.3").foregroundStyle(Signal.inkMuted) }
-                    .buttonStyle(.plain).help("Settings").padding(.trailing, 14)
+                // The stream, last at the right end in every mode, directly above the Stream panel it opens or
+                // closes: GO LIVE, green with the stream's state while live.
+                GoLiveControl()
+                    .padding(.trailing, 14)
             }
             .fixedSize()
         }

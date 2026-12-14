@@ -85,17 +85,12 @@ extension BugfixSelfTest {
             if let button = await draw(GoLiveControl(), buttonSize),
                let narrow = await draw(Toolbar(), CGSize(width: smallest, height: 48)),
                let wide = await draw(Toolbar(), CGSize(width: 2000, height: 48)) {
-                // The broadcast button sits whole in the right-hand group (left of Remote and Outputs), centred in
-                // the bar, even at the narrowest window; it no longer sits at the left end.
-                let k = CGFloat(narrow.pixelsWide) / narrow.size.width
+                // The broadcast button is the last control at the right end, 14 in, centred in the bar, directly
+                // above the Stream panel it opens; it is whole even at the narrowest window, and no longer at the left.
                 let y = (48 - buttonSize.height) / 2
-                let found = stride(from: smallest / 2, to: smallest - buttonSize.width, by: 1 / k).contains { x in
-                    same(button, 0, 0, narrow, x, y, buttonSize.width, buttonSize.height)
-                }
-                check("golive.bar.narrow.buttonShows" + suffix, found)
+                check("golive.bar.narrow.buttonShows" + suffix, same(button, 0, 0, narrow, smallest - 14 - buttonSize.width, y, buttonSize.width, buttonSize.height))
+                check("golive.bar.wide.buttonRightmost" + suffix, same(button, 0, 0, wide, 2000 - 14 - buttonSize.width, y, buttonSize.width, buttonSize.height))
                 check("golive.bar.notAtLeft" + suffix, !same(button, 0, 0, narrow, 12, y, buttonSize.width, buttonSize.height))
-                // Settings, at the right end, is where it is in a wide window.
-                check("golive.bar.narrow.settingsShows" + suffix, same(wide, 2000 - 40, 0, narrow, smallest - 40, 0, 40, 48))
             } else {
                 check("golive.bar.narrow.drawn" + suffix, false)
             }
