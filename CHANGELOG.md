@@ -5,6 +5,10 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 
 ## Unreleased
 
+### Fixed
+- The media bin's Show filter on Video hid cameras and NDI sources, so Cameras and inputs looked empty. Live
+  inputs count as video, and Cameras and inputs isn't filtered.
+
 ## 0.2.0 - 2026-12-01
 
 ### Added
