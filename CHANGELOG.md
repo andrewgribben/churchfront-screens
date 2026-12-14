@@ -5,6 +5,16 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 
 ## Unreleased
 
+### Added
+- Pictures and videos dropped on the service list, from the media bin or from Finder, go in where they are dropped,
+  each as a one-slide presentation (Other, the Worship Lyrics theme, no words, the file behind the slide) named
+  after the file, so the slide can carry actions like any other. A video plays once and holds its last frame; a
+  picture is shown whole. Files from Finder also land in the media bin. A presentation dragged from the Library now
+  goes in at the drop place too, not always at the end.
+- The same for the connector: a picture or video given to create_playlist, update_playlist or edit_playlist goes
+  into the service as that one-slide presentation, never a bare media item. update_playlist keeps the slide already
+  made for a file instead of making another.
+
 ### Changed
 - A picture placed on a slide shows whole, letterboxed in its box, instead of filling the box and cropping what
   spills over. New pictures start as Fit wherever they are added: Insert in the editor and the object inspector, an
@@ -12,6 +22,11 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   element given no `media.adjust`). Pictures already on slides keep what they have; set `media.adjust.scaling` to
   `"fit"` (or adjust_media with placed and scaling fit) to letterbox one. The object inspector gains a Fit, Fill,
   Stretch choice for a placed picture or video.
+
+### Fixed
+- Dragging a picture or video from the media bin no longer quits the app. The drag offered the item as a file URL
+  but couldn't hand one out, and a drop target that asked for it hit CoreTransferable's "Expected URL" trap.
+  Media bin items now hand out their file; other commands turn the drop down.
 
 ## 0.2.0 - 2026-12-01
 
