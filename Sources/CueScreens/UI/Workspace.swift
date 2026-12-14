@@ -182,14 +182,14 @@ struct Toolbar: View {
     /// Show or hide the service rail and the media and audio browser from the top bar.
     private var paneButtons: some View {
         HStack(spacing: 2) {
-            paneButton("list.bullet.rectangle", on: ui.serviceVisible, help: ui.serviceOff ? "Show the service (Command Option 1)" : "Hide the service (Command Option 1)") { ui.serviceOff.toggle() }
+            paneButton("list.bullet.rectangle", on: ui.serviceVisible, help: (ui.serviceOff ? "Show" : "Hide") + " the service (\(KeyMap.shortcut(.service).keys))") { ui.serviceOff.toggle() }
             if ui.mode == .program {
                 paneButton("square.grid.2x2", on: ui.browserVisible && ui.bottom == .macros, help: "Macros: drag one onto a slide") { ui.toggleBrowser(.macros) }
                 paneButton("clock", on: ui.browserVisible && ui.bottom == .clock, help: "Schedule: everything that runs by itself") { ui.toggleBrowser(.clock) }
             }
             if ui.shows(.bottomDock) {
-                paneButton("photo.on.rectangle", on: ui.browserVisible && ui.bottom == .media, help: "Media browser (Command Option 2)") { ui.toggleBrowser(.media) }
-                paneButton("music.note.list", on: ui.browserVisible && ui.bottom == .audio, help: "Audio browser (Command Option 3)") { ui.toggleBrowser(.audio) }
+                paneButton("photo.on.rectangle", on: ui.browserVisible && ui.bottom == .media, help: "Media browser (\(KeyMap.shortcut(.mediaBrowser).keys))") { ui.toggleBrowser(.media) }
+                paneButton("music.note.list", on: ui.browserVisible && ui.bottom == .audio, help: "Audio browser (\(KeyMap.shortcut(.audioBrowser).keys))") { ui.toggleBrowser(.audio) }
             }
         }
     }
@@ -301,7 +301,7 @@ struct OutputsOffBanner: View {
 }
 
 /// Edit mode's workspaces, in a row under the toolbar: Slides, Design, Macros, and Timers and messages.
-/// On Design, its right end moves the area to a window of its own (Shift Command L).
+/// On Design, its right end moves the area to a window of its own (Option Shift Command 1).
 struct EditWorkspaceBar: View {
     @Bindable var ui = UIState.shared
     var design = DesignWindow.shared
@@ -330,12 +330,12 @@ struct EditWorkspaceBar: View {
                     Button { DesignWindow.popOut() } label: {
                         HStack(spacing: 6) {
                             Text("Open in separate window").font(Signal.sans(12))
-                            Text("⇧⌘L").font(Signal.mono(10)).foregroundStyle(Signal.inkSubtle)
+                            Text("⌥⇧⌘1").font(Signal.mono(10)).foregroundStyle(Signal.inkSubtle)
                         }
                         .foregroundStyle(Signal.inkMuted)
                     }
                     .buttonStyle(.plain)
-                    .help("Move Design to a window of its own, for a second display (Shift Command L)")
+                    .help("Move Design to a window of its own, for a second display (\(KeyMap.shortcut(.designWindow).keys))")
                 }
             }
         }
@@ -873,7 +873,7 @@ struct KeyCap: View {
 }
 
 /// Show mode or Edit mode, as in CueStack, always in the toolbar; click to
-/// switch (Control Command 1 and 2). Show mode hides what CueStack runs.
+/// switch (Control S and Control E, as in ProPresenter). Show mode hides what CueStack runs.
 struct ShowModeButton: View {
     var ui = UIState.shared
     @State private var hovering = false
@@ -892,8 +892,8 @@ struct ShowModeButton: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help(ui.showMode
-              ? "Show mode: slides, messages, stage messages and clears. Click for Edit mode (Control Command 2)."
-              : "Edit mode: everything. Click for Show mode (Control Command 1).")
+              ? "Show mode: slides, messages, stage messages and clears. Click for Edit mode (Control E)."
+              : "Edit mode: everything. Click for Show mode (Control S).")
     }
 }
 

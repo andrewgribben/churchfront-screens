@@ -76,8 +76,10 @@ enum RemoteCommands {
             Entry(command: "end stream", does: "End the stream", examples: ["end stream", "stream stop"]),
         ]),
         Section(title: "Operator window", entries: [
-            Entry(command: "show [messages|timers|stage|props|macros]", does: "Show mode, on that operator tab", examples: ["show props", "show macros"]),
-            Entry(command: "edit [slides|design|macros]", does: "Edit mode, on that workspace", examples: ["edit macros", "edit slides"]),
+            Entry(command: "show [messages|timers|stage|props|macros]", does: "Show mode, on that operator tab", examples: ["show props", "show macros"], key: "Control S"),
+            Entry(command: "edit [slides|design|macros]", does: "Edit mode, on that workspace", examples: ["edit macros", "edit slides"], key: "Control E"),
+            Entry(command: "open live [announcement]", does: "Open the live presentation (or announcement) in the slide grid", examples: ["open live", "open live announcement"], key: "Command L"),
+            Entry(command: "reveal in library", does: "Show the open presentation in the Library", examples: ["reveal in library", "reveal"], key: "Option Command L"),
             Entry(command: "settings [page]", does: "Open Settings (screens, ports, audio, midi, network…)", examples: ["settings network", "setup network"]),
             Entry(command: "help remote commands", does: "Open this page", examples: ["help remote commands"]),
         ]),
