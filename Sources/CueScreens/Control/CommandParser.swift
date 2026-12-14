@@ -486,14 +486,14 @@ enum TextCommand {
         if ControlRouter.handle(.text(t), source: source) { ControlServices.shared.note(t, source: source, ok: true); return .ok }
         let actions = CommandParser.parse(t)
         if fromNetwork, actions.contains(where: capturesThisMac) {
-            ControlServices.shared.note(t, source: source, ok: false)
+            ControlServices.shared.note(t, source: source, ok: false, refused: "windows and cameras go on screen only from this Mac")
             Live.shared.log("\(source): windows and cameras go on screen only from this Mac (or a macro set up here)")
             return .refused("windows and cameras go on screen only from this Mac")
         }
         // Going live from a remote waits for the operator's yes in Settings (off by default): one mis-pressed
         // Stream Deck key must not put the church on air. Ending the stream always works.
         if fromNetwork, !Store.shared.show.control.allowRemoteGoLive, actions.contains(where: startsStream) {
-            ControlServices.shared.note(t, source: source, ok: false)
+            ControlServices.shared.note(t, source: source, ok: false, refused: goLiveRefusal)
             Live.shared.log("\(source): \(goLiveRefusal)")
             return .refused(goLiveRefusal)
         }

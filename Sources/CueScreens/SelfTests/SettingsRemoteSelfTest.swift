@@ -143,6 +143,9 @@ extension BugfixSelfTest {
                   && TextCommand.outcome("start stream", source: "HTTP") == .refused(TextCommand.goLiveRefusal))
             NetworkControl.handleOSC(OSCMessage(address: "/stream/start", args: []))
             check("remote.goLive.oscRefused", services.recent.last.map { $0.source == "OSC" && !$0.ok } == true && !Broadcast.shared.streaming)
+            // The command lists say refused, not unknown, for a command that was understood and not run.
+            check("remote.goLive.listedRefused", services.recent.last?.result == "refused"
+                  && { _ = TextCommand.outcome("nonsense words here", source: "TCP"); return services.recent.last?.result == "unknown" }())
             // Ending the stream is never refused.
             check("remote.goLive.endAllowed", TextCommand.outcome("end stream", source: "TCP") == .ok)
         }

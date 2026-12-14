@@ -13,7 +13,7 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   the command parser and every listed API request against the app, so the page never lists a word that doesn't work.
 - A remote indicator in the top bar: grey while a remote could connect, green while one is connected (Companion keeps
   the Presentation API's status stream open) or sent a command in the last two minutes, a flash as each command
-  arrives, amber when one was refused or not understood. A click lists who is connected per service and the last
+  arrives, amber when one was refused or not understood (the command lists say which: ok, refused or unknown). A click lists who is connected per service and the last
   commands. Presentation API requests now show as last commands too.
 - Let remotes go live (Settings, Control, Network), off by default: "go live", "stream start" and a stream toggle
   from TCP, UDP, OSC, HTTP or RossTalk are refused with a reason (TCP answers "ERR going live from a remote is off",
@@ -228,7 +228,8 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   Settings page that holds it. The Screen Setup window is gone; the toolbar's Screens button and the screen
   inspector's "Patch in Settings" open Settings, Screens. The audio browser's output menu and the mixer's output,
   guide input and record input menus now name the device and open Settings, Audio (listening for the guide is still
-  switched in the mixer). The Settings window is a little wider, so the Network and Ports tables fit.
+  switched in the mixer). The Settings window is a little wider, and the Audio page's meters give up width first,
+  so the Network, Ports and Audio pages fit it at its narrowest.
 - One macro editor, Edit mode's Macros workspace. Settings' Macros page and the macro sheet from the Macros tab are
   gone; their links (the pencil on a macro, New macro, the Macros row in Settings) open the editor on that macro.
 

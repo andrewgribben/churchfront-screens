@@ -134,7 +134,7 @@ enum RemoteCommands {
             "allowRemoteGoLive": c.allowRemoteGoLive,
             "connected": services.peers.mapValues { $0 },
             "lastCommands": services.recent.filter { ControlServices.remoteSources.contains($0.source) }.suffix(10).map {
-                ["source": $0.source, "text": $0.text, "ok": $0.ok, "at": ISO8601DateFormatter().string(from: $0.at)] as [String: Any]
+                ["source": $0.source, "text": $0.text, "ok": $0.ok, "result": $0.result, "at": ISO8601DateFormatter().string(from: $0.at)] as [String: Any]
             },
             "ways": connections(c).map { ["name": $0.name, "on": $0.on, "how": $0.how] as [String: Any] },
             "textCommands": text.map { s in ["section": s.title, "commands": s.entries.map { e in

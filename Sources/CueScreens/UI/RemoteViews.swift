@@ -160,7 +160,7 @@ struct RemoteIndicator: View {
         case .connected: head = "Remote connected"
         }
         guard let last else { return head }
-        return head + ". Last: \(last.text) from \(last.source) at \(last.at.formatted(date: .omitted, time: .standard))" + (last.ok ? "" : " (not run)")
+        return head + ". Last: \(last.text) from \(last.source) at \(last.at.formatted(date: .omitted, time: .standard))" + (last.ok ? "" : " (\(last.result))")
     }
 }
 
@@ -197,7 +197,7 @@ struct RemotePopover: View {
                         Text(r.source).font(Signal.sans(11)).foregroundStyle(Signal.inkMuted).frame(width: 100, alignment: .leading)
                         Text(r.text).font(Signal.mono(11)).lineLimit(1)
                         Spacer(minLength: 4)
-                        Text(r.ok ? "ok" : "not run").font(Signal.sans(11)).foregroundStyle(r.ok ? Signal.success : Signal.warning)
+                        Text(r.result).font(Signal.sans(11)).foregroundStyle(r.ok ? Signal.success : Signal.warning)
                     }
                 }
             }

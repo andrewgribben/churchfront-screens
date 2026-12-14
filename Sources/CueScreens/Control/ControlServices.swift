@@ -13,10 +13,16 @@ final class ControlServices {
     var status: [String: String] = [:]
     static let serviceNames = ["MIDI", "RossTalk", "TCP", "UDP", "OSC", "HTTP", "Presentation API"]
     /// The last text commands in from any service, newest last, for Settings, Control, Network and the remote indicator.
-    struct Command: Identifiable { let id = UUID(); let at: Date; let source: String; let text: String; let ok: Bool }
+    /// A command that came in. `refused` holds why one that was understood was not run (going live from a
+    /// remote while that is off), so the lists can tell it from one that wasn't understood.
+    struct Command: Identifiable {
+        let id = UUID(); let at: Date; let source: String; let text: String; let ok: Bool; var refused: String? = nil
+        /// The word the command lists show: ok, refused or unknown.
+        var result: String { ok ? "ok" : refused != nil ? "refused" : "unknown" }
+    }
     var recent: [Command] = []
-    func note(_ text: String, source: String, ok: Bool) {
-        recent.append(Command(at: Date(), source: source, text: text, ok: ok))
+    func note(_ text: String, source: String, ok: Bool, refused: String? = nil) {
+        recent.append(Command(at: Date(), source: source, text: text, ok: ok, refused: refused))
         if recent.count > 60 { recent.removeFirst(recent.count - 60) }
     }
 
