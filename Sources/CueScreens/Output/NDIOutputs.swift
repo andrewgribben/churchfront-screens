@@ -15,29 +15,46 @@ final class NDIOutputs {
 
     private struct Config: Equatable { var name: String; var alpha: Bool }
     private final class Output {
-        let config: Config, compositor: FrameCompositor, sink: NDISink
-        init(config: Config, compositor: FrameCompositor, sink: NDISink) { self.config = config; self.compositor = compositor; self.sink = sink }
+        let config: Config, sink: NDISink
+        var compositor: FrameCompositor
+        init(config: Config, compositor: FrameCompositor, sink: NDISink) {
+            self.config = config; self.compositor = compositor; self.sink = sink
+        }
     }
     private var outputs: [UUID: Output] = [:]
     private(set) var running: [UUID: String] = [:]
     var lastError: String?
 
     func sync(screens: [ScreenConfig]) {
-        var wanted: [UUID: Config] = [:]
+        var wanted: [UUID: (sender: Config, format: StageOrientation)] = [:]
         for s in screens where s.enabled {
-            if case .ndi(let name, let alpha) = s.output { wanted[s.id] = Config(name: name.isEmpty ? s.name : name, alpha: alpha) }
+            if case .ndi(let name, let alpha) = s.output {
+                wanted[s.id] = (Config(name: name.isEmpty ? s.name : name, alpha: alpha), s.ndiOrientation)
+            }
         }
-        for (id, out) in outputs where wanted[id] != out.config {
+        for (id, out) in outputs where wanted[id]?.sender != out.config {
             out.compositor.stop(); out.compositor.remove(out.sink); out.sink.close()
             outputs[id] = nil; running[id] = nil
         }
-        for (id, config) in wanted where outputs[id] == nil {
+        for (id, route) in wanted {
+            let (config, format) = route
+            if let out = outputs[id] {
+                guard out.compositor.width != format.width || out.compositor.height != format.height else { continue }
+                // Keep the named sender available to its receivers while its frame dimensions change.
+                out.compositor.stop()
+                out.compositor.remove(out.sink)
+                out.sink.setFormat(format)
+                out.compositor = Self.compositor(screenID: id, format: format, alpha: config.alpha)
+                out.compositor.add(out.sink)
+                out.compositor.start()
+                continue
+            }
             guard NDIFeed.runtime != nil, let handle = (Self.prefix + config.name).withCString({ ndi_send_open($0) }) else {
                 lastError = "NDI isn't installed on this Mac. Install the free NDI runtime from ndi.video (it comes with the NDI SDK for Apple)."
                 continue
             }
-            let sink = NDISink(handle: handle)
-            let comp = FrameCompositor(screenID: id, width: 1920, height: 1080, frameRate: 30, keying: config.alpha)
+            let sink = NDISink(handle: handle, format: format)
+            let comp = Self.compositor(screenID: id, format: format, alpha: config.alpha)
             comp.add(sink)
             comp.start()
             outputs[id] = Output(config: config, compositor: comp, sink: sink)
@@ -45,6 +62,11 @@ final class NDIOutputs {
             lastError = nil
             Live.shared.log("NDI: sending \(config.name)")
         }
+    }
+
+    static func compositor(screenID: UUID, format: StageOrientation, alpha: Bool) -> FrameCompositor {
+        FrameCompositor(screenID: screenID, width: format.width, height: format.height,
+                        frameRate: NDISink.frameRate, keying: alpha)
     }
 
     func closeAll() {
@@ -55,18 +77,32 @@ final class NDIOutputs {
 
 /// Hands compositor frames to an NDI sender.
 final class NDISink: FrameSink, @unchecked Sendable {
+    static let frameRateNumerator: Int32 = 30_000
+    static let frameRateDenominator: Int32 = 1_000
+    static let frameRate = Double(frameRateNumerator) / Double(frameRateDenominator)
     private let lock = NSLock()
     private var handle: UnsafeMutableRawPointer?
+    private var format: StageOrientation
     /// One NDI send at a time across every output. libndi crashed once inside
     /// a send while another output was sending; a send is a few milliseconds, so this costs
     /// nothing at 30 fps.
     private static let sendLock = NSLock()
-    init(handle: UnsafeMutableRawPointer) { self.handle = handle }
+    init(handle: UnsafeMutableRawPointer?, format: StageOrientation) {
+        self.handle = handle
+        self.format = format
+    }
 
-    /// NDI compresses every frame it is given, even the same picture again. A still screen (stage between
-    /// slides, lower thirds) is sent once and then once a second, which keeps receivers connected; video, camera
-    /// and transitions still go at 30 fps.
-    var repeatStillEvery: Double? { 1 }
+    func setFormat(_ format: StageOrientation) {
+        lock.lock(); defer { lock.unlock() }
+        self.format = format
+    }
+
+    /// Portrait maintains a 30 fps signal even for a still picture. Existing landscape feeds
+    /// send an unchanged frame once a second to save compression work.
+    var repeatStillEvery: Double? {
+        lock.lock(); defer { lock.unlock() }
+        return format == .portrait ? nil : 1
+    }
 
     func deliver(_ buffer: CVPixelBuffer) {
         lock.lock(); defer { lock.unlock() }
@@ -76,7 +112,8 @@ final class NDISink: FrameSink, @unchecked Sendable {
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         guard let base = CVPixelBufferGetBaseAddress(buffer) else { return }
         ndi_send_frame(handle, base.assumingMemoryBound(to: UInt8.self), Int32(CVPixelBufferGetWidth(buffer)),
-                       Int32(CVPixelBufferGetHeight(buffer)), Int32(CVPixelBufferGetBytesPerRow(buffer)), 30000, 1000)
+                       Int32(CVPixelBufferGetHeight(buffer)), Int32(CVPixelBufferGetBytesPerRow(buffer)),
+                       Self.frameRateNumerator, Self.frameRateDenominator)
     }
 
     func close() {

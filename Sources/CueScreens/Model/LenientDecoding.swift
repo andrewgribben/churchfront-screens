@@ -133,7 +133,9 @@ extension ScreenConfig {
         self.init(id: c.lenient(UUID.self, "id") ?? UUID(), name: c.lenient(String.self, "name") ?? "Screen",
                   role: c.lenient(ScreenRole.self, "role") ?? .audience, output: c.lenient(OutputTarget.self, "output") ?? .none,
                   width: c.lenient(Int.self, "width") ?? 1920, height: c.lenient(Int.self, "height") ?? 1080,
-                  stageLayoutID: c.lenient(UUID.self, "stageLayoutID"), enabled: c.lenient(Bool.self, "enabled") ?? true,
+                  stageLayoutID: c.lenient(UUID.self, "stageLayoutID"),
+                  stageNDIOrientation: c.lenient(StageOrientation.self, "stageNDIOrientation"),
+                  enabled: c.lenient(Bool.self, "enabled") ?? true,
                   shape: c.lenient(ScreenShape.self, "shape"), lightsShare: c.lenient(String.self, "lightsShare"),
                   canvasID: c.lenient(UUID.self, "canvasID"), canvasPart: c.lenient(CanvasPart.self, "canvasPart"),
                   slideTransition: c.lenient(Transition.self, "slideTransition"), mediaTransition: c.lenient(Transition.self, "mediaTransition"))
@@ -163,7 +165,8 @@ extension StageLayout {
         let c = try decoder.container(keyedBy: NameKey.self)
         self.init(id: c.lenient(UUID.self, "id") ?? UUID(), name: c.lenient(String.self, "name") ?? "Stage",
                   background: c.lenient(RGBA.self, "background") ?? .black,
-                  items: c.decodeLossy([StageItem].self, forKey: "items") ?? [])
+                  items: c.decodeLossy([StageItem].self, forKey: "items") ?? [],
+                  orientation: c.lenient(StageOrientation.self, "orientation"))
     }
 }
 

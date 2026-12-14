@@ -63,6 +63,7 @@ struct DesignView: View {
                 case .stage(let id):
                     if let i = store.show.stageLayouts.firstIndex(where: { $0.id == id }) {
                         StageDesigner(layout: store.showBinding.stageLayouts[i])
+                            .id(id)
                     } else { empty("Choose a stage layout, or add one with +") }
                 case .lowerThird(let id):
                     if let i = store.show.lowerThirds.firstIndex(where: { $0.id == id }) {
@@ -613,7 +614,7 @@ struct LookEditor: View {
                     }
                 }
             }
-            .aspectRatio(CGFloat(screen.width) / CGFloat(max(1, screen.height)), contentMode: .fit)
+            .aspectRatio(screen.previewAspect, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 3))
             FlowRow(spacing: 4) {
                 ForEach(Layer.allCases) { layer in
@@ -657,7 +658,9 @@ struct LookEditor: View {
         let shown = sl.wrappedValue.stageLayoutID ?? screen.stageLayoutID
         return ScreenCard(title: screen.name, icon: "music.mic") {
             if let layout = store.show.stageLayouts.first(where: { $0.id == shown }) {
-                StagePreview(layout: layout).aspectRatio(16 / 9, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 3))
+                StagePreview(layout: layout).aspectRatio(layout.canvasOrientation.aspect, contentMode: .fit)
+                    .frame(maxWidth: layout.canvasOrientation == .portrait ? 270 : .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 3))
             }
             Picker("Stage layout", selection: sl.stageLayoutID) {
                 Text("The screen's own (\(store.show.stageLayouts.first { $0.id == screen.stageLayoutID }?.name ?? "none"))").tag(UUID?.none)
@@ -695,6 +698,7 @@ struct StageDesigner: View {
     var live = Live.shared
 
     var body: some View {
+        let layoutID = layout.id
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) {
@@ -714,10 +718,10 @@ struct StageDesigner: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Caps("Each stage screen's own layout")
                         ForEach(stages) { s in
-                            Toggle(s.name, isOn: Binding(get: { s.stageLayoutID == layout.id }, set: { on in
+                            Toggle(s.name, isOn: Binding(get: { s.stageLayoutID == layoutID }, set: { on in
                                 store.editShow { sh in
                                     if let i = sh.screens.firstIndex(where: { $0.id == s.id }) {
-                                        sh.screens[i].stageLayoutID = on ? layout.id : (sh.stageLayouts.first { $0.id != layout.id }?.id)
+                                        sh.screens[i].stageLayoutID = on ? layoutID : (sh.stageLayouts.first { $0.id != layoutID }?.id)
                                     }
                                 }
                             })).toggleStyle(.checkbox)

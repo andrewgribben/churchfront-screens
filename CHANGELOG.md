@@ -6,6 +6,8 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- Stage designs and Stage NDI outputs support portrait 1080 × 1920 at 30 fps. Convert an existing design
+  with its Canvas picker, then select the matching NDI format in Settings, Video Outputs.
 - Camera formats: each camera runs at the best it offers up to 1080p60 (largest size up to 1920 by 1080, then the
   fastest rate up to 60), set on the device's format and frame duration. Settings, Video Inputs (and Setup, Video in)
   picks another size and rate per camera, kept on this Mac. Capture used to ask for a 1080p preset and leave the

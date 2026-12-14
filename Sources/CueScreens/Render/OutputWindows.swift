@@ -131,6 +131,11 @@ final class OutputWindows {
     /// How many times `sync` ran, for FullScreenSelfTest.
     static var syncCount = 0
 
+    func syncNDI() {
+        let sending = !ScreensEngineLink.outputsElsewhere && Live.shared.showScreens
+        NDIOutputs.shared.sync(screens: sending ? Store.shared.show.screens : [])
+    }
+
     func sync(force: Bool = false) {
         Self.syncCount += 1
         let store = Store.shared
@@ -143,7 +148,7 @@ final class OutputWindows {
             for (_, w) in windows { if w is OutputWindow { NSCursor.unhide() }; w.close() }
             windows = [:]; placed = [:]
             DeckLinkOutputs.shared.sync(screens: [])
-            NDIOutputs.shared.sync(screens: [])
+            syncNDI()
             LightsShareOutputs.shared.sync(screens: [])
             return
         }
@@ -188,7 +193,7 @@ final class OutputWindows {
             delegates[id] = nil
         }
         DeckLinkOutputs.shared.sync(screens: show ? store.show.screens.filter(\.enabled) : [])
-        NDIOutputs.shared.sync(screens: show ? store.show.screens.filter(\.enabled) : [])
+        syncNDI()
         // CueLights on this Mac sees the picture whether or not the outputs are on (with outputs off to
         // keep the laptop's screen free, CueLights' room view lost CueScreens's picture).
         LightsShareOutputs.shared.sync(screens: store.show.screens.filter(\.enabled))
