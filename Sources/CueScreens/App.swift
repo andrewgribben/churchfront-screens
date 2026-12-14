@@ -81,6 +81,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AudioOutput.shared.start()              // the sound on the chosen output (Dante Virtual Soundcard)
             AppLaunch.startServices()
             KeyControl.shared.install()
+            // Keys changed in Settings, Shortcuts are in the menu bar from the start, not only once a menu is opened.
+            if !CustomKeys.shared.overrides.isEmpty {
+                for delay in [0.5, 2.0] {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { CustomKeys.refreshMenus() } }
+                }
+            }
             Watchdog.shared.start()
             GoLiveScheduler.shared.start()           // going live by the clock, from this library's own schedule
             if !ProcessInfo.processInfo.environment.keys.contains(where: { $0.hasPrefix("CUESCREENS_") && $0.hasSuffix("TEST") }) {
@@ -202,6 +208,8 @@ final class KeyControl {
     static let arrows: Set<UInt16> = [123, 124, 125, 126, 116, 121]               // arrows, page up, page down
 
     func handle(_ e: NSEvent) -> Bool {
+        // While Settings, Shortcuts is recording a key, the key is the new shortcut, never a command.
+        if ShortcutRecorder.shared.recording != nil { return false }
         // The clear keys work whatever has focus and whichever window is in front:
         // they are how an operator takes the screens down in a hurry.
         if !e.modifierFlags.contains(.command), let clear = Self.clearKeys[e.keyCode] {
@@ -501,7 +509,8 @@ struct ShowModeMenuItem: View {
 /// Help > CueScreens Help: the keys an operator uses and where to ask.
 struct HelpView: View {
     private var keys: [(String, String)] { Self.keyRows }
-    @MainActor static let keyRows: [(String, String)] = [
+    /// Follows Settings, Shortcuts: a key changed there is the one listed here.
+    @MainActor static var keyRows: [(String, String)] { [
         ("Right Arrow, Down Arrow, Space", "Next slide"),
         ("Left Arrow, Up Arrow", "Previous slide"),
         ("Command Down Arrow, Command Up Arrow", "Next or previous playlist item"),
@@ -517,9 +526,10 @@ struct HelpView: View {
         ("Command F", "Search the library"),
         ("Double click the top bar", "Zoom the window, as System Settings, Desktop and Dock says"),
         ("Command M", "Minimize the window"),
-        ("Older keys", "Still work: Control Command 1 and 2 (Show, Edit), Command I (Import), Shift Command B (Bible), Option Command 2 (Media Browser)"),
+        ("Older keys", "Still work: Control Command 1 and 2 (Show, Edit), Command I (Import), Shift Command B (Bible), Option Command 2 (Media Browser), unless a command now uses one"),
+        ("Settings, Shortcuts", "Give any menu command a key of your own, or go back to ProPresenter's"),
         ("Command Comma", "Settings"),
-    ]
+    ] }
     /// Help's two pages: the keys an operator uses, and the commands a remote (Companion, a Stream Deck) sends.
     enum Tab: String, CaseIterable { case keys = "Keys", remote = "Remote commands" }
     @Bindable var ui = UIState.shared

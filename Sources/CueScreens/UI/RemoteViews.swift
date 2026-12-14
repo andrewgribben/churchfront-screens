@@ -65,7 +65,7 @@ struct RemoteCommandsHelp: View {
                     GridRow(alignment: .firstTextBaseline) {
                         copyable(e.command, copy: e.examples[0]).frame(width: 250, alignment: .leading)
                         Text(e.does).font(Signal.sans(12)).fixedSize(horizontal: false, vertical: true)
-                        Text(e.key ?? "").font(Signal.sans(11)).foregroundStyle(Signal.inkMuted)
+                        Text(e.key.map(KeyMap.current(forDefault:)) ?? "").font(Signal.sans(11)).foregroundStyle(Signal.inkMuted)
                         Text(e.examples.dropFirst().joined(separator: ", ")).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
                             .fixedSize(horizontal: false, vertical: true)
                     }

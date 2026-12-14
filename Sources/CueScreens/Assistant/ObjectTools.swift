@@ -44,6 +44,7 @@ enum ObjectTools {
         ("serviceTimes", "when the church meets, as {value: [{weekday 1 Sunday to 7, hour, minute}]}: a timer of kind toNextService counts to the next one"),
         ("goLiveSchedule", "the stream going live by the clock, as {value: {warningMinutes (1 to 15, default 2: how long before each the operator window counts down with Cancel and Go live now), entries: [{weekday 1 Sunday to 7, hour, minute, enabled, endsAtTime (false: ends after minutes; true: at endHour:endMinute), minutes, endHour, endMinute}]}}. At the time it goes live to the saved destination; the recording follows through record when streaming. A stream already live is left alone, and only a stream the schedule started is ended. Adding or changing a go-live time asks the operator first; the broadcast tool's status gives the next go-live"),
         ("remote", "remotes (Companion, Stream Deck): state (off, waiting, connected), who is connected, the last remote commands, whether remotes may go live (allowRemoteGoLive, Settings, Control, Network: the one field set_object takes here; true asks the operator first), how to connect, and every remote command and Presentation API request the app answers"),
+        ("shortcuts", "this Mac's menu keys (Settings, Shortcuts; not in the show file): each command with its key, its default (ProPresenter 7's where it has the same command) and whether it was changed. Set {value: {<command>: \"Control Shift K\"}} to give a command a key (Command or Control with a letter, number or punctuation key; a key another command or the Mac uses is refused), {value: {<command>: \"default\"}} to put one back, or {value: {reset_all: true}} for every default. Also the song sections' single keys (verse1 to verse6, chorus1 to chorus3, bridge1 to bridge3, prechorus, tag, intro, ending, outro; ProPresenter's layout by default): {value: {sections: {verse2: \"Q\", tag: \"default\"}}}, one letter or punctuation key with no modifier"),
         ("recording", "this Mac's recording options (not in the show file): {value: {recordWithStream (start a recording when a stream starts, stop it when the stream ends), quality (High 1080p 20 Mbps, Standard 1080p 12 Mbps, Small 720p 5 Mbps; the stream's quality is separate), folder (read only here; the broadcast tool's recordings_folder changes it)}}"),
     ]
     nonisolated static let names = ["get_object", "set_object", "delete_object", "undo"]
@@ -194,6 +195,7 @@ enum ObjectTools {
             guard settings.contains(where: { $0.key == ref }) else { throw AssistantTools.ToolError(message: "Settings: \(settings.map(\.key).joined(separator: ", ")).") }
             if ref == "mix" { return .init(text: text(mix())) }
             if ref == "recording" { return .init(text: text(recording())) }
+            if ref == "shortcuts" { return .init(text: text(shortcuts())) }
             if ref == "remote" { return .init(text: text(RemoteCommands.json())) }
             return .init(text: text(redact(ref, show[ref] ?? NSNull())))
         }
@@ -217,6 +219,21 @@ enum ObjectTools {
         let d = AudioDeck.shared
         return ["music": d.volume, "video": d.videoVolume, "main": d.master,
                 "musicMuted": d.musicMuted, "videoMuted": d.videoMuted, "mainMuted": d.mainMuted]
+    }
+
+    /// This Mac's menu keys, for setting shortcuts.
+    static func shortcuts() -> [String: Any] {
+        ["shortcuts": KeyMap.shortcuts.map { s -> [String: Any] in
+            let d = KeyMap.defaultShortcut(s.command)
+            return ["command": s.command.rawValue, "menu": s.menu, "does": s.does, "key": s.keys, "default": d.keys,
+                    "changed": s.isCustom, "default_is_propresenter": d.proPresenter]
+         },
+         "sections": SectionHotkeys.defaults.map { d -> [String: Any] in
+            let k = SectionHotkeys.key(for: d.section)
+            return ["section": d.section.id, "title": d.section.title, "key": String(k).uppercased(), "default": String(d.key).uppercased(), "changed": k != d.key]
+         },
+         "go_to": "A section key jumps to the next start of that section in the live song (else its first); the live tool's go to <section> and section <name> do the same from a remote.",
+         "fixed": "Not changeable: the clear keys (F1 to F7, F12), arrows and Space, Show mode's number keys, Command M (Minimize) and the Edit menu."]
     }
 
     // MARK: Write
@@ -257,6 +274,39 @@ enum ObjectTools {
             }
             if ref == "remote" {
                 throw AssistantTools.ToolError(message: "remote takes only allowRemoteGoLive (true asks the operator first); ports are in setting control.")
+            }
+            if ref == "shortcuts" {
+                // Kept in this Mac's preferences, as Settings, Shortcuts keeps them.
+                let m = patch as? [String: Any] ?? [:]
+                if m["reset_all"] as? Bool == true { CustomKeys.shared.resetAll() }
+                var changed: [String] = []
+                if let secs = m["sections"] as? [String: Any] {
+                    for (id, v) in secs {
+                        guard let sec = SectionHotkeys.defaults.first(where: { $0.section.id == id.lowercased() })?.section else {
+                            throw AssistantTools.ToolError(message: "No section \(id). Sections: \(SectionHotkeys.defaults.map(\.section.id).joined(separator: ", ")).")
+                        }
+                        guard let words = v as? String else { throw AssistantTools.ToolError(message: "Give \(id) one key, such as \"Q\", or \"default\".") }
+                        if words.lowercased() == "default" || words.lowercased() == "reset" { CustomKeys.shared.setSection(sec, nil); changed.append(id); continue }
+                        guard words.count == 1, let k = words.first else {
+                            throw AssistantTools.ToolError(message: "A section key is one key on its own, such as \"Q\" or \";\".")
+                        }
+                        try SectionHotkeys.setKey(k, for: sec)
+                        changed.append(id)
+                    }
+                }
+                for (name, v) in m where name != "reset_all" && name != "sections" {
+                    guard let c = KeyMap.Command(rawValue: name) else {
+                        throw AssistantTools.ToolError(message: "No command \(name). Commands: \(KeyMap.Command.allCases.map(\.rawValue).joined(separator: ", ")).")
+                    }
+                    guard let words = v as? String else { throw AssistantTools.ToolError(message: "Give \(name) a key in words, such as \"Control Shift K\", or \"default\".") }
+                    if words.lowercased() == "default" || words.lowercased() == "reset" { CustomKeys.shared.set(c, nil); changed.append(name); continue }
+                    guard let combo = KeyMap.Combo(spoken: words) else {
+                        throw AssistantTools.ToolError(message: "\(words) names no key. Write it as Help does: \"Control Shift K\", \"Option Command 5\", \"Command Comma\".")
+                    }
+                    try KeyMap.setKey(combo, for: c)
+                    changed.append(name)
+                }
+                return .init(text: text(shortcuts()), summary: m["reset_all"] as? Bool == true ? "Reset every shortcut" : "Changed shortcuts: \(changed.sorted().joined(separator: ", "))")
             }
             if ref == "recording" {
                 // Kept in this Mac's preferences, beside the recordings folder.
