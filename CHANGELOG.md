@@ -17,6 +17,15 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   version. `build_release.sh` now signs the connector's relay through `make_app.sh`.
 
 ### Added
+- A one-time strip under the top bar says the clear keys now match ProPresenter 7 (F5 clears audio, F6 messages
+  where it used to go to the logo, F7 announcements, F12 the logo). Every key lists them all from the app's one key
+  map; Got it hides the strip on this Mac for good.
+- Show mode's Messages and Timers tabs make a new message or timer in place: New message takes a name and the text
+  (words in {braces} are the blanks), New timer a name and a countdown's minutes, the time to count to, or count up.
+  The rest (a message's look, a timer's cues) keeps Edit's defaults, a link away. Hidden while the Show profile locks
+  the tab.
+- The connector can change Let remotes go live (set_object setting remote, or control, with allowRemoteGoLive).
+  Turning it on asks the operator first; turning it off doesn't. The connector's own stream start still asks too.
 - Help, Remote Commands (also Help's second tab, "help remote commands", and links in Settings, Control): how to
   connect Companion's ProPresenter module and the other ways in, with this library's ports; every text command a
   remote can send, in the words on the buttons, with its F-key and the older words that still work; and the
@@ -29,7 +38,7 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 - Let remotes go live (Settings, Control, Network), off by default: "go live", "stream start" and a stream toggle
   from TCP, UDP, OSC, HTTP or RossTalk are refused with a reason (TCP answers "ERR going live from a remote is off",
   HTTP 403) until the operator turns it on. Ending the stream always works; macros and triggers set up on this Mac,
-  and the Presentation API (which never reached the stream), are unchanged. The connector reads it and can't change it.
+  and the Presentation API (which never reached the stream), are unchanged.
 - Remote words that match the buttons: props <name> (prop, overlay, overlays still work), looks, macros, timers,
   section <name> (group still works), stage message <text> (stage <text> still works). Also settings [page],
   help [remote commands] and edit macro <name>, for remotes and the connector. The connector's get_object setting
