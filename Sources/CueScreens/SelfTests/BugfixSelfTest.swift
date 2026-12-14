@@ -77,6 +77,7 @@ enum BugfixSelfTest {
             await settingsHomesAndRemotes(check)
             await oneTransitionsControl(check)
             await streamPanel(check)
+            await redesignAuditFixes(check)
             await layoutGrammar(check)
             await sharedRightColumn(check)
             itemEditSwitchesMode(check)

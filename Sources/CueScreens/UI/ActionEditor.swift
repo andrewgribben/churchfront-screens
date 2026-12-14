@@ -181,7 +181,7 @@ struct ActionEditor: View {
         case .stream(let on):
             onOffToggle(on, start: "Go live", stop: "End") { action = .stream($0) }
             if on != false {
-                Text("Goes live with no question asked, to the destinations set in the Record tab or Stream setup.")
+                Text("Goes live with no question asked, to the destinations set in the Stream panel's Setup (GO LIVE, Setup).")
                     .foregroundStyle(Signal.inkMuted).fixedSize(horizontal: false, vertical: true)
             }
         case .wait(let s):

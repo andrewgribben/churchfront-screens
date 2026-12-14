@@ -38,7 +38,9 @@ import Foundation
 ///     start recording | stop recording
 ///     stream start|stop|toggle               (going live; OSC /stream/start, /stream/stop, /stream/toggle)
 ///     go live | end stream | start stream | stop stream
-///     ("stream on|off" turns Broadcast mode on or off, as before; it doesn't go live)
+///     ("stream on|off" turns streaming on this Mac on or off, the Stream panel's Turn on; it doesn't go live)
+///     view monitors|service|playlists|media|audio|mixer [on|off|toggle]   (the View menu's switches; ViewCommands)
+///     customize show [done] | screens identify | screens reopen | key <command>
 ///
 /// Going live from a remote needs Settings, Control, Network, "Let remotes go live" (TextCommand.run).
 /// Case insensitive. Names match exactly first, then by prefix; a UUID
@@ -66,6 +68,9 @@ enum CommandParser {
         let words = lower.split(whereSeparator: \.isWhitespace).map(String.init)
         let store = Store.shared
         let live = Live.shared
+
+        // The operator window's switches: view <part> [on|off|toggle], customize show, screens identify|reopen, key <command>.
+        if let a = ViewCommands.parse(head: head, rest: lower) { return a }
 
         switch head {
         case "next", "go":

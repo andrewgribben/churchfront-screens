@@ -6,8 +6,8 @@ import SwiftUI
 /// (recording only), green Live with a Rec badge (both), or Stream failed (with the Rec badge if a recording is still
 /// going). While a scheduled go-live counts down it shows Live in and the time left (and the problem, when going
 /// live couldn't work). A click opens or closes the Stream panel, which does the going live (asking first), the ending,
-/// the recording and the setup; the button itself never starts or stops anything. The Record tab, Control-Command-3,
-/// the stream command and the remotes work as before.
+/// the recording and the setup; the button itself never starts or stops anything. Control-Command-3 (View > Stream),
+/// the stream command and the remotes open the same panel; Show mode's Record gate can lock or hide it.
 struct GoLiveControl: View {
     var b = Broadcast.shared
     var live = Live.shared
@@ -49,7 +49,7 @@ struct GoLiveControl: View {
     }
 
     var body: some View {
-        Button { ui.streamPanel.toggle() } label: { label }
+        Button { ui.toggleStreamPanel() } label: { label }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
             .help(help)

@@ -333,7 +333,7 @@ struct PortInspector: View {
                             }
                         }
                         .fixedSize()
-                        Text("Fill and key pairs and screens split across several ports are set under All screen settings.")
+                        Text("Fill and key pairs and screens split across several ports are set in Settings, Screens, on the Screens tab.")
                             .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
                     }
                 }

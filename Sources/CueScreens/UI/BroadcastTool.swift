@@ -9,11 +9,15 @@ enum BroadcastTools {
     nonisolated(unsafe) static let definitions: [[String: Any]] = [[
         "name": "broadcast", "eager_input_streaming": true,
         "description": """
-            Record or stream a screen (the Stream screen unless another is named). status; record_start and record_stop \
+            Record or stream a screen (the Stream screen unless another is named). The operator does the same in the GO \
+            LIVE panel: the GO LIVE button at the top right of Show and Edit (or live stream live|setup) opens the Stream \
+            panel, whose Live page goes live and ends (asking first), records and shows the recording time and quality, \
+            and whose Setup page holds the destinations, stream key, input and sound; with streaming off on this Mac it \
+            says so and has Turn on. status; record_start and record_stop \
             (a .mov in the recordings folder: Movies/\(LibraryLocation.folderName) unless the operator chose another in Settings, \
             Library and Backups; status gives it, and record_start fails if that folder's drive isn't there); stream_start \
-            and stream_stop (YouTube, Facebook or a custom RTMP address, with the stream key saved in Settings or the Record \
-            tab). destination sets where going live sends (in Broadcast mode too, where it becomes the one destination on); \
+            and stream_stop (YouTube, Facebook or a custom RTMP address, with the stream key saved in the Stream panel's \
+            Setup page). destination sets where going live sends: it becomes the one destination ticked in Stream setup; \
             status gives destination, stream_to (the servers it would send to, never the key) or cant_stream, and while \
             streaming stream_stats (frames in, encoded and dropped, out_kbps) and audio_running (rate, seconds read, \
             failed reads, peak dB). Going live ends only when stream_stop is called. Start a stream only when the operator asks to go live. \

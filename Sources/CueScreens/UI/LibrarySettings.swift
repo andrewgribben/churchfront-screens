@@ -310,7 +310,7 @@ struct GoLiveScheduleEditor: View {
         if !schedule.entries.filter(\.enabled).isEmpty, let problem = b.goLiveProblem {
             Label("Can't go live yet: \(problem)", systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Signal.warning)
         }
-        Text("The stream goes live by itself at these times, to \(b.destinationText) as set in the Record tab, and ends after the length or at the time given. Before each, the main window counts down with Cancel (skips that one time) and Go live now. A stream already live then is left alone, and the schedule only ends a stream it started. \(b.recordWithStream ? "Record when streaming is on, so a recording starts and stops with it." : "Turn on Record when streaming above to record it too.")")
+        Text("The stream goes live by itself at these times, to \(b.destinationText) as set in the Stream panel (GO LIVE, Setup), and ends after the length or at the time given. Before each, the main window counts down with Cancel (skips that one time) and Go live now. A stream already live then is left alone, and the schedule only ends a stream it started. \(b.recordWithStream ? "Record when streaming is on, so a recording starts and stops with it." : "Turn on Record when streaming above to record it too.")")
             .font(.caption).foregroundStyle(.secondary)
     }
 
