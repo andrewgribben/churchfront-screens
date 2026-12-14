@@ -208,6 +208,8 @@ struct Sidebar: View {
 
             HStack {
                 Menu {
+                    Button { NewItems.typeSong() } label: { Label("Type in a song…", systemImage: "keyboard") }
+                    Divider()
                     ForEach(PresentationKind.allCases, id: \.self) { k in
                         Button { newPresentation(k) } label: { Label("New \(k.title)", systemImage: k.icon) }
                     }
@@ -253,7 +255,7 @@ struct Sidebar: View {
             }
             Button { kind.map(newPresentation) ?? newPlaylist() } label: { Image(systemName: "plus").font(.system(size: 10, weight: .semibold)) }
                 .buttonStyle(.plain).foregroundStyle(Signal.inkMuted)
-                .help(kind.map { "New \($0.title.lowercased())" } ?? "New playlist")
+                .help(kind.map { $0 == .song ? "New song from lyrics" : "New \($0.title.lowercased())" } ?? "New playlist")
         }
     }
 
@@ -873,13 +875,34 @@ enum NewItems {
     static var ui: UIState { UIState.shared }
     static var store: Store { Store.shared }
 
+    /// The New Song sheet, for pasting the words.
+    static func pasteSong() { newSong(typeIn: false) }
+    /// The New Song sheet, for typing the song in.
+    static func typeSong() { newSong(typeIn: true) }
+
+    /// The sheet hangs off the operator window, so that window comes to the front (reopened if it was closed)
+    /// and the app is made active first. Otherwise, opened from the menu bar while another of our windows or
+    /// another app was in front, the sheet would appear on a window that stays behind it.
+    private static func newSong(typeIn: Bool) {
+        guard ui.allows(.editLibrary) else { return }
+        OperatorWindow.bringForward()
+        askForSong(typeIn: typeIn)
+    }
+
+    /// Sets the sheet to show, for pasting or typing. An open sheet stays as it is.
+    static func askForSong(typeIn: Bool) {
+        guard !ui.showLyricPaste else { return }
+        ui.newSongTypeIn = typeIn
+        ui.showLyricPaste = true
+    }
+
     /// A new presentation of a type, started the way that type is made:
     /// a song from its lyrics, scripture from the Bible, the rest with the
     /// groups they usually have.
     static func presentation(_ kind: PresentationKind) {
         guard ui.allows(.editLibrary) else { return }
         switch kind {
-        case .song: ui.showLyricPaste = true; return
+        case .song: pasteSong(); return
         case .scripture: ui.showBible = true; return
         default: break
         }

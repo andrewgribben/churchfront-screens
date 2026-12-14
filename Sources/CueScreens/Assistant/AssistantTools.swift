@@ -39,15 +39,18 @@ enum AssistantTools {
             tool("get_presentation", "The full slides of one presentation, in play order, with group names, labels, notes and media. detail: true adds each slide's id, section id, chords and cues (actions, as edit_slides takes them) and the full background.",
                  ["presentation": ["type": "string", "description": "Id or name"], "detail": ["type": "boolean"]], ["presentation"]),
             tool("search_library", "Find presentations whose name or slide text contains the query.", ["query": str], ["query"]),
-            tool("create_presentation", "Make a new song, sermon, announcement loop or scripture presentation. Keep lyric slides to two to four short lines. Returns its id.",
+            tool("create_presentation", "Make a new song, sermon, announcement loop or scripture presentation. Keep lyric slides to two to four short lines. Returns its id. For a song the operator pasted words for, give lyrics (exactly as given) instead of groups: the app finds the sections (Verse 1, Chorus, Bridge), splits the slides, drops end punctuation and makes the arrangement. When a song of that name is already in the library it returns that one instead, unless duplicate is true.",
                  ["name": str,
                   "kind": ["type": "string", "enum": PresentationKind.allCases.map(\.rawValue)],
                   "theme": ["type": "string", "description": "Theme id or name; the default fits the kind"],
                   "groups": groups,
                   "arrangement": ["type": "array", "items": str, "description": "Group names in the order they are sung, repeats allowed"],
                   "loop": ["type": "boolean", "description": "Loop back to the start (announcements)"],
-                  "ccli_song_number": str, "author": str],
-                 ["name", "kind", "groups"]),
+                  "ccli_song_number": str, "author": str,
+                  "lyrics": ["type": "string", "description": "Song: the operator's pasted words, exactly as given (section names optional); the app builds the slides"],
+                  "lines_per_slide": ["type": "integer", "description": "With lyrics: most lines on a slide (2 to 4); left out, the app picks"],
+                  "duplicate": ["type": "boolean", "description": "With lyrics: make it even when the library has a song of that name"]],
+                 ["name", "kind"]),
             tool("update_presentation", "Change a presentation. Any field given replaces the old one. Groups are the song's sections as written, once each (get_presentation lists them); a group keeps its identity when its name or id is unchanged, so fixing words keeps every saved arrangement. A removed group leaves the arrangements; a new one is in none until an arrangement places it.",
                  ["presentation": str, "name": str,
                   "kind": ["type": "string", "enum": PresentationKind.allCases.map(\.rawValue)],
@@ -249,8 +252,27 @@ enum AssistantTools {
                 return Outcome(text: json(hits.map { ["id": $0.id.uuidString, "name": $0.name, "kind": $0.kind.rawValue] }))
             case "create_presentation":
                 var p = Presentation(name: input["name"] as? String ?? "Untitled", kind: PresentationKind(rawValue: input["kind"] as? String ?? "") ?? .other)
+                let pasted = (input["lyrics"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if !pasted.isEmpty {
+                    // Pasted words, laid out by the app; a song already in the library is reused, not copied.
+                    let shaped = SongShaper.shape(pasted, maxLines: input["lines_per_slide"] as? Int ?? 0)
+                    let given = (input["name"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+                    let song = SongShaper.song(shaped.text, name: given.isEmpty ? shaped.title : given, ccli: shaped.ccli)
+                    if input["duplicate"] as? Bool != true, let have = SongShaper.inLibrary(song.name).first {
+                        UIState.shared.presentationID = have.id
+                        return Outcome(text: json(["id": have.id.uuidString, "already_in_library": true, "name": have.name,
+                                                   "note": "The library already has this song, so nothing new was made. Pass duplicate: true for a second copy."]),
+                                       summary: "\(have.name) is already in the library")
+                    }
+                    p.name = song.name
+                    p.groups = song.groups; p.arrangements = song.arrangements; p.arrangementID = song.arrangementID
+                    p.ccli = song.ccli; p.kind = .song
+                } else if input["groups"] == nil {
+                    throw ToolError(message: "Give groups, or for a song the pasted lyrics.")
+                } else {
+                    p.groups = groups(input["groups"], keeping: [])
+                }
                 p.themeID = theme(input["theme"])?.id   // none given: follows the type
-                p.groups = groups(input["groups"], keeping: [])
                 if let arr = input["arrangement"] as? [String] { setArrangement(&p, arr) }
                 p.loops = input["loop"] as? Bool ?? (p.kind == .announcement)
                 if let n = input["ccli_song_number"] as? String { p.ccli.songNumber = n }

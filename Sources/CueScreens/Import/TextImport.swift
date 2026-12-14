@@ -56,43 +56,51 @@ enum TextImport {
         var lines = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
             .components(separatedBy: "\n")
         var name = title
-        var ccli = CCLIInfo()
-
-        if let ci = lines.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("ccli song") }) {
-            let footer = lines[ci...].map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-            ccli.songNumber = footer[0].filter(\.isNumber)
-            for l in footer.dropFirst() {
-                let low = l.lowercased()
-                if low.hasPrefix("ccli licen") || low.hasPrefix("for use solely") { continue }
-                if l.hasPrefix("©") || low.hasPrefix("(c)") || low.hasPrefix("copyright") {
-                    var rest = l
-                    for pre in ["©", "(c)", "(C)", "Copyright", "copyright"] where rest.hasPrefix(pre) {
-                        rest = String(rest.dropFirst(pre.count))
-                    }
-                    rest = rest.trimmingCharacters(in: .whitespaces)
-                    if let y = rest.split(separator: " ").first, y.count == 4, Int(y) != nil {
-                        ccli.copyrightYear = String(y)
-                        ccli.publisher = rest.dropFirst(4).trimmingCharacters(in: .whitespaces)
-                    } else {
-                        ccli.publisher = rest
-                    }
-                } else if ccli.author.isEmpty {
-                    ccli.author = l
-                }
-            }
-            lines = Array(lines[..<ci])
-            // SongSelect puts the title first, alone above a blank line.
-            if let first = lines.firstIndex(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }),
-               LyricParser.sectionName(lines[first]) == nil,
-               first + 1 < lines.count, lines[first + 1].trimmingCharacters(in: .whitespaces).isEmpty {
-                name = lines[first].trimmingCharacters(in: .whitespaces)
-                lines.removeSubrange(0...first)
-            }
-        }
+        let ccli = songSelectFooter(&lines, title: &name)
         var p = Presentation(name: name, kind: .song, groups: LyricParser.parse(lines.joined(separator: "\n")))
         p.ccli = ccli
         p.themeID = nil   // follows its type's theme
         return p
+    }
+
+    /// A SongSelect lyrics file's end ("CCLI Song #", the writers, the copyright and licence lines): takes it
+    /// off `lines` and returns what it says. When there is one, a title alone on the first line (above a
+    /// blank line) is taken off too and put in `title`.
+    static func songSelectFooter(_ lines: inout [String], title: inout String) -> CCLIInfo {
+        var ccli = CCLIInfo()
+        guard let ci = lines.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("ccli song") }) else {
+            return ccli
+        }
+        let footer = lines[ci...].map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        ccli.songNumber = footer[0].filter(\.isNumber)
+        for l in footer.dropFirst() {
+            let low = l.lowercased()
+            if low.hasPrefix("ccli licen") || low.hasPrefix("for use solely") { continue }
+            if l.hasPrefix("©") || low.hasPrefix("(c)") || low.hasPrefix("copyright") {
+                var rest = l
+                for pre in ["©", "(c)", "(C)", "Copyright", "copyright"] where rest.hasPrefix(pre) {
+                    rest = String(rest.dropFirst(pre.count))
+                }
+                rest = rest.trimmingCharacters(in: .whitespaces)
+                if let y = rest.split(separator: " ").first, y.count == 4, Int(y) != nil {
+                    ccli.copyrightYear = String(y)
+                    ccli.publisher = rest.dropFirst(4).trimmingCharacters(in: .whitespaces)
+                } else {
+                    ccli.publisher = rest
+                }
+            } else if ccli.author.isEmpty {
+                ccli.author = l
+            }
+        }
+        lines = Array(lines[..<ci])
+        // SongSelect puts the title first, alone above a blank line.
+        if let first = lines.firstIndex(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }),
+           LyricParser.sectionName(lines[first]) == nil,
+           first + 1 < lines.count, lines[first + 1].trimmingCharacters(in: .whitespaces).isEmpty {
+            title = lines[first].trimmingCharacters(in: .whitespaces)
+            lines.removeSubrange(0...first)
+        }
+        return ccli
     }
 
     // MARK: ChordPro

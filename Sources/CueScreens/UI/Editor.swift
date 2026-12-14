@@ -858,54 +858,6 @@ func pickFile(images: Bool = false) -> String? {
     return panel.runModal() == .OK ? panel.url?.path : nil
 }
 
-// MARK: - New song from pasted lyrics
-
-struct LyricPasteSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    var store = Store.shared
-    @State private var name = ""
-    @State private var text = ""
-    @State private var lines = 2
-    @State private var ccli = ""
-    @State private var author = ""
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("New song from lyrics").font(Brand.font(18, .bold))
-            TextField("Song title", text: $name).textFieldStyle(.roundedBorder)
-            HStack {
-                TextField("CCLI song number", text: $ccli).textFieldStyle(.roundedBorder)
-                TextField("Author", text: $author).textFieldStyle(.roundedBorder)
-            }
-            Text("Paste the lyrics. Section names like [Verse 1] or Chorus on their own line start a group.")
-                .font(Brand.font(12)).foregroundStyle(Brand.dim)
-            TextEditor(text: $text).font(.custom("Figtree", size: 14)).frame(minHeight: 280)
-                .scrollContentBackground(.hidden).padding(6).background(RoundedRectangle(cornerRadius: 6).fill(Brand.raised))
-            HStack {
-                Picker("Lines per slide", selection: $lines) {
-                    Text("As written").tag(0)
-                    ForEach(1...6, id: \.self) { Text("\($0)").tag($0) }
-                }.frame(width: 220)
-                let groups = LyricParser.parse(text, linesPerSlide: lines)
-                Text("\(groups.count) groups, \(groups.reduce(0) { $0 + $1.slides.count }) slides").font(Brand.font(12)).foregroundStyle(Brand.dim)
-                Spacer()
-                Button("Cancel") { dismiss() }
-                Button("Create") {
-                    var p = Presentation(name: name.isEmpty ? "Untitled Song" : name, kind: .song, groups: groups)
-                    p.ccli.songNumber = ccli; p.ccli.author = author
-                    store.update(p)
-                    UIState.shared.presentationID = p.id
-                    UIState.shared.playlistID = nil
-                    dismiss()
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-        }
-        .padding(20).frame(width: 620)
-    }
-}
-
 /// The build for every slide of the presentation, from the editor's header: the theme's, none, or its own.
 /// A slide can still have its own on its Build card.
 struct PresentationBuildButton: View {
