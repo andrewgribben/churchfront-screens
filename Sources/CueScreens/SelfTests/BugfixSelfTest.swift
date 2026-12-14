@@ -5,6 +5,7 @@ import AppKit
 import CoreImage
 import AVFoundation
 import Network
+import SwiftUI
 
 /// Regression checks: CUESCREENS_BUGFIXTEST=<report.json> (or 1, which
 /// writes bugfix-report.json in the library) on a throwaway library (CUESCREENS_LIBRARY). Writes every
@@ -43,6 +44,7 @@ enum BugfixSelfTest {
             await compatibility(check)
             cameraFormats(check)
             await sharedCameras(check)
+            await stageCameraTiles(check)
             r["failed"] = r.filter { ($0.value as? Bool) == false }.map(\.key).sorted()
             Store.shared.saveNow()
             if let d = try? JSONSerialization.data(withJSONObject: r, options: [.prettyPrinted, .sortedKeys]) {
@@ -1063,6 +1065,57 @@ enum BugfixSelfTest {
         Live.shared.playOnCanvas(cid, nil)
         try? await Task.sleep(nanoseconds: 1_000_000_000 + UInt64(max(0, Store.shared.show.mediaTransition.seconds) * 1_000_000_000))
         check("241.canvasLetGo", CameraCaptures.existing("test:canvas")?.holders == 0)
+    }
+
+    /// A stage layout's camera tiles: saved, held by a stage output while it shows them, and cut through the
+    /// drawn picture so the camera's frames show under it.
+    @MainActor private static func stageCameraTiles(_ check: (String, Bool) -> Void) async {
+        let store = Store.shared
+        var layout = StageLayout(name: "Camera Tile Test")
+        var tile = StageItem(kind: .camera, box: Box(x: 960, y: 0, w: 960, h: 540))
+        tile.cameraID = "test:tile"
+        layout.items = [StageItem(kind: .clock, box: Box(x: 0, y: 600, w: 600, h: 200)), tile]
+        layout.background = RGBA(r: 0.2, g: 0.2, b: 0.2, a: 1)
+        let data = try? JSONEncoder().encode(layout)
+        let back = data.flatMap { try? JSONDecoder().decode(StageLayout.self, from: $0) }
+        check("242.saved", back?.items.last?.kind == .camera && back?.items.last?.cameraID == "test:tile")
+        check("242.tiles", FrameCompositor.cameraTiles(layout).map { $0.0 } == ["test:tile"])
+        store.editShow { $0.stageLayouts.append(layout) }
+        // The drawn picture has a hole where the camera goes, and the background everywhere else.
+        if let cg = FrameCompositor.drawForTest(AnyView(OverlayStage(layoutID: layout.id)), scale: 0.25) {
+            func alpha(_ x: Int, _ y: Int) -> UInt8 {
+                var px = [UInt8](repeating: 0, count: 4)
+                let ctx = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                ctx?.draw(cg, in: CGRect(x: -x, y: -(cg.height - 1 - y), width: cg.width, height: cg.height))
+                return px[3]
+            }
+            check("242.hole", alpha(cg.width * 3 / 4, cg.height / 4) == 0 && alpha(cg.width / 4, cg.height / 8) == 255)
+        } else {
+            check("242.hole", false)
+        }
+        // A stage screen's output holds the camera while it shows the layout.
+        var screen = ScreenConfig(name: "Camera Tile Stage")
+        screen.role = .stage
+        screen.stageLayoutID = layout.id
+        store.editShow { $0.screens.append(screen) }
+        Live.shared.stageLayouts[screen.id] = layout.id
+        // Counted against what already holds it: with Show mode left on in this build's saved settings, the main
+        // window's live preview of the new stage screen holds the camera too (as it should), so the output's own
+        // hold is the difference.
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        let before = CameraCaptures.existing("test:tile")?.holders ?? 0
+        let c = FrameCompositor(screenID: screen.id, width: 320, height: 180, frameRate: 30, keying: false)
+        c.start()
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        check("242.outputHolds", (CameraCaptures.existing("test:tile")?.holders ?? 0) == before + 1)
+        c.stop()
+        check("242.outputLetsGo", (CameraCaptures.existing("test:tile")?.holders ?? 0) == before)
+        Live.shared.stageLayouts[screen.id] = nil
+        store.editShow { sh in sh.screens.removeAll { $0.id == screen.id }; sh.stageLayouts.removeAll { $0.id == layout.id } }
+        // With the screen gone, nothing (a preview included) still holds its camera.
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        check("242.nothingLeftHolding", (CameraCaptures.existing("test:tile")?.holders ?? 0) == 0)
     }
 }
 #endif

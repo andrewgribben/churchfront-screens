@@ -687,6 +687,7 @@ enum StageItemKind: String, Codable, CaseIterable {
     case currentSlide, nextSlide, currentText, nextText, notes, clock, timer
     case stageMessage, groupName, nextGroup, playlistItem, videoCountdown, playback
     case screen                          // another screen's output, for a multiview
+    case camera                          // a camera or capture card, live, for a multiview
     var title: String {
         switch self {
         case .currentSlide: "Current slide"
@@ -703,6 +704,7 @@ enum StageItemKind: String, Codable, CaseIterable {
         case .videoCountdown: "Video countdown"
         case .playback: "Playback (section and time)"
         case .screen: "Screen output"
+        case .camera: "Camera"
         }
     }
 }
@@ -717,6 +719,7 @@ struct StageItem: Codable, Hashable, Identifiable {
     var showChords: Bool = true          // current and next text show chords when the song has them
     var numbers: Bool = false            // Nashville numbers instead of letters
     var screenID: UUID? = nil            // for `.screen`
+    var cameraID: String? = nil          // for `.camera`: the camera's device id
     var chordColor: RGBA? = nil          // chords in their own colour; nil is the accent
     // The look of a stage item, all optional so older layouts draw as before (nil = the built-in default).
     var font: String? = nil              // family; nil is Figtree
@@ -755,6 +758,7 @@ struct StageItem: Codable, Hashable, Identifiable {
         showChords = (try? c.decode(Bool.self, forKey: .showChords)) ?? true
         numbers = (try? c.decode(Bool.self, forKey: .numbers)) ?? false
         screenID = try? c.decode(UUID.self, forKey: .screenID)
+        cameraID = try? c.decode(String.self, forKey: .cameraID)
         chordColor = try? c.decode(RGBA.self, forKey: .chordColor)
         font = try? c.decode(String.self, forKey: .font)
         weight = try? c.decode(Int.self, forKey: .weight)

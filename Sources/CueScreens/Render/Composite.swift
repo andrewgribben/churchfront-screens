@@ -157,7 +157,7 @@ struct StageComposite: View {
             ZStack(alignment: .topLeading) {
                 layout.background.color
                 ForEach(layout.items) { item in
-                    StageItemView(item: item)
+                    StageItemView(item: item, liveFeeds: true)
                         .frame(width: item.box.w, height: item.box.h)
                         .position(x: item.box.x + item.box.w / 2, y: item.box.y + item.box.h / 2)
                 }
@@ -168,11 +168,13 @@ struct StageComposite: View {
 
 struct StageItemView: View {
     var item: StageItem
+    /// Camera tiles show the camera live (a stage screen); off, a labelled stand-in (the designer, previews).
+    var liveFeeds = false
     @State private var live = Live.shared
     @State private var store = Store.shared
 
     /// Clocks, timers and messages sit centred; everything else reads from the top left (unless the item says).
-    private var centredKind: Bool { [.clock, .timer, .stageMessage, .videoCountdown, .screen].contains(item.kind) }
+    private var centredKind: Bool { [.clock, .timer, .stageMessage, .videoCountdown, .screen, .camera].contains(item.kind) }
     private var alignment: Alignment {
         let h = item.hAlign ?? (centredKind ? .center : .leading)
         let v = item.vAlign ?? (centredKind ? .middle : .top)
@@ -210,6 +212,20 @@ struct StageItemView: View {
         case ..<750: .bold
         case ..<850: .heavy
         default: .black
+        }
+    }
+
+    /// A camera tile where the camera doesn't run: its name on dark grey.
+    static func cameraStandIn(_ item: StageItem, size: CGSize) -> some View {
+        let name = item.cameraID.map { CameraFeed.displayName($0) ?? "Camera not connected" } ?? "Choose a camera"
+        return ZStack {
+            Color(white: 0.14)
+            VStack(spacing: 8) {
+                Image(systemName: "video.fill").font(.system(size: min(size.width, size.height) * 0.18))
+                Text(name).font(.system(size: max(14, min(size.width, size.height) * 0.09), weight: .semibold)).lineLimit(2).multilineTextAlignment(.center)
+            }
+            .foregroundStyle(.white.opacity(0.6))
+            .padding(8)
         }
     }
 
@@ -273,6 +289,12 @@ struct StageItemView: View {
         case .screen:
             if let id = item.screenID {
                 FillSourceView(source: .screen(id), size: CGSize(width: item.box.w, height: item.box.h), live: true)
+            }
+        case .camera:
+            if liveFeeds, let id = item.cameraID {
+                CameraLayerView(deviceID: id, holds: true)
+            } else {
+                Self.cameraStandIn(item, size: CGSize(width: item.box.w, height: item.box.h))
             }
         case .playback:
             // From the playback app: where the band is, and what comes next.

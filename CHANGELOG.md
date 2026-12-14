@@ -10,6 +10,9 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   fastest rate up to 60), set on the device's format and frame duration. Settings, Video Inputs (and Setup, Video in)
   picks another size and rate per camera, kept on this Mac. Capture used to ask for a 1080p preset and leave the
   rate to the camera, which ran USB webcams at 30.
+- Camera tiles in stage layouts: a Camera item shows a chosen camera live, so a Multiview can show cameras beside
+  the screens. On NDI and DeckLink stage outputs the camera's frames are laid in every frame under a hole in the
+  drawn picture. Also in get_object and set_object (cameraID).
 
 ### Changed
 - Each camera has one capture session, shared by everything that shows it (the media layer, canvases, object
