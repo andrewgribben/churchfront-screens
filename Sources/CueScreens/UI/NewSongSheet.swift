@@ -336,7 +336,7 @@ enum OperatorWindow {
     /// Makes the app active and puts the operator window in front and key, out of the Dock or reopened if it
     /// was closed, so a sheet opened on it is the front window.
     static func bringForward() {
-        NSApp.activate(ignoringOtherApps: true)
+        AppLaunch.activate()
         guard let w = window, w.isVisible || w.isMiniaturized else { DesignWindow.shared.opener?(id: "main"); return }
         if w.isMiniaturized { w.deminiaturize(nil) }
         w.makeKeyAndOrderFront(nil)
@@ -356,7 +356,7 @@ struct SheetToFront: NSViewRepresentable {
             DispatchQueue.main.async {
                 // Only a sheet on a window: the view drawn on its own (off screen, in a test) is left alone.
                 guard let parent = sheet.sheetParent else { return }
-                NSApp.activate(ignoringOtherApps: true)
+                AppLaunch.activate()
                 if parent.isMiniaturized { parent.deminiaturize(nil) }
                 parent.orderFront(nil)
                 sheet.makeKeyAndOrderFront(nil)

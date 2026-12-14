@@ -273,12 +273,7 @@ struct SlideGrid: View {
         }
     }
 
-    private func edit(_ p: Presentation) {
-        guard ui.allows(.editSlides) else { return }
-        ui.presentationID = p.id
-        if let item { ui.itemIndex = item }
-        ui.editing = true
-    }
+    private func edit(_ p: Presentation) { ui.editPresentation(p.id, item: item) }
 
     /// The order this playlist item plays in: its own arrangement when it has one.
     private func ordered(_ p: Presentation) -> [PlaySlide] { p.playOrder(shownArrangement(p)) }
@@ -449,7 +444,7 @@ struct SlideGrid: View {
                     .help("New slide at the end (Command-V pastes copied slides after the selected one)")
                 }
                 PillButton(title: "Edit") { edit(p) }
-                    .help("Open this presentation in the editor")
+                    .help(ui.showMode ? "Edit this presentation: switches to Edit mode" : "Open this presentation in the editor")
             }
             .padding(.horizontal, 14).frame(height: 46)
             if open {

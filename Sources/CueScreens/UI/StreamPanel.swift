@@ -3,8 +3,9 @@ import AVFoundation
 
 // The Stream panel, for churches where this Mac is the live stream encoder: a camera, capture card or
 // switcher comes in, the stream screen's look puts the graphics over it, and it goes out by RTMP to one or
-// more destinations, with a copy recorded here. Off by default (Settings, Video Inputs); a church with its own
-// encoder sends the Alpha Key to its switcher instead. The panel opens over the right column of Show or Edit
+// more destinations, with a copy recorded here. Off by default (Settings, Video Inputs, or Turn on here); a church
+// with its own encoder sends the Alpha Key to its switcher instead. Off, the pages still show, under a line saying so.
+// The panel opens beside the right column of Show or Edit, or over it on a narrow window
 // (the Go live button at the far right of the top bar, Control-Command-3, View > Stream, or the stream command), so the slides and monitors stay in
 // view while the stream runs. Closing it changes nothing about the stream.
 
@@ -18,17 +19,10 @@ struct StreamPanel: View {
         VStack(spacing: 0) {
             header
             Hairline()
+            // Streaming off on this Mac still shows both pages, so every option can be seen and set before turning it on.
+            if !b.enabled { offNotice; Hairline() }
             Group {
-                if !b.enabled {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Off on this Mac").font(Signal.sans(15, .bold))
-                        Text("Turn it on when this Mac should encode the live stream itself. With a dedicated encoder, leave it off and send the Alpha Key to your switcher.")
-                            .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
-                        Button("Turn on Stream") { b.enabled = true; ui.broadcastPage = .setup }
-                        Spacer()
-                    }
-                    .padding(16)
-                } else if ui.broadcastPage == .live {
+                if ui.broadcastPage == .live {
                     BroadcastLivePage()
                 } else {
                     BroadcastSetupPage()
@@ -64,15 +58,52 @@ struct StreamPanel: View {
                 .buttonStyle(.plain).help("Close the Stream panel (Control-Command-3). The stream keeps going.")
                 .accessibilityLabel("Close the Stream panel")
             }
-            if b.enabled {
-                Picker("", selection: $ui.broadcastPage) {
-                    ForEach(UIState.BroadcastPage.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .labelsHidden().pickerStyle(.segmented)
-            }
+            pageTabs
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
         .background(Signal.chrome)
+    }
+
+    /// Live and Setup, the page shown in the accent fill and outline so it reads at a glance.
+    private var pageTabs: some View {
+        HStack(spacing: 2) {
+            ForEach(UIState.BroadcastPage.allCases, id: \.self) { page in
+                let on = ui.broadcastPage == page
+                Button { ui.broadcastPage = page } label: {
+                    Text(page.rawValue)
+                        .font(Signal.sans(13, on ? .semibold : .medium))
+                        .foregroundStyle(on ? Signal.accent : Signal.inkMuted)
+                        .frame(maxWidth: .infinity).frame(height: 28)
+                        .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(on ? Signal.accentSoft : .clear))
+                        .overlay(RoundedRectangle(cornerRadius: Signal.rSM).strokeBorder(on ? Signal.accent : .clear))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .focusEffectDisabled()
+                .accessibilityLabel("Stream \(page.rawValue)")
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: Signal.rMD).fill(Signal.surfaceSunken))
+        .overlay(RoundedRectangle(cornerRadius: Signal.rMD).stroke(Signal.line))
+    }
+
+    /// Streaming off on this Mac: one line and the switch to turn it on, above the pages rather than instead of them.
+    private var offNotice: some View {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Streaming is off on this Mac").font(Signal.sans(13, .semibold))
+                Text("Turn it on when this Mac encodes the stream. With a separate encoder, leave it off and key the Alpha output.")
+                    .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Button("Turn on") { b.enabled = true }
+                .help("Turn on streaming from this Mac (Settings, Video inputs has the same switch)")
+                .accessibilityLabel("Turn on Stream")
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(Signal.warning.opacity(0.12))
     }
 
     private func revealRecordings() {
@@ -261,6 +292,8 @@ struct BroadcastSetupPage: View {
                 destinationsPanel
                 encoderPanel
                 soundPanel
+                recordingPanel
+                remotesPanel
             }
             .padding(16)
         }
@@ -412,5 +445,56 @@ struct BroadcastSetupPage: View {
                     .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    /// Record when streaming, the recording's quality and its folder: the same settings as Settings, Library and
+    /// backups, kept on this Mac.
+    private var recordingPanel: some View {
+        KitPanel(title: "Recording") {
+            VStack(alignment: .leading, spacing: 12) {
+                Toggle("Record when streaming", isOn: Binding(get: { b.recordWithStream }, set: { b.recordWithStream = $0 }))
+                    .toggleStyle(.switch).controlSize(.small).font(Signal.sans(12))
+                    .help("Going live starts a recording too, and ending the stream stops it. A recording already running is left alone.")
+                FieldRow("Quality") {
+                    Picker("", selection: Binding(get: { b.recordQuality }, set: { b.recordQuality = $0 })) {
+                        ForEach(Broadcast.RecordQuality.allCases) { q in Text("\(q.rawValue): \(q.text)").tag(q) }
+                    }
+                    .labelsHidden().disabled(b.recording)
+                    .help(b.recording ? "Stop recording before changing its quality." : b.recordQuality.about)
+                }
+                FieldRow("Folder") {
+                    Text(LibraryLocation.recordingsFolder.path).font(Signal.sans(11)).lineLimit(1).truncationMode(.middle)
+                        .foregroundStyle(LibraryLocation.recordingsFolderMissing ? Signal.warning : Signal.inkMuted)
+                        .help(LibraryLocation.recordingsFolder.path)
+                }
+                HStack(spacing: 12) {
+                    Button("Change folder or schedule…") { UIState.shared.openSettings(.library) }
+                        .buttonStyle(.signalLink)
+                        .help("Settings, Library and backups: the recordings folder and going live by the clock")
+                }
+                Text("This is the file on disk; the stream's quality is under Encoder.")
+                    .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    @State private var askRemoteGoLive = false
+
+    /// Let remotes go live: the same switch as Settings, Control, Network. Turning it on asks first.
+    private var remotesPanel: some View {
+        KitPanel(title: "Remotes") {
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle("Let remotes go live", isOn: Binding(get: { store.show.control.allowRemoteGoLive }, set: { on in
+                    if on { askRemoteGoLive = true } else { store.editShow { $0.control.allowRemoteGoLive = false } }
+                }))
+                .toggleStyle(.switch).controlSize(.small).font(Signal.sans(12))
+                Text("Off, a Stream Deck or Companion \"go live\" is refused, so a mis-pressed key can't start the stream. Ending it always works.")
+                    .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .confirmationDialog("Let remotes go live?", isPresented: $askRemoteGoLive) {
+            Button("Let remotes go live") { store.editShow { $0.control.allowRemoteGoLive = true } }
+        } message: { Text("A Stream Deck, Companion or the phone remote can then start the stream without asking here.") }
     }
 }

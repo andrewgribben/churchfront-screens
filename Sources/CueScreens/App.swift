@@ -73,7 +73,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A write to a pipe or socket whose reader has gone (ffmpeg that failed) returns an error here instead of
         // ending the app, as the screens engine already does.
         signal(SIGPIPE, SIG_IGN)
-        NSApp.setActivationPolicy(.regular)
+        // A self-test run or test copy (any CUESCREENS_*TEST variable) stays out of the Dock, Command-Tab and the
+        // operator's way: an accessory app that never brings itself forward (AppLaunch.activate).
+        NSApp.setActivationPolicy(AppLaunch.isTestCopy(ProcessInfo.processInfo.environment) ? .accessory : .regular)
         MainActor.assumeIsolated {
             _ = Store.shared
             ScreensEngineLink.shared.start()        // before the outputs: the engine draws them
@@ -472,6 +474,12 @@ enum AppLaunch {
         guard !isTestCopy(ProcessInfo.processInfo.environment) else { return }
         ControlServicesHook.start()
         MCPBridge.shared.start()
+    }
+
+    /// Brings the app forward, except in a self-test run or test copy, which never takes the screen from the operator.
+    static func activate() {
+        guard !isTestCopy(ProcessInfo.processInfo.environment) else { return }
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     /// True when the environment names any CUESCREENS_*TEST variable, or CUESCREENS_SNAPSHOT (the same rule as

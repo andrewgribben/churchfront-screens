@@ -254,6 +254,17 @@ enum DesignSelfTest {
         await capture(MainView(), big, "st4-edit-stream-panel-closed")
         bc.enabled = false; ui.streamPanel = true
         await capture(MainView(), big, "st5-stream-panel-off-on-this-mac")
+        ui.broadcastPage = .setup
+        await capture(MainView(), big, "st5b-stream-panel-off-setup")
+        // The whole Setup page, Recording and Remotes included, and the panel beside the slide editor in Edit.
+        bc.enabled = true
+        await capture(StreamPanel(), CGSize(width: StreamPanel.width, height: 2700), "st10-stream-setup-whole")
+        let wasEditing = ui.editing, wasPresentation = ui.presentationID
+        if let p = store.presentations.first {
+            ui.showMode = false; ui.editTab = .slides; ui.presentationID = p.id; ui.editing = true; ui.broadcastPage = .live
+            await capture(MainView(), big, "st11-edit-editor-beside-stream-panel")
+        }
+        ui.editing = wasEditing; ui.presentationID = wasPresentation
         // GO LIVE in each state, with Remote for comparison, drawn as previews (nothing goes live).
         await capture(HStack(spacing: 12) {
             GoLiveControl(); GoLiveControl(preview: .live); GoLiveControl(preview: .liveRecording); GoLiveControl(preview: .recording)
