@@ -62,23 +62,10 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   - Self-tests: the bugfix suite checks the type scale, that the selection and primary fill stay blue and that
     Go live is green while live. `CUESCREENS_VISUALTEST=<dir>` draws Show, Edit, Design, each Settings page and
     Stream to PNGs.
-- Stream is a panel, not a mode. On a Mac that encodes the stream, a Stream button in the top bar (or
-  Control-Command-3, or "Open the Stream panel" in the GO LIVE popover) opens it over the right column of Show or
-  Edit, so the slides and monitors stay in view while it runs. It holds everything Stream mode had: the Live page
-  (preview, Go live and End broadcast, Record, bitrate, dropped frames, destinations, graphics on the stream, stream
-  sound), the Setup page (input and stream screen, destinations and keys, encoder, sound) and the recordings folder.
-  Closing it (the close button, Escape, the key again or "stream close") leaves the stream and recording running. The
-  mode switch has two modes, Show and Edit. The GO LIVE button stays first in the top bar, green with the stream's
-  state. The panel's Go live button now asks first, as the GO LIVE popover does (Stream mode's went live at once).
-  Old ways to Stream still work: "stream", "stream live", "stream setup" and "broadcast" open the panel on that page,
-  Control-Command-3 is in the View menu on every Mac (with streaming off the panel says how to turn it on), and a
-  window last left in Stream mode opens in Show with the panel open. The connector's status shows whether the panel
-  is open (`stream_panel`). From the UX review's "two modes and one Settings, with Stream as a panel".
-- Stream is a panel, not a mode, and GO LIVE opens it. One GO LIVE button sits at the top right, left of Remote and
-  Outputs, in every mode; it turns on-air red with LIVE and the time when live (red means on air; it was green), shows REC, STREAM FAILED and a scheduled
-- Stream is a panel, not a mode, and GO LIVE opens it. One GO LIVE button is the last control at the far right of the top
-  bar, in every mode, directly above the panel it opens (the clock and Settings now sit just left of it); it turns on-air red with LIVE and the time when live (red means on air; it was green), shows REC, STREAM FAILED and a scheduled
-  LIVE IN countdown as before, and a click opens or closes the Stream panel instead of a popover. The panel opens over
+- Stream is a panel, not a mode, and GO LIVE opens it. One GO LIVE button is the last control at the far right of
+  the top bar, in every mode, directly above the panel it opens (Settings and the clock now sit just left of it). It
+  turns green with Live and the time while live (`Signal.live`), shows Rec, STREAM FAILED and a
+  scheduled LIVE IN countdown as before, and a click opens or closes the Stream panel instead of a popover. The panel opens over
   the right column of Show or Edit, so the slides and monitors stay in view, and holds everything Stream mode had: the
   Live page (preview, Go live and End broadcast, Record, bitrate, dropped frames, destinations, graphics on the stream,
   stream sound, and a stream failure to dismiss), the Setup page (input and stream screen, destinations and keys,
