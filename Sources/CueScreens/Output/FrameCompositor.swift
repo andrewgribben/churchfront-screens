@@ -614,7 +614,11 @@ private final class OverlayRenderer {
                 if own { CanvasPlayers.shared.prepare(m.path); mediaPicture = c.keying ? nil : .canvas(.loop(m.path), canvas, part) }
                 else if let slot = MediaDeck.shared.slotIfShowing(m) { mediaPicture = c.keying ? nil : .canvas(.feed(slot.feed), canvas, part) }
             case .image:
-                if let img = ImageCache.shared.image(m.path), let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                // An adjusted picture is fitted, moved and coloured across the whole canvas first (it then has the
+                // canvas's shape, so placing it crops nothing); a plain one fills the canvas as it is.
+                let still = CanvasCompositing.adjustedStill(m, part: part, scale: CanvasCompositing.stillScale(part.canvasDesignSize(), upTo: scale))
+                    ?? ImageCache.shared.image(m.path)
+                if let img = still, let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) {
                     mediaPicture = .canvas(.still(CIImage(cgImage: cg)), canvas, part)
                 }
             case .color:
