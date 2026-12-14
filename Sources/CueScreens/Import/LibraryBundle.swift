@@ -629,6 +629,7 @@ extension Action {
     mutating func mapPaths(_ f: (String) -> String) {
         switch self {
         case .playMedia(var m): m.mapPaths(f); self = .playMedia(m)
+        case .playVideoInput(var m): m.mapPaths(f); self = .playVideoInput(m)
         case .canvasMedia(let c, var m): m.mapPaths(f); self = .canvasMedia(canvas: c, media: m)
         default: break
         }

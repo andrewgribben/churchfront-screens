@@ -23,7 +23,7 @@ enum ConnectorTools {
             ["name": name, "description": description, "input_schema": ["type": "object", "properties": props, "required": required]]
         }
         return [
-            tool("get_now", "What the operator has open and what's on the screens right now: the open presentation and selected slide (\"this slide\"), the playlist and item, the live and next slide, media, music, look and timers. Small; use it before get_show for anything about \"this\" or \"now\".", [:]),
+            tool("get_now", "What the operator has open and what's on the screens right now: the open presentation and selected slide (\"this slide\"), the playlist and item, the live and next slide, media, the video input layer (its source and the screens showing it), music, look and timers. Small; use it before get_show for anything about \"this\" or \"now\".", [:]),
             tool("batch", "Run several tool calls in one, in order, as one undo step: {calls: [{tool, input}, ...]}. Stops at the first error unless keep_going. Use it for a run of edits, and to run setup tools (setup_tools lists them).",
                  ["calls": ["type": "array", "items": ["type": "object", "properties": [
                     "tool": ["type": "string"], "input": ["type": "object"]], "required": ["tool"]]],

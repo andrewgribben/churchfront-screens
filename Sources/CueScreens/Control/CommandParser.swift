@@ -8,7 +8,9 @@ import Foundation
 ///     clear [all] | clear slide|media|props|messages|announcements|logo|stage
 ///     logo
 ///     bible <reference>                      (KJV slides, first one shown)
-///     camera [name]                          (a live video input on the media layer)
+///     camera [name] | ndi [source]           (a live source on the video input layer; add "on media" for the media layer)
+///     window <app>                           (another app's window on the media layer; add "on input" for the video input layer)
+///     clear input                            (the video input layer; also "clear video input", "clear camera")
 ///     look <name> (or mode)   macro <name>   overlay <name> (or prop, toggles)
 ///     message <name> key=value;key=value     (one token: message <name> <value>)
 ///     hide message | hide stage
@@ -70,6 +72,7 @@ enum CommandParser {
             case "", "all", "everything": return [.clearAll]
             case "slide", "slides", "text", "lyrics": return [.clear(.slide)]
             case "media", "video", "background": return [.clear(.media)]
+            case "input", "video input", "videoinput", "video_input", "camera", "cameras", "inputs", "video inputs": return [.clear(.videoInput)]
             case "audio", "music": return [.stopAudio]      // the music only; video and pictures stay
             case "props", "prop", "overlays", "overlay": return [.clear(.props)]
             case "messages", "message": return [.clear(.messages)]
@@ -130,15 +133,13 @@ enum CommandParser {
             let slide = parts.count > itemAt + 3 ? (Int(parts[itemAt + 3]) ?? 1) : 1
             guard let pl = find(store.show.playlists, name, name: \.name, id: \.id), n <= pl.items.count, slide >= 1 else { return [] }
             return [.triggerPlaylistItem(playlist: pl.id, item: n - 1, slide: slide - 1)]
-        case "ndi":
-            // ndi [source]: an NDI source on the media layer
-            return (try? AssistantTools.mediaRef("ndi " + rest)).map { [.playMedia($0)] } ?? []
-        case "window", "app":
-            // window <app>: another app's window on the media layer
-            return (try? AssistantTools.mediaRef("window " + rest)).map { [.playMedia($0)] } ?? []
-        case "camera", "input":
-            // camera [name]: a live video input on the media layer
-            return (try? AssistantTools.mediaRef("camera " + rest)).map { [.playMedia($0)] } ?? []
+        case "ndi", "camera", "input", "window", "app":
+            // camera [name] and ndi [source] go on the video input layer, under the media, where Clear All leaves
+            // them; window <app> goes on the media layer. "on media" or "on input" at the end picks the layer.
+            let kind = head == "ndi" ? "ndi" : (head == "window" || head == "app") ? "window" : "camera"
+            let (source, layer) = layerSuffix(rest)
+            let input = layer.map { $0 == .videoInput } ?? (kind != "window")
+            return (try? AssistantTools.mediaRef(kind + " " + source)).map { [input ? .playVideoInput($0) : .playMedia($0)] } ?? []
         case "look", "mode":
             return find(store.show.looks, rest, name: \.name, id: \.id).map { [.setLook($0.id)] } ?? []
         case "macro":
@@ -342,6 +343,14 @@ enum CommandParser {
         }
         return [.showMessage(def.id, values)]
     }
+
+    /// "<source> on media" or "<source> on input": the source, and the layer asked for (nil when none was).
+    static func layerSuffix(_ rest: String) -> (String, Layer?) {
+        let pattern = #"(?:^|\s+)(?:on|to)\s+(?:the\s+)?(media|(?:video\s+)?input)(?:\s+layer)?$"#
+        guard let r = rest.range(of: pattern, options: [.regularExpression, .caseInsensitive]) else { return (rest, nil) }
+        let layer: Layer = rest[r].lowercased().contains("media") ? .media : .videoInput
+        return (String(rest[..<r.lowerBound]).trimmingCharacters(in: .whitespaces), layer)
+    }
 }
 
 /// The path every incoming line of text takes: a text mapping first, then
@@ -357,7 +366,7 @@ enum TextCommand {
     /// worded, so "go to camera", a media bin item that is a window, or a canvas command are refused alike.
     static func capturesThisMac(_ a: Action) -> Bool {
         switch a {
-        case .playMedia(let m): return m.kind == .window || m.kind == .camera
+        case .playMedia(let m), .playVideoInput(let m): return m.kind == .window || m.kind == .camera
         case .canvasMedia(_, let m): return m.map { $0.kind == .window || $0.kind == .camera } ?? false
         default: return false
         }

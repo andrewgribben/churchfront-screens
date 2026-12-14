@@ -6,6 +6,27 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- A Video input layer at the bottom of the stack (video input, media, slide, announcements, overlays, messages)
+  for a live camera, NDI source or window. Anything on the media layer (a slide's background, a video, the logo)
+  covers it, and it shows through again when the media layer is cleared, with the media layer's fades. Clear All
+  and Clear to logo leave it running, so the stream's camera stays up through a clear; the setting "Clear All
+  clears this layer" (Settings, Looks, and the look inspector in Edit mode) is off by default. Under Clear to
+  logo the camera keeps running behind the logo and shows when the logo is cleared. The layer has its own Clear
+  button (Input) in the clear panel and Video input in the clear bar, and on the web remote.
+- Looks choose per screen whether the video input shows (a Video input column, and `video` in set_look's layers),
+  so the stream can show the camera while the projector doesn't. Looks saved before this show the video input
+  wherever they showed media, which is where a camera used to play; untick it for screens that shouldn't show
+  the camera. A song on a words-only key leaves the video input out with the media.
+- Commands: `camera [name]` and `ndi [source]` put the source on the video input layer; add `on media` to use the
+  media layer as before. `window <app>` stays on the media layer (`on input` moves it). `clear input` (also
+  `clear video input`, `clear camera`) clears the layer; `clear video` still clears the media layer. The
+  presentation API's `clear/layer/video_input` now clears the video input layer. A new action, Video input, puts
+  a camera or source on the layer from a macro or slide.
+- Clicking a camera or NDI source in the media bin's Cameras and inputs puts it on the video input layer; its menu
+  has Play on the media layer. A camera on both layers, or on a stage tile, still runs one shared capture.
+- Assistant and connector: get_now and get_show's live state show the video input's source, kind and the screens
+  showing it; get_show's screens list each screen's layers; the `clearAllClearsVideoInput` setting; updated
+  live, set_look and set_screen descriptions. The screens engine mirrors the layer.
 - Stage designs and Stage NDI outputs support portrait 1080 × 1920 at 30 fps. Convert an existing design
   with its Canvas picker, then select the matching NDI format in Settings, Video Outputs.
 - Camera formats: each camera runs at the best it offers up to 1080p60 (largest size up to 1920 by 1080, then the
@@ -20,6 +41,11 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 - Each camera has one capture session, shared by everything that shows it (the media layer, canvases, object
   fills), and several cameras run at once. A camera a canvas plays on its own (the stream's input) now runs.
 - Two cameras with the same name are numbered ("USB Video", "USB Video 2").
+- Media with see-through parts (a logo PNG on a transparent background, a solid colour with alpha, a picture fitted
+  with bars) no longer hides the video input: the camera or NDI source shows through the transparent parts, on the
+  screens, the Outputs previews and the Blackmagic and NDI outputs, and get_now's `video_input.showing_on` lists
+  those screens. Solid media (photos, JPGs, videos) still covers it. A logo fading in or out over the camera
+  fades just the logo; the camera stays whole underneath.
 
 ## 0.2.0 - 2026-12-01
 
