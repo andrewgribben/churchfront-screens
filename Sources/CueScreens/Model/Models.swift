@@ -154,6 +154,16 @@ struct MediaRef: Codable, Hashable, Identifiable {
         return path == o.path && kind == o.kind && (adjust ?? MediaAdjust()) == (o.adjust ?? MediaAdjust())
     }
 
+    /// A picture shows whole, letterboxed in its box or the screen, never cropped: how every
+    /// picture placed on a slide starts, and a picture dropped into a service as its own slide.
+    /// Fill (cover and crop) is still one choice away in `adjust.scaling`. Videos are left as they are.
+    mutating func fitWhole() {
+        guard kind == .image else { return }
+        var a = adjust ?? MediaAdjust()
+        a.scaling = .fit
+        adjust = a
+    }
+
     static func from(url: URL) -> MediaRef? {
         let ext = url.pathExtension.lowercased()
         let images = ["jpg", "jpeg", "png", "heic", "tif", "tiff", "gif", "bmp", "webp"]

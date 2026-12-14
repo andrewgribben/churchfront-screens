@@ -1,0 +1,81 @@
+// Development self-tests: compiled into debug builds only, never into a release.
+#if DEBUG
+import Foundation
+import AppKit
+
+/// Pictures placed on a slide: whole in their box unless set to fill.
+extension BugfixSelfTest {
+    @MainActor static func placedPictures(_ check: (String, Bool) -> Void) async {
+        let store = Store.shared, live = Live.shared
+        let originalShow = store.show
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("placed-pictures-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer {
+            live.perform(.clearAll)
+            store.editShow { $0 = originalShow }
+            try? FileManager.default.removeItem(at: dir)
+        }
+
+        // A wide, solid picture: in a tall box, fit leaves clear bars above and below it; fill covers the box.
+        let png = dir.appendingPathComponent("Wide Picture.png")
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 300, pixelsHigh: 100, bitsPerSample: 8, samplesPerPixel: 4,
+                                   hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        NSColor.systemBlue.setFill(); NSRect(x: 0, y: 0, width: 300, height: 100).fill()
+        NSGraphicsContext.restoreGraphicsState()
+        try? rep.representation(using: .png, properties: [:])?.write(to: png)
+        let picture = MediaRef.from(url: png)!
+
+        // Every way a picture gets onto a slide starts it as fit; the slide's own background stays fill.
+        let placed = PlacedMedia.element(for: picture)
+        check("placedPicture.editorFits", placed.media?.adjust?.scaling == .fit)
+        let video = PlacedMedia.element(for: MediaRef(path: "/tmp/Clip.mov", kind: .video))
+        check("placedPicture.videoUnchanged", video.media?.adjust == nil)
+        let deck = ImageImport.deck("Pictures", [png])
+        check("placedPicture.importFits", deck.groups.first?.slides.first?.elements.first?.media?.adjust?.scaling == .fit)
+        check("placedPicture.backgroundFills", (picture.adjust?.scaling ?? .fill) == .fill)
+
+        // Fit draws the whole picture, letterboxed: the top of a tall box is clear. Fill covers it.
+        func cornerAlpha(_ m: MediaRef) -> CGFloat? {
+            guard let img = MediaFilter.image(m, size: CGSize(width: 866, height: 1000)),
+                  let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+            return NSBitmapImageRep(cgImage: cg).colorAt(x: cg.width / 2, y: 2)?.alphaComponent
+        }
+        var filled = placed.media!; filled.adjust = nil
+        check("placedPicture.fitLetterboxes", (cornerAlpha(placed.media!) ?? 1) < 0.05)
+        check("placedPicture.fillCovers", (cornerAlpha(filled) ?? 0) > 0.95)
+
+        // The connector: place_media fits unless told to fill; set_object fits a new picture element, keeps an
+        // existing one as it is, and keeps an adjust given with it.
+        var p = Presentation(name: "Placed pictures test", kind: .message,
+                             groups: [SlideGroup(name: "A", color: .white, slides: [Slide(elements: [SlideElement(text: "")])])])
+        store.update(p)
+        _ = try? TransitionTools.place(["presentation": p.id.uuidString, "slide": 1, "media": png.path])
+        _ = try? TransitionTools.place(["presentation": p.id.uuidString, "slide": 1, "media": png.path, "scaling": "fill"])
+        let afterPlace = store.presentation(p.id)?.groups.first?.slides.first?.elements.filter { $0.kind == .media } ?? []
+        check("placedPicture.placeMediaFits", afterPlace.first?.media?.adjust?.scaling == .fit)
+        check("placedPicture.placeMediaFill", afterPlace.count == 2 && (afterPlace[1].media?.adjust?.scaling ?? .fill) == .fill)
+
+        p = store.presentation(p.id) ?? p
+        var slideJSON = (try? ObjectTools.dict(p.groups[0].slides[0])) as? [String: Any] ?? [:]
+        var elements = slideJSON["elements"] as? [[String: Any]] ?? []
+        elements[1]["media"] = ["path": png.path, "kind": "image"]          // an existing element, written back without adjust
+        elements.append(["kind": "media", "box": ["x": 527, "y": 40, "w": 866, "h": 1000], "media": ["path": png.path, "kind": "image"]])
+        elements.append(["kind": "media", "box": ["x": 0, "y": 0, "w": 100, "h": 100],
+                         "media": ["path": png.path, "kind": "image", "adjust": ["scaling": "fill"]]])
+        slideJSON["elements"] = elements
+        var groupJSON = (try? ObjectTools.dict(p.groups[0])) as? [String: Any] ?? [:]
+        groupJSON["slides"] = [slideJSON]
+        let setResult = try? ObjectTools.set("presentation", p.id.uuidString, ["groups": [groupJSON]], replace: false)
+        let afterSet = store.presentation(p.id)?.groups.first?.slides.first?.elements.filter { $0.kind == .media } ?? []
+        check("placedPicture.setObjectSaved", setResult != nil && afterSet.count == 4)
+        check("placedPicture.setObjectKeepsExisting", afterSet.count == 4 && afterSet[0].media?.adjust == nil)
+        check("placedPicture.setObjectNewFits", afterSet.count == 4 && afterSet[2].media?.adjust?.scaling == .fit)
+        check("placedPicture.setObjectGivenFill", afterSet.count == 4 && afterSet[3].media?.adjust?.scaling == .fill)
+        _ = try? TransitionTools.adjust(["presentation": p.id.uuidString, "slide": 1, "placed": 1, "scaling": "fit"])
+        check("placedPicture.adjustMediaFits", store.presentation(p.id)?.groups.first?.slides.first?.elements.first { $0.kind == .media }?.media?.adjust?.scaling == .fit)
+        store.delete(p.id)
+    }
+}
+#endif

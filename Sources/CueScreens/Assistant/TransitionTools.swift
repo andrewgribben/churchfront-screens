@@ -42,7 +42,8 @@ enum TransitionTools {
                 unchanged, saturation 0 is black and white), blur (points), and for video in and out \
                 (seconds), speed, volume (0 to 1), muted, and at_end (loop, hold, clear). Target media \
                 in the bin by name, the media a slide fires (presentation and slide), or a picture or \
-                video placed on a slide (presentation, slide and placed, 1 based). reset puts it back as it was.
+                video placed on a slide (presentation, slide and placed, 1 based). A placed picture starts \
+                as fit (whole, letterboxed in its box); the media a slide fires starts as fill. reset puts it back as it was.
                 """,
                  ["media": ["type": "string", "description": "A media bin item's name"],
                   "presentation": str, "slide": slide,
@@ -58,11 +59,13 @@ enum TransitionTools {
                 layer: a video playing inside a frame, a logo in a corner, a photo beside the words. \
                 media is a file path or media bin name. box is in canvas points (1920 by 1080, from the \
                 top left); full_screen fills the slide; without either it is centred at its own shape. \
-                Placed videos are muted and loop unless adjusted with adjust_media.
+                A placed picture shows whole, letterboxed in its box (scaling fit); scaling fill covers \
+                the box and crops what spills over. Placed videos are muted and loop unless adjusted with adjust_media.
                 """,
                  ["presentation": str, "slide": slide, "media": str,
                   "box": ["type": "object", "properties": ["x": num, "y": num, "w": num, "h": num]],
-                  "full_screen": bool],
+                  "full_screen": bool,
+                  "scaling": ["type": "string", "enum": MediaAdjust.Scaling.allCases.map(\.rawValue)]],
                  ["presentation", "slide", "media"]),
             tool("slide_actions", """
                 What a slide does when it goes live, besides showing: start or stop a timer, run a macro, \
@@ -201,6 +204,7 @@ enum TransitionTools {
                 throw ToolError(message: "That slide has \(placed.count) placed pictures or videos.")
             }
             apply(&m)
+            if input["reset"] as? Bool == true { m.fitWhole() }    // as it was placed: whole in its box
             s.elements[placed[n - 1]].media = m
             result = m
         } else {
@@ -270,6 +274,12 @@ enum TransitionTools {
         guard m.kind == .image || m.kind == .video else { throw ToolError(message: "Only pictures and videos can be placed on a slide.") }
         m.id = UUID()
         var e = PlacedMedia.element(for: m)
+        if let v = (input["scaling"] as? String).flatMap(MediaAdjust.Scaling.init(rawValue:)), var placed = e.media {
+            var a = placed.adjust ?? MediaAdjust()
+            a.scaling = v
+            placed.adjust = a.isPlain ? nil : a
+            e.media = placed
+        }
         if input["full_screen"] as? Bool == true { e.box = Box(x: 0, y: 0, w: canvasSize.width, h: canvasSize.height) }
         if let b = input["box"] as? [String: Any] {
             func d(_ k: String) -> Double? { (b[k] as? Double) ?? (b[k] as? Int).map(Double.init) }
@@ -277,7 +287,7 @@ enum TransitionTools {
         }
         p.groups[gi].slides[si].elements.append(e)
         Store.shared.update(p)
-        return Outcome(text: "Placed \(m.name) on slide \(input["slide"] ?? "") of \(p.name) at \(Int(e.box.x)), \(Int(e.box.y)), \(Int(e.box.w)) by \(Int(e.box.h)).",
+        return Outcome(text: "Placed \(m.name) on slide \(input["slide"] ?? "") of \(p.name) at \(Int(e.box.x)), \(Int(e.box.y)), \(Int(e.box.w)) by \(Int(e.box.h)), \((e.media?.adjust?.scaling ?? .fill).title.lowercased()).",
                        summary: "Placed \(m.name)")
     }
 }

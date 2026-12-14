@@ -300,6 +300,16 @@ struct ObjectInspector: View {
     @ViewBuilder private var mediaSection: some View {
         Caps(element.media?.kind == .video ? "Video" : "Picture")
         Text(element.media?.name ?? "").lineLimit(1).foregroundStyle(Signal.inkMuted)
+        if let m = element.media, m.kind == .image || m.kind == .video {
+            // Fit shows the whole picture, letterboxed in its box; Fill covers the box and crops what spills over.
+            Picker("", selection: Binding(get: { m.adjust?.scaling ?? .fill }, set: { v in
+                var a = m.adjust ?? MediaAdjust(); a.scaling = v
+                element.media?.adjust = a.isPlain ? nil : a
+            })) {
+                ForEach(MediaAdjust.Scaling.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented).labelsHidden()
+        }
         HStack {
             Button("Edit media…", action: onEditMedia)
             Button("Fill the slide") { element.box = Box(x: 0, y: 0, w: canvasSize.width, h: canvasSize.height) }
