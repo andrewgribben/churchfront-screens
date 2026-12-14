@@ -104,7 +104,8 @@ enum PresentationAPI {
             if rest[1] == "layer" {
                 switch rest[2].lowercased() {
                 case "slide": return run(.clear(.slide))
-                case "media", "video_input": return run(.clear(.media))
+                case "media": return run(.clear(.media))
+                case "video_input": return run(.clear(.videoInput))
                 case "audio": return run(.stopAudio)
                 case "props": return run(.clear(.props))
                 case "messages": return run(.clear(.messages))

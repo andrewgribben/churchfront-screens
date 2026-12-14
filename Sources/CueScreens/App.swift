@@ -114,6 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             var showing: [String] = []
             if live.slide != nil { showing.append("slides") }
             if live.announcement != nil { showing.append("announcements") }
+            if live.videoInput != nil { showing.append("a video input") }
             if live.media != nil { showing.append("media") }
             if live.audio != nil { showing.append("music") }
             if !live.props.isEmpty { showing.append("overlays") }

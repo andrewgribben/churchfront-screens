@@ -9,6 +9,14 @@ import SwiftUI
 /// ndi.video; see NDIBridge.c for where it's looked for).
 final class NDIFeed: @unchecked Sendable {
     static let shared = NDIFeed()
+    /// The video input layer's receiver, apart from the media layer's, so each layer can show its own source.
+    static let input = NDIFeed()
+
+    /// The receiver showing `m`: the video input layer's when it has that source, else the media layer's.
+    static func feed(for m: MediaRef?) -> NDIFeed {
+        guard let m else { return shared }
+        return input.sourceName == name(of: m) && shared.sourceName != name(of: m) ? input : shared
+    }
 
     private let lock = NSLock()
     private var last: CVPixelBuffer?
@@ -130,21 +138,24 @@ final class NDIFeed: @unchecked Sendable {
 
 /// An NDI source on a screen: the newest frame drawn thirty times a second.
 struct NDILayerView: NSViewRepresentable {
+    var feed = NDIFeed.shared
+
     final class FrameView: NSView {
         private var timer: Timer?
+        var feed = NDIFeed.shared
         override init(frame: NSRect) {
             super.init(frame: frame)
             wantsLayer = true
             layer?.contentsGravity = .resizeAspectFill
             layer?.backgroundColor = NSColor.black.cgColor
             timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
-                guard let self, let pb = NDIFeed.shared.frame() else { return }
+                guard let self, let pb = self.feed.frame() else { return }
                 self.layer?.contents = CVPixelBufferGetIOSurface(pb)?.takeUnretainedValue()
             }
         }
         required init?(coder: NSCoder) { nil }
         deinit { timer?.invalidate() }
     }
-    func makeNSView(context: Context) -> FrameView { FrameView(frame: .zero) }
-    func updateNSView(_ nsView: FrameView, context: Context) {}
+    func makeNSView(context: Context) -> FrameView { let v = FrameView(frame: .zero); v.feed = feed; return v }
+    func updateNSView(_ nsView: FrameView, context: Context) { nsView.feed = feed }
 }

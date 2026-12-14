@@ -299,7 +299,7 @@ struct Monitors: View {
             if let a = live.presentation(for: live.announcement), let c = live.announcement {
                 return "\(a.name) · \(c.index + 1)/\(a.ordered().count)"
             }
-            return live.media != nil ? "Media" : "Clear"
+            return live.media != nil ? "Media" : live.videoInput != nil ? "Video input" : "Clear"
         }
         return "\(p.name) · \(s.group.name) · \(s.index + 1)/\(p.ordered().count)"
     }
@@ -621,6 +621,7 @@ struct ClearBar: View {
             Item(title: "Slide", icon: "text.alignleft", key: "F2", action: .clear(.slide), on: live.currentSlide != nil),
             Item(title: "Media", icon: "film", key: "F3", action: .clear(.media), on: live.media != nil),
             Item(title: "Audio", icon: "speaker.wave.2", key: nil, action: .stopAudio, on: live.audio != nil),
+            Item(title: "Video input", icon: "video", key: nil, action: .clear(.videoInput), on: live.videoInput != nil),
             Item(title: "Overlays", icon: "square.on.square", key: "F4", action: .clear(.props), on: !live.props.isEmpty),
             Item(title: "Messages", icon: "text.bubble", key: "F5", action: .clear(.messages), on: live.message != nil),
             Item(title: "Announcements", icon: "megaphone", key: nil, action: .clear(.announcements), on: live.announcement != nil),

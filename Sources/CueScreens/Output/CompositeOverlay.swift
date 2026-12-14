@@ -145,10 +145,10 @@ struct OverlaySnapshot: Equatable {
         var s = OverlaySnapshot(defaultTheme: store.defaultTheme)
         s.pattern = TestPatterns.shared.active[screenID]
         s.screenName = store.show.screens.first { $0.id == screenID }?.name ?? ""
-        // What the media layer shows, as ScreenComposite works it out: a screen on a canvas shows the canvas's media.
+        // What the media place shows, as ScreenComposite works it out: a screen on a canvas shows the canvas's media,
+        // and the video input shows where the media layer has nothing.
         let canvas = store.mediaCanvas(forScreen: screenID)
-        let shownMedia = canvas.map { live.media(onCanvas: $0) } ?? (live.media ?? (live.logo ? store.show.logo : nil))
-        s.themeBackground = !(look.layers.contains(.media) && shownMedia != nil)
+        s.themeBackground = live.bottomPicture(look: look, canvas: canvas) == nil
         if look.layers.contains(.slide), let ps = live.currentSlide, let p = live.presentation(for: live.slide),
            let lt = store.show.lowerThirds.first(where: { $0.id == look.lowerThirdID }), !ps.slide.flattened.elements.isEmpty {
             s.slide = ShownSlide(slide: ps.slide.flattened, theme: store.theme(for: p), start: live.slideShownAt, lowerThird: lt)

@@ -15,6 +15,18 @@ import SwiftUI
 /// every two seconds while it is still the live media.
 final class WindowFeed: NSObject, @unchecked Sendable, SCStreamOutput, SCStreamDelegate {
     static let shared = WindowFeed()
+    /// The video input layer's capture, apart from the media layer's, so each layer can show its own window.
+    static let input = WindowFeed()
+
+    /// The capture showing `m`: the video input layer's when it has that window, else the media layer's.
+    static func feed(for m: MediaRef?) -> WindowFeed {
+        guard let m else { return shared }
+        let t = target(of: m)
+        return input.showing == t && shared.showing != t ? input : shared
+    }
+
+    /// The window this capture follows, if any.
+    var showing: Target? { lock.lock(); defer { lock.unlock() }; return target }
 
     struct Target: Equatable {
         var bundleID: String
@@ -187,23 +199,26 @@ final class WindowFeed: NSObject, @unchecked Sendable, SCStreamOutput, SCStreamD
 /// A window on a screen: its newest frame drawn thirty times a second, fitted
 /// inside the canvas (a window is rarely 16:9, so nothing is cut off).
 struct WindowLayerView: NSViewRepresentable {
+    var feed = WindowFeed.shared
+
     final class FrameView: NSView {
         private var timer: Timer?
+        var feed = WindowFeed.shared
         override init(frame: NSRect) {
             super.init(frame: frame)
             wantsLayer = true
             layer?.contentsGravity = .resizeAspect
             layer?.backgroundColor = NSColor.black.cgColor
             timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
-                guard let self, let pb = WindowFeed.shared.frame() else { return }
+                guard let self, let pb = self.feed.frame() else { return }
                 self.layer?.contents = CVPixelBufferGetIOSurface(pb)?.takeUnretainedValue()
             }
         }
         required init?(coder: NSCoder) { nil }
         deinit { timer?.invalidate() }
     }
-    func makeNSView(context: Context) -> FrameView { FrameView(frame: .zero) }
-    func updateNSView(_ nsView: FrameView, context: Context) {}
+    func makeNSView(context: Context) -> FrameView { let v = FrameView(frame: .zero); v.feed = feed; return v }
+    func updateNSView(_ nsView: FrameView, context: Context) { nsView.feed = feed }
 }
 
 /// Picks an open window to add to the media bin.
