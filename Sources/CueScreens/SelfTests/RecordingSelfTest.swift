@@ -5,7 +5,8 @@ import AVFoundation
 import Foundation
 import SwiftUI
 
-/// The top bar's broadcast button, recording quality and record when streaming, part of the bugfix suite. Streams
+/// The top bar's broadcast button, recording quality, record when streaming, and recording and the stream as
+/// actions, commands, OSC addresses and the Presentation API's capture, part of the bugfix suite. Streams
 /// go to a closed port on this Mac and fail at once; never a real service. Recordings go to a temporary folder and
 /// are deleted after.
 extension BugfixSelfTest {
@@ -134,6 +135,79 @@ extension BugfixSelfTest {
         _ = try? BroadcastTools.run(["action": "record_toggle"])
         check("rec.toggle", toggledOn && !b.recording)
 
+        // Commands and OSC addresses.
+        let P = CommandParser.parse
+        check("rec.parseOn", P("record on") == [.record(true)] && P("record") == [.record(true)] && P("rec 1") == [.record(true)]
+              && P("start recording") == [.record(true)] && P("Record Start") == [.record(true)])
+        check("rec.parseOff", P("record off") == [.record(false)] && P("stop recording") == [.record(false)] && P("rec stop") == [.record(false)])
+        check("rec.parseToggle", P("record toggle") == [.record(nil)] && P("toggle recording") == [.record(nil)])
+        check("rec.parseStream", P("stream start") == [.stream(true)] && P("go live") == [.stream(true)] && P("stream stop") == [.stream(false)]
+              && P("end stream") == [.stream(false)] && P("stream toggle") == [.stream(nil)] && P("stream start 1") == [.stream(true)])
+        let modeBefore = UIState.shared.mode
+        _ = P("stream toggle 1")
+        await wait(0.1)
+        check("rec.streamCommandKeepsMode", UIState.shared.mode == modeBefore && !b.streaming)
+        func osc(_ address: String, _ args: [OSCArg] = []) -> [Action] {
+            NetworkControl.oscCommands(OSCMessage(address: address, args: args)).lazy.map(P).first { !$0.isEmpty } ?? []
+        }
+        check("rec.osc", osc("/record/on") == [.record(true)] && osc("/record/off") == [.record(false)] && osc("/record/toggle") == [.record(nil)]
+              && osc("/record/on", [.int(1)]) == [.record(true)] && osc("/stream/toggle") == [.stream(nil)] && osc("/stream/start", [.int(1)]) == [.stream(true)])
+        let presentations = store.presentations.count
+        check("rec.goesLive", CommandParser.goesLive("go live") && CommandParser.goesLive("stream toggle") && CommandParser.goesLive("start stream")
+              && !CommandParser.goesLive("stream stop") && !CommandParser.goesLive("record on") && !CommandParser.goesLive("bible John 3:16")
+              && !CommandParser.goesLive("go to live") && store.presentations.count == presentations)
+
+        // The actions as stored, and what Claude adding one needs a yes for.
+        let actions: [Action] = [.record(true), .record(false), .record(nil), .stream(true), .stream(nil)]
+        let round = (try? JSONDecoder().decode([Action].self, from: JSONEncoder().encode(actions))) ?? []
+        check("rec.actionCodable", round == actions)
+        check("rec.streamSendsOff", Action.stream(true).destination != nil && Action.stream(nil).destination != nil
+              && Action.stream(false).destination == nil && Action.record(true).destination == nil)
+        check("rec.titles", Action.record(true).title == "Start recording" && Action.stream(true).title == "Go live" && Action.record(nil).category == .broadcast)
+
+        // The Presentation API's capture is the recording, never the stream.
+        func api(_ path: String) -> HTTPResponse { PresentationAPI.serve(HTTPRequest(method: "GET", path: path, query: [:], headers: [:], body: Data())) }
+        func captureStatus() -> [String: Any]? { (try? JSONSerialization.jsonObject(with: api("/v1/capture/status").body)) as? [String: Any] }
+        await wait(1.1)
+        let started = api("/v1/capture/start")
+        let active = captureStatus()
+        check("rec.apiStart", started.status == 204 && b.recording && active?["status"] as? String == "active")
+        let stopped = api("/v1/capture/stop")
+        let inactive = captureStatus()
+        check("rec.apiStop", stopped.status == 204 && !b.recording && inactive?["status"] as? String == "inactive")
+        check("rec.apiOther", api("/v1/capture/settings").status == 404 && !b.streaming)
+        LibraryLocation.setRecordings(tmp.appendingPathComponent("Unplugged/Recordings"))
+        _ = api("/v1/capture/start")
+        let failedStatus = captureStatus()
+        check("rec.apiError", !b.recording && failedStatus?["status"] as? String == "error" && b.recordFailure != nil)
+        LibraryLocation.setRecordings(tmp)
+
+        // The connector's live tool records at once; going live from it, or the broadcast tool, asks first.
+        let yes: (String) async -> Bool = { _ in true }
+        let no: (String) async -> Bool = { _ in false }
+        await wait(1.1)
+        let rec = await AssistantTools.run("live", ["command": "record on"], confirm: no)
+        let recOn = b.recording
+        _ = await AssistantTools.run("broadcast", ["action": "record_toggle"], confirm: yes)
+        check("rec.toolRecord", !rec.isError && recOn && !b.recording && b.recordFailure == nil)
+        let refused = await AssistantTools.run("live", ["command": "go live"], confirm: no)
+        check("rec.toolAsksToGoLive", !b.streaming && refused.text.contains("said no"))
+        let toggleRefused = await AssistantTools.run("broadcast", ["action": "stream_start"], confirm: no)
+        check("rec.toolStreamAsks", !b.streaming && toggleRefused.text.contains("said no"))
+
+        // Claude adding a macro that goes live needs a yes; one that records doesn't.
+        func actionJSON(_ a: Action) -> Any { (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(a))) ?? [:] }
+        let recordMacro: [String: Any] = ["name": "Recording action test", "actions": [actionJSON(.record(true))]]
+        let keptRecord = await AssistantTools.run("set_object", ["kind": "macro", "object": recordMacro], confirm: no)
+        check("rec.macroActionRecord", !keptRecord.isError && store.show.macros.contains { $0.name == "Recording action test" })
+        let streamMacro: [String: Any] = ["name": "Stream action test", "actions": [actionJSON(.stream(true))]]
+        var streamAsked = ""
+        let refusedStream = await AssistantTools.run("set_object", ["kind": "macro", "object": streamMacro]) { q in streamAsked = q; return false }
+        check("rec.macroActionStreamAsks", refusedStream.isError && streamAsked.contains("the live stream")
+              && !store.show.macros.contains { $0.name == "Stream action test" } && !b.streaming)
+        store.editShow { $0.macros.removeAll { $0.name == "Recording action test" || $0.name == "Stream action test" } }
+        await wait(1.1)       // the next recording mustn't start in the same second as the last
+
         // Record when streaming. The stream goes to a closed port on this Mac, so ffmpeg fails at once.
         if Broadcast.ffmpeg != nil {
             b.destination = .custom
@@ -160,6 +234,7 @@ extension BugfixSelfTest {
             check("rec.readableFailure", Broadcast.readableFailure("[out#0/flv @ 0x1] Error muxing a packet\n[out#0/flv @ 0x1] Error writing trailer: Broken pipe")
                   == "The connection to the stream server dropped. (Error muxing a packet)" && Broadcast.readableFailure("") == "ffmpeg stopped.")
             check("rec.failureKeepsRecording", b.recording && b.recordingStarter == .stream)
+            check("rec.apiActiveWhileRecording", captureStatus()?["status"] as? String == "active")
             b.clearStreamFailure()
             check("rec.dismissKeepsRecording", b.streamFailure == nil && b.recording)
             b.stopRecording()

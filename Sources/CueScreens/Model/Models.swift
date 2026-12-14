@@ -969,6 +969,8 @@ enum Action: Codable, Hashable {
     case resumeMedia
     case wait(Double)                           // seconds, inside a macro
     case showMode(Bool?)                        // the operator window's Show mode, or Edit mode; nil toggles
+    case record(Bool?)                          // start (true) or stop (false) recording; nil toggles
+    case stream(Bool?)                          // go live (true) or end the stream (false); nil toggles
     // Outbound communication
     case sendMIDI(port: String, kind: MIDIMessageKind, channel: Int, number: Int, value: Int)
     case sendTCP(host: String, port: Int, text: String)
@@ -1010,6 +1012,8 @@ enum Action: Codable, Hashable {
         case .resumeMedia: "Resume media"
         case .wait(let s): "Wait \(s) s"
         case .showMode(let on): on == nil ? "Toggle Show mode" : (on! ? "Show mode" : "Edit mode")
+        case .record(let on): on == nil ? "Toggle recording" : (on! ? "Start recording" : "Stop recording")
+        case .stream(let on): on == nil ? "Toggle the stream" : (on! ? "Go live" : "End the stream")
         case .sendMIDI(_, let k, let ch, let n, let v): "MIDI \(k.rawValue) ch \(ch) \(n) \(v)"
         case .sendTCP(let h, let p, let t): "TCP \(h):\(p) \(t)"
         case .sendUDP(let h, let p, let t): "UDP \(h):\(p) \(t)"

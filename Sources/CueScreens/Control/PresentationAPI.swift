@@ -17,6 +17,11 @@ import Foundation
 // default) that answers nothing else. Other computers reach it only with "Accept control from other computers"
 // on and their address allowed (NetAccess, checked by NetServer before a byte is read), and a web page in a
 // browser can't drive it (RemoteAPI.browserRefusal).
+//
+// Capture (GET /v1/capture/start and /stop, and /v1/capture/status, as the published OpenAPI document describes
+// capture) is this app's recording to disk: start and stop record the program as the Record tool does, at the
+// quality and in the folder set in Settings. It never starts or ends the live stream, which a password-less API
+// shouldn't reach.
 @MainActor
 enum PresentationAPI {
     /// The compatibility port's whole answer: these paths only, never the remote's /api.
@@ -44,6 +49,24 @@ enum PresentationAPI {
         let rest = Array(parts.dropFirst())
 
         switch rest[0] {
+        case "capture":
+            // GET /v1/capture/start | stop: the recording. /status: active while it runs, with its length;
+            // error when the last start failed.
+            switch rest.dropFirst().first {
+            case "start" where rest.count == 2: return run(.record(true))
+            case "stop" where rest.count == 2: return run(.record(false))
+            case "status" where rest.count == 2:
+                let b = Broadcast.shared
+                if b.recording, let t = b.recordStarted {
+                    let s = max(0, Int(Date().timeIntervalSince(t)))
+                    return .json(["status": "active", "capture_time": String(format: "%02d:%02d:%02d", s / 3600, s / 60 % 60, s % 60),
+                                  "status_description": "Recording"])
+                }
+                if let e = b.recordFailure { return .json(["status": "error", "capture_time": "00:00:00", "status_description": e]) }
+                return .json(["status": "inactive", "capture_time": "00:00:00", "status_description": ""])
+            default: return .error(404, "not found")
+            }
+
         case "trigger":
             switch rest.dropFirst().first {
             case "next": return run(.next)

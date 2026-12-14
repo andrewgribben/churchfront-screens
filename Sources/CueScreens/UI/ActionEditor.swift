@@ -28,10 +28,11 @@ extension Array {
 }
 
 struct AddActionMenu: View {
+    var title = "Add action"
     var add: (Action) -> Void
     var store = Store.shared
     var body: some View {
-        Menu("Add action") {
+        Menu(title) {
             Section("Slides") {
                 Button("Next slide") { add(.next) }
                 Button("Previous slide") { add(.previous) }
@@ -63,6 +64,14 @@ struct AddActionMenu: View {
                 Button("Resume media") { add(.resumeMedia) }
                 if let m = store.show.macros.first { Button("Run macro") { add(.macro(m.id)) } }
                 Button("Wait") { add(.wait(1)) }
+            }
+            Section("Record and stream") {
+                Button("Start recording") { add(.record(true)) }
+                Button("Stop recording") { add(.record(false)) }
+                Button("Toggle recording") { add(.record(nil)) }
+                Button("Go live") { add(.stream(true)) }
+                Button("End the stream") { add(.stream(false)) }
+                Button("Toggle the stream") { add(.stream(nil)) }
             }
             Section("Send to other gear") {
                 Button("MIDI") { add(.sendMIDI(port: "", kind: .noteOn, channel: 1, number: 60, value: 127)) }
@@ -159,6 +168,14 @@ struct ActionEditor: View {
                 ForEach(store.show.media) { Text($0.name).tag($0) }
                 if !store.show.media.contains(m) { Text(m.name).tag(m) }
             }.labelsHidden()
+        case .record(let on):
+            onOffToggle(on, start: "Start", stop: "Stop") { action = .record($0) }
+        case .stream(let on):
+            onOffToggle(on, start: "Go live", stop: "End") { action = .stream($0) }
+            if on != false {
+                Text("Goes live with no question asked, to the destinations set in Broadcast.")
+                    .foregroundStyle(Brand.dim).fixedSize(horizontal: false, vertical: true)
+            }
         case .wait(let s):
             HStack {
                 TextField("", value: Binding(get: { s }, set: { action = .wait($0) }), format: .number).frame(width: 60)
@@ -212,6 +229,15 @@ struct ActionEditor: View {
         default:
             EmptyView()
         }
+    }
+
+    /// Start, stop or toggle, for recording and the stream.
+    private func onOffToggle(_ on: Bool?, start: String, stop: String, set: @escaping (Bool?) -> Void) -> some View {
+        Picker("", selection: Binding(get: { on.map { $0 ? 1 : 0 } ?? 2 }, set: { set($0 == 2 ? nil : $0 == 1) })) {
+            Text(start).tag(1)
+            Text(stop).tag(0)
+            Text("Toggle").tag(2)
+        }.labelsHidden().pickerStyle(.segmented).fixedSize()
     }
 
     private func presentationPicker(_ id: UUID, set: @escaping (UUID) -> Void) -> some View {

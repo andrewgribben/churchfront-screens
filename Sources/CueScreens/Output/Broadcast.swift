@@ -238,6 +238,8 @@ final class Broadcast {
     /// Why the stream stopped by itself (ffmpeg failed, lost the server or stopped taking the stream); nil once
     /// a stream starts again or the failure is dismissed.
     private(set) var streamFailure: String?
+    /// Why the last recording didn't start, until one does (the Presentation API's capture status reports it).
+    private(set) var recordFailure: String?
     private(set) var framesSent = 0
     /// The sound input's peak in dB, both channels, while recording or streaming.
     private(set) var inputLevels: (Float, Float) = (-80, -80)
@@ -313,6 +315,10 @@ final class Broadcast {
     /// started it, so the stream ending stops only a recording the stream started.
     func startRecording(ask: Bool = true, by starter: RecordingStarter = .operatorOrControl) throws {
         guard !recording else { return }
+        do { try beginRecording(ask: ask, by: starter); recordFailure = nil } catch { recordFailure = error.localizedDescription; throw error }
+    }
+
+    private func beginRecording(ask: Bool, by starter: RecordingStarter) throws {
         // The folder first, so a missing drive doesn't leave the pipeline running for nothing.
         let dir = try LibraryLocation.recordingsFolderForRecording(ask: ask)
         try ensurePipeline()
