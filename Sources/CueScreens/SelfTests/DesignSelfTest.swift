@@ -254,6 +254,11 @@ enum DesignSelfTest {
         await capture(MainView(), big, "st4-edit-stream-panel-closed")
         bc.enabled = false; ui.streamPanel = true
         await capture(MainView(), big, "st5-stream-panel-off-on-this-mac")
+        // The top right of the bar: GO LIVE in each state beside Remote, drawn as previews (nothing goes live).
+        await capture(HStack(spacing: 12) {
+            GoLiveControl(); GoLiveControl(preview: .live); GoLiveControl(preview: .liveRecording); GoLiveControl(preview: .recording)
+            GoLiveControl(preview: .failed(recording: false)); RemoteIndicator()
+        }.padding(12).background(Signal.chrome), CGSize(width: 760, height: 60), "st6-golive-states-beside-remote")
         r["stream_panel_never_live"] = !bc.streaming
         bc.enabled = wasEnabled; ui.streamPanel = wasPanel; ui.broadcastPage = wasStreamPage
 

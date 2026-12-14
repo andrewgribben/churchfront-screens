@@ -75,7 +75,7 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   window last left in Stream mode opens in Show with the panel open. The connector's status shows whether the panel
   is open (`stream_panel`). From the UX review's "two modes and one Settings, with Stream as a panel".
 - Stream is a panel, not a mode, and GO LIVE opens it. One GO LIVE button sits at the top right, left of Remote and
-  Outputs, in every mode; it turns green with LIVE and the time when live, shows REC, STREAM FAILED and a scheduled
+  Outputs, in every mode; it turns on-air red with LIVE and the time when live (red means on air; it was green), shows REC, STREAM FAILED and a scheduled
   LIVE IN countdown as before, and a click opens or closes the Stream panel instead of a popover. The panel opens over
   the right column of Show or Edit, so the slides and monitors stay in view, and holds everything Stream mode had: the
   Live page (preview, Go live and End broadcast, Record, bitrate, dropped frames, destinations, graphics on the stream,

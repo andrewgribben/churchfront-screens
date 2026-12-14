@@ -2,8 +2,8 @@ import SwiftUI
 
 /// The top bar's one broadcast button, at the right beside the Remote indicator, in every mode.
 ///
-/// One capsule shows the state: GO LIVE (idle), green LIVE and how long (streaming), a red dot, REC and how long
-/// (recording only), green LIVE with a REC badge (both), or STREAM FAILED (with the REC badge if a recording is still
+/// One capsule shows the state: GO LIVE (idle), red LIVE and how long (streaming), a red dot, REC and how long
+/// (recording only), red LIVE with a REC badge (both), or STREAM FAILED (with the REC badge if a recording is still
 /// going). While a scheduled go-live counts down it shows LIVE IN and the time left (and the problem, when going
 /// live couldn't work). A click opens or closes the Stream panel, which does the going live (asking first), the ending,
 /// the recording and the setup; the button itself never starts or stops anything. The Record tab, Control-Command-3,
@@ -29,8 +29,12 @@ struct GoLiveControl: View {
         return recording ? .recording : .idle
     }
 
+    /// A look to draw instead of the real one, for pictures of each state (the self-tests); nil in the app.
+    var preview: Look? = nil
+
     var look: Look {
-        Self.look(streaming: b.streaming, failed: b.streamFailure != nil, recording: b.recording, countdown: scheduler.pending != nil)
+        if let preview { return preview }
+        return Self.look(streaming: b.streaming, failed: b.streamFailure != nil, recording: b.recording, countdown: scheduler.pending != nil)
     }
 
     /// The time left to a scheduled go-live, as 1:45.
