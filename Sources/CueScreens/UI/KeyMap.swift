@@ -8,6 +8,9 @@ import SwiftUI
 ///
 /// Keys this app used before that now belong to a ProPresenter command moved to a key of their own; the older key
 /// still works wherever nothing else took it (`former`), so an operator's habit and a Stream Deck hotkey keep working.
+///
+/// Settings, Shortcuts lets this Mac give any command a key of its own (`CustomKeys`); `shortcut(_:)` and
+/// `shortcuts` are the keys in use, `defaults` the table below.
 enum KeyMap {
     enum Command: String, CaseIterable {
         case newPresentation, newSlide, searchSong, newPlaylist, importFiles, bible
@@ -19,14 +22,16 @@ enum KeyMap {
 
     struct Shortcut: Hashable {
         let command: Command
-        let key: Character
-        let modifiers: EventModifiers
+        var key: Character
+        var modifiers: EventModifiers
         /// A word the menu item's title holds, to find it in the menu bar ("Playlists" in Show or Hide Playlists).
         let menu: String
         /// What it does, for Help.
         let does: String
         /// True when ProPresenter 7 documents this key for the same command.
         let proPresenter: Bool
+        /// True when this Mac gave the command a key of its own in Settings, Shortcuts.
+        var isCustom = false
 
         var keyboardShortcut: KeyboardShortcut { KeyboardShortcut(KeyEquivalent(key), modifiers: modifiers) }
         /// The key as Help writes it: "Shift Command N", "Control S".
@@ -36,7 +41,21 @@ enum KeyMap {
         func hash(into h: inout Hasher) { h.combine(command) }
     }
 
-    nonisolated static let shortcuts: [Shortcut] = [
+    /// The keys in use on this Mac: the defaults, with any changed in Settings, Shortcuts.
+    @MainActor static var shortcuts: [Shortcut] {
+        let custom = CustomKeys.shared.overrides
+        return defaults.map { d in
+            guard let c = custom[d.command.rawValue], let k = c.character else { return d }
+            var s = d
+            s.key = k
+            s.modifiers = EventModifiers(rawValue: c.modifiers)
+            s.isCustom = true
+            return s
+        }
+    }
+
+    /// The keys a new Mac starts with: ProPresenter 7's where it has the same command.
+    nonisolated static let defaults: [Shortcut] = [
         // File, as ProPresenter's File and Presentation menus.
         .init(command: .newPresentation, key: "n", modifiers: .command, menu: "New Presentation", does: "New presentation", proPresenter: true),
         .init(command: .newSlide, key: "n", modifiers: [.command, .shift], menu: "New Slide", does: "New slide in the open presentation, after the selected one", proPresenter: true),
@@ -89,13 +108,106 @@ enum KeyMap {
         .init(key: "2", modifiers: [.command, .option], command: .mediaBrowser),
     ]
 
-    nonisolated static func shortcut(_ c: Command) -> Shortcut { shortcuts.first { $0.command == c }! }
+    /// The key a command has on this Mac.
+    @MainActor static func shortcut(_ c: Command) -> Shortcut { shortcuts.first { $0.command == c }! }
+    /// The key a command starts with.
+    nonisolated static func defaultShortcut(_ c: Command) -> Shortcut { defaults.first { $0.command == c }! }
 
     /// The command an older key still does, from a key press: its character without modifiers and the modifiers held.
-    nonisolated static func formerCommand(_ characters: String?, _ flags: NSEvent.ModifierFlags) -> Command? {
+    /// An older key a command on this Mac now uses (Settings, Shortcuts) is that command's alone.
+    @MainActor static func formerCommand(_ characters: String?, _ flags: NSEvent.ModifierFlags) -> Command? {
         guard let ch = characters?.lowercased(), ch.count == 1 else { return nil }
         let mods = eventModifiers(flags)
+        guard !shortcuts.contains(where: { String($0.key) == ch && $0.modifiers == mods }) else { return nil }
         return former.first { String($0.key) == ch && $0.modifiers == mods }?.command
+    }
+
+    /// A key and its modifiers, as Settings, Shortcuts records it and the connector names it.
+    struct Combo: Codable, Hashable {
+        var key: String
+        var modifiers: Int
+        var character: Character? { key.count == 1 ? key.first : nil }
+        var eventModifiers: EventModifiers { EventModifiers(rawValue: modifiers) }
+        var keys: String { character.map { KeyMap.spoken($0, eventModifiers) } ?? key }
+        init(key: Character, modifiers: EventModifiers) { self.key = String(key).lowercased(); self.modifiers = modifiers.rawValue }
+        /// From a key press, the key as it is without Shift ("1" for Shift Command 1): nil for a key with no
+        /// character to show in a menu (an arrow, an F-key, Return).
+        init?(event e: NSEvent) {
+            self.init(characters: e.characters(byApplyingModifiers: []), flags: e.modifierFlags)
+        }
+        init?(characters: String?, flags: NSEvent.ModifierFlags) {
+            guard let ch = characters?.lowercased(), ch.count == 1, let c = ch.first,
+                  let scalar = c.unicodeScalars.first, scalar.value >= 0x21, scalar.value < 0x7F else { return nil }
+            self.init(key: c, modifiers: KeyMap.eventModifiers(flags))
+        }
+        /// From words, as Help writes keys: "Control Shift K", "Command Comma". Nil when it names no single key.
+        init?(spoken: String) {
+            var mods: EventModifiers = []
+            var rest: [String] = []
+            for w in spoken.split(whereSeparator: { $0 == " " || $0 == "+" }).map({ $0.lowercased() }) {
+                switch w {
+                case "control", "ctrl", "⌃": mods.insert(.control)
+                case "option", "opt", "alt", "⌥": mods.insert(.option)
+                case "shift", "⇧": mods.insert(.shift)
+                case "command", "cmd", "⌘": mods.insert(.command)
+                default: rest.append(w)
+                }
+            }
+            guard rest.count <= 2 else { return nil }
+            let name = rest.joined(separator: " ")
+            let key = KeyMap.keyNames.first { $0.value.lowercased() == name }?.key ?? (name.count == 1 ? name.first : nil)
+            guard let key, let scalar = key.unicodeScalars.first, scalar.value >= 0x21, scalar.value < 0x7F else { return nil }
+            self.init(key: key, modifiers: mods)
+        }
+    }
+
+    /// Punctuation keys by name, as Help writes them.
+    nonisolated static let keyNames: [Character: String] = [
+        ",": "Comma", ".": "Period", "/": "Slash", ";": "Semicolon", "'": "Quote", "[": "Left Bracket", "]": "Right Bracket",
+        "-": "Minus", "=": "Equals", "`": "Grave", "\\": "Backslash",
+    ]
+
+    /// Keys a command can't take: the Mac's own and this app's fixed ones (the clear keys, slide keys and section
+    /// letters need no modifier, so they are never in the way of a key that has one).
+    nonisolated static let reserved: [(combo: Combo, what: String)] = [
+        (Combo(key: "q", modifiers: .command), "Quit"), (Combo(key: "q", modifiers: [.command, .option]), "Relaunch"),
+        (Combo(key: "w", modifiers: .command), "Close Window"), (Combo(key: "m", modifiers: .command), "Minimize"),
+        (Combo(key: "h", modifiers: .command), "Hide"), (Combo(key: "h", modifiers: [.command, .option]), "Hide Others"),
+        (Combo(key: ",", modifiers: .command), "Settings"), (Combo(key: "?", modifiers: .command), "Help"),
+        (Combo(key: "/", modifiers: [.command, .shift]), "Help"),
+        (Combo(key: "z", modifiers: .command), "Undo"), (Combo(key: "z", modifiers: [.command, .shift]), "Redo"),
+        (Combo(key: "x", modifiers: .command), "Cut"), (Combo(key: "c", modifiers: .command), "Copy"),
+        (Combo(key: "v", modifiers: .command), "Paste"), (Combo(key: "v", modifiers: [.command, .option, .shift]), "Paste and Match Style"),
+        (Combo(key: "d", modifiers: .command), "Duplicate"), (Combo(key: "a", modifiers: .command), "Select All"),
+        (Combo(key: "f", modifiers: .command), "Find in Library"), (Combo(key: "s", modifiers: .command), "Save"),
+        (Combo(key: "f", modifiers: [.command, .control]), "Enter Full Screen"),
+        (Combo(key: "t", modifiers: [.command, .option]), "Adjust Timing"),
+        (Combo(key: "3", modifiers: [.command, .control]), "Stream mode"), (Combo(key: "4", modifiers: [.command, .control]), "Setup in Settings"),
+    ]
+
+    /// Why a command can't take a key, or nil when it can.
+    @MainActor static func problem(_ combo: Combo, for c: Command) -> String? {
+        let m = combo.eventModifiers
+        guard combo.character != nil else { return "Use a letter, number or punctuation key." }
+        guard m.contains(.command) || m.contains(.control) else {
+            return "Hold Command or Control with the key: on its own it would type into a slide or jump to a section."
+        }
+        if let r = reserved.first(where: { $0.combo == combo }) { return "\(combo.keys) is \(r.what), which every Mac app keeps." }
+        if let other = shortcuts.first(where: { $0.command != c && Combo(key: $0.key, modifiers: $0.modifiers) == combo }) {
+            return "\(combo.keys) is already \(other.menu). Give that one another key first."
+        }
+        return nil
+    }
+
+    /// Gives a command a key on this Mac. Throws with the reason when it can't take it.
+    @MainActor static func setKey(_ combo: Combo, for c: Command) throws {
+        if let p = problem(combo, for: c) { throw AssistantTools.ToolError(message: p) }
+        CustomKeys.shared.set(c, combo == Combo(key: defaultShortcut(c).key, modifiers: defaultShortcut(c).modifiers) ? nil : combo)
+    }
+
+    /// The key Help shows for a key named by its default ("Control S" when Show mode still has it, else its new key).
+    @MainActor static func current(forDefault keys: String) -> String {
+        defaults.first { $0.keys == keys }.map { shortcut($0.command).keys } ?? keys
     }
 
     /// AppKit's modifier flags as SwiftUI's, Command, Shift, Option and Control only.
@@ -125,12 +237,12 @@ enum KeyMap {
         if m.contains(.option) { words.append("Option") }
         if m.contains(.shift) { words.append("Shift") }
         if m.contains(.command) { words.append("Command") }
-        words.append(String(key).uppercased())
+        words.append(keyNames[key] ?? String(key).uppercased())
         return words.joined(separator: " ")
     }
 
     /// Help's rows for the menu keys, in the table's order.
-    nonisolated static var helpRows: [(String, String)] { shortcuts.map { ($0.keys, $0.does) } }
+    @MainActor static var helpRows: [(String, String)] { shortcuts.map { ($0.keys, $0.does) } }
 
     /// Does a command, from its menu item or an older key.
     @MainActor static func perform(_ c: Command) {
@@ -212,4 +324,50 @@ enum KeyMap {
 extension View {
     /// The key the key map gives this command.
     func keyboardShortcut(_ c: KeyMap.Command) -> some View { keyboardShortcut(KeyMap.shortcut(c).keyboardShortcut) }
+}
+
+/// The keys this Mac gave commands in Settings, Shortcuts, kept in this Mac's preferences (not the show file, so
+/// another Mac opening the library keeps its own).
+@MainActor
+@Observable
+final class CustomKeys {
+    static let shared = CustomKeys()
+    nonisolated static let defaultsKey = "customShortcuts"
+    /// Command raw value to its key.
+    private(set) var overrides: [String: KeyMap.Combo]
+
+    init(defaults: UserDefaults = .standard) {
+        overrides = (defaults.data(forKey: Self.defaultsKey)).flatMap { try? JSONDecoder().decode([String: KeyMap.Combo].self, from: $0) } ?? [:]
+        // A key the command list no longer has is dropped.
+        overrides = overrides.filter { KeyMap.Command(rawValue: $0.key) != nil }
+    }
+
+    /// Sets a command's key, or puts it back to its default with nil.
+    func set(_ c: KeyMap.Command, _ combo: KeyMap.Combo?) {
+        overrides[c.rawValue] = combo
+        save()
+    }
+
+    /// Every command back on its default key, ProPresenter's where it has one.
+    func resetAll() {
+        overrides = [:]
+        save()
+    }
+
+    private func save() {
+        if overrides.isEmpty { UserDefaults.standard.removeObject(forKey: Self.defaultsKey) }
+        else if let d = try? JSONEncoder().encode(overrides) { UserDefaults.standard.set(d, forKey: Self.defaultsKey) }
+        DispatchQueue.main.async { MainActor.assumeIsolated { Self.refreshMenus() } }
+    }
+
+    /// The menu bar takes a changed key at once, not only the next time each menu is opened: the new key works
+    /// straight away from the keyboard.
+    static func refreshMenus() {
+        func update(_ menu: NSMenu) {
+            menu.delegate?.menuNeedsUpdate?(menu)
+            menu.update()
+            for item in menu.items { if let sub = item.submenu { update(sub) } }
+        }
+        if let main = NSApp.mainMenu { update(main) }
+    }
 }

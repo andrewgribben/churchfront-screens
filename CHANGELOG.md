@@ -5,6 +5,15 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 
 ## Unreleased
 
+### Added
+- Settings, Shortcuts: every menu command with its key. Click a key and type a new one (Command or Control with a
+  letter, number or punctuation key; Escape stops). A key another command already has, or one the Mac keeps (Quit,
+  Minimize, Copy and the like), is refused with the reason. Each changed key has its own reset, and Reset to
+  ProPresenter defaults puts every one back. Kept per Mac, in its preferences, not the show file. The menus, Help
+  (both pages) and the tooltips show the keys in use. An older key a command now uses belongs to that command. The
+  connector reads and sets them as setting shortcuts ({value: {timers: "Control Shift K"}}, "default", reset_all).
+  General's Keys text moved there, with a link from General.
+
 ### Changed
 - The menu keys follow ProPresenter 7's layout (Renewed Vision's public "Keyboard Shortcuts in ProPresenter" article)
   wherever this app has the same command, beyond the clear keys: Command N New Presentation, Shift Command N New

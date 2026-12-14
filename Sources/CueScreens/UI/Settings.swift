@@ -11,7 +11,7 @@ struct SettingsView: View {
     enum Page: String, CaseIterable, Identifiable {
         // Raw values are the ones saved before, so a saved page still opens. Looks and themes live in Edit mode's
         // Design area and macros in its Macros workspace; a saved "looks" or "macros" page opens on the first page.
-        case video, cameras, audio, automation, sync, connections, library, general, items
+        case video, cameras, audio, automation, sync, connections, library, general, shortcuts, items
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -23,6 +23,7 @@ struct SettingsView: View {
             case .connections: "Connections"
             case .library: "Library and backups"
             case .general: "General"
+            case .shortcuts: "Shortcuts"
             case .items: "Timers, messages and props"
             }
         }
@@ -36,6 +37,7 @@ struct SettingsView: View {
             case .connections: "link"
             case .library: "externaldrive"
             case .general: "gearshape"
+            case .shortcuts: "keyboard"
             case .items: "text.bubble"
             }
         }
@@ -61,11 +63,12 @@ struct SettingsView: View {
             case "connections", "accounts": return (.connections, nil)
             case "library", "library and backups", "backups", "recordings": return (.library, nil)
             case "general": return (.general, nil)
+            case "shortcuts", "shortcut", "keys", "keyboard", "keyboard shortcuts", "key map": return (.shortcuts, nil)
             case "items", "timers", "messages", "props", "timers, messages, props", "timers, messages and props": return (.items, nil)
             default: return nil
             }
         }
-        static let system: [Page] = [.video, .cameras, .audio, .automation, .sync, .connections, .library, .general]
+        static let system: [Page] = [.video, .cameras, .audio, .automation, .sync, .connections, .library, .general, .shortcuts]
         static let show: [Page] = [.items]
     }
 
@@ -108,6 +111,7 @@ struct SettingsView: View {
                     case .connections: ConnectionsSettings()
                     case .library: LibrarySettings()
                     case .general: GeneralSettings()
+                    case .shortcuts: ShortcutsSettings()
                     case .items: ItemsSettings()
                     }
                 }
@@ -716,8 +720,9 @@ struct GeneralSettings: View {
                 }
             }
             Section("Keys") {
-                Text("Right, down or space: next slide. Left or up: previous. Clear keys, as in ProPresenter 7: F1 all (the video input stays up), F2 slide, F3 media, F4 props, F5 audio, F6 messages, F7 announcements, F12 logo. Section keys, as in ProPresenter: A S D F G H Verse 1 to 6, C X Z Chorus 1 to 3, B N M Bridge 1 to 3, P Pre-Chorus, T Tag, I Intro, E Ending, O Outro. Command up and down change playlist item. Menu keys, as in ProPresenter 7: Control S Show mode, Control E Edit mode, Command 1 shows or hides screens, Command L opens what is live, Shift Command N a new slide. Help lists every key.")
-                    .foregroundStyle(.secondary)
+                Button("Shortcuts…") { UserDefaults.standard.set(SettingsView.Page.shortcuts.rawValue, forKey: "settingsPage") }
+                    .buttonStyle(.link)
+                    .help("Every key, and the menu keys this Mac can change: Settings, Shortcuts")
             }
         }
         .formStyle(.grouped)
