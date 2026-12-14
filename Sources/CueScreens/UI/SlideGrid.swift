@@ -583,6 +583,14 @@ struct SlideThumb: View {
                 Circle().fill(ps.group.color.color).frame(width: 6, height: 6)
                 Text(ps.slide.label.isEmpty ? ps.group.name : ps.slide.label).font(Signal.sans(12, .semibold))
                     .foregroundStyle(isLive ? Signal.ink : Signal.inkMuted).lineLimit(1)
+                // A section's first slide shows the key that jumps to it (Settings, Shortcuts).
+                if ps.slideIndex == 0, let k = SectionHotkeys.key(forGroup: ps.group.name) {
+                    Text(String(k).uppercased()).font(Signal.mono(9, .semibold)).foregroundStyle(Signal.inkSubtle)
+                        .padding(.horizontal, 4).padding(.vertical, 1)
+                        .overlay(RoundedRectangle(cornerRadius: 3).stroke(Signal.line))
+                        .help("Press \(String(k).uppercased()) to go to \(ps.group.name)")
+                        .accessibilityLabel("Key \(String(k).uppercased())")
+                }
                 Spacer(minLength: 0)
                 if let t = cueTime, !isLive, !isNext {
                     Text(SyncTool.time(t)).font(Signal.mono(10)).foregroundStyle(Signal.inkSubtle)

@@ -335,11 +335,16 @@ final class CustomKeys {
     nonisolated static let defaultsKey = "customShortcuts"
     /// Command raw value to its key.
     private(set) var overrides: [String: KeyMap.Combo]
+    /// Section id ("verse2") to its key, a single lowercase character.
+    private(set) var sectionOverrides: [String: String]
+    nonisolated static let sectionsKey = "customSectionKeys"
 
     init(defaults: UserDefaults = .standard) {
-        overrides = (defaults.data(forKey: Self.defaultsKey)).flatMap { try? JSONDecoder().decode([String: KeyMap.Combo].self, from: $0) } ?? [:]
-        // A key the command list no longer has is dropped.
-        overrides = overrides.filter { KeyMap.Command(rawValue: $0.key) != nil }
+        let saved = (defaults.data(forKey: Self.defaultsKey)).flatMap { try? JSONDecoder().decode([String: KeyMap.Combo].self, from: $0) } ?? [:]
+        // A key the command or section list no longer has is dropped.
+        overrides = saved.filter { KeyMap.Command(rawValue: $0.key) != nil }
+        sectionOverrides = (defaults.dictionary(forKey: Self.sectionsKey) as? [String: String] ?? [:])
+            .filter { e in e.value.count == 1 && SectionHotkeys.defaults.contains { $0.section.id == e.key } }
     }
 
     /// Sets a command's key, or puts it back to its default with nil.
@@ -348,11 +353,23 @@ final class CustomKeys {
         save()
     }
 
-    /// Every command back on its default key, ProPresenter's where it has one.
+    /// Sets a section's key, or puts it back to its default with nil.
+    func setSection(_ s: SectionHotkeys.Section, _ key: Character?) {
+        sectionOverrides[s.id] = key.map(String.init)
+        if sectionOverrides.isEmpty { UserDefaults.standard.removeObject(forKey: Self.sectionsKey) }
+        else { UserDefaults.standard.set(sectionOverrides, forKey: Self.sectionsKey) }
+    }
+
+    /// Every command and section back on its default key, ProPresenter's where it has one.
     func resetAll() {
         overrides = [:]
         save()
+        sectionOverrides = [:]
+        UserDefaults.standard.removeObject(forKey: Self.sectionsKey)
     }
+
+    /// How many keys differ from the defaults, menu commands and sections together.
+    var changedCount: Int { overrides.count + sectionOverrides.count }
 
     private func save() {
         if overrides.isEmpty { UserDefaults.standard.removeObject(forKey: Self.defaultsKey) }

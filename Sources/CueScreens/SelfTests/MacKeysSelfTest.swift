@@ -277,12 +277,12 @@ enum MacKeysSelfTest {
                              context: nil, characters: c, charactersIgnoringModifiers: c, isARepeat: false, keyCode: code)!
         }
         rec.start(.messages)
-        check("shortcuts.rec.keyControlSteps", rec.recording == .messages && !KeyControl.shared.handle(press("\u{F704}", 122, [])))
+        check("shortcuts.rec.keyControlSteps", rec.recording == .command(.messages) && !KeyControl.shared.handle(press("\u{F704}", 122, [])))
         rec.take(press("m", 46, [.control, .option]))
         check("shortcuts.rec.saved", rec.recording == nil && KeyMap.shortcut(.messages).keys == "Control Option M" && rec.warning == nil)
         rec.start(.messages)
         rec.take(press("s", 1, [.control]))
-        check("shortcuts.rec.clashWarns", rec.recording == nil && rec.warning?.command == .messages && rec.warning?.text.contains("Show") == true
+        check("shortcuts.rec.clashWarns", rec.recording == nil && rec.warning?.target == .command(.messages) && rec.warning?.text.contains("Show") == true
               && KeyMap.shortcut(.messages).keys == "Control Option M")
         rec.start(.messages)
         rec.take(press("\u{1B}", 53, []))
@@ -323,6 +323,93 @@ enum MacKeysSelfTest {
         try? await Task.sleep(nanoseconds: 600_000_000)
         let back = menuKey("Timers")
         check("shortcuts.menuBack", back?.0 == "c" && back?.1 == .control)
+        await sectionKeys(check)
+    }
+
+    /// Settings, Shortcuts' song sections: ProPresenter's layout by default, each recordable and resettable as one
+    /// key on its own, the key handler and Help following, the slide grid's label, and the connector.
+    private static func sectionKeys(_ check: (String, Bool) -> Void) async {
+        typealias S = SectionHotkeys.Section
+        let custom = CustomKeys.shared, rec = ShortcutRecorder.shared, live = Live.shared, store = Store.shared, ui = UIState.shared
+        custom.resetAll()
+        let v2 = S(kind: "verse", number: 2), tag = S(kind: "tag", number: 1), chorus = S(kind: "chorus", number: 1)
+        check("sections.defaults", SectionHotkeys.defaults.count == 17 && SectionHotkeys.key(for: v2) == "s" && SectionHotkeys.key(for: tag) == "t"
+              && SectionHotkeys.keys["c"] == chorus && v2.id == "verse2" && tag.id == "tag")
+        check("sections.groupLabel", SectionHotkeys.key(forGroup: "Verse 2") == "s" && SectionHotkeys.key(forGroup: "Chorus") == "c"
+              && SectionHotkeys.key(forGroup: "Final Chorus") == nil && SectionHotkeys.key(forGroup: "Pre-Chorus") == "p")
+
+        // Refused, with the reason.
+        check("sections.clash", SectionHotkeys.problem("a", for: v2)?.contains("Verse 1") == true)
+        check("sections.number", SectionHotkeys.problem("5", for: v2)?.contains("macros") == true)
+        check("sections.modifier", SectionHotkeys.problem("q", flags: .command, for: v2) != nil && SectionHotkeys.problem("q", flags: .shift, for: v2) == nil)
+        check("sections.space", SectionHotkeys.problem(" ", for: v2) != nil)
+
+        // A new key: the handler, Help and the grid's label follow; the old key does nothing.
+        do { try SectionHotkeys.setKey("Q", for: v2) } catch { check("sections.set.threw", false) }
+        check("sections.set", SectionHotkeys.key(for: v2) == "q" && SectionHotkeys.keys["q"] == v2 && SectionHotkeys.keys["s"] == nil
+              && custom.sectionOverrides["verse2"] == "q" && CustomKeys().sectionOverrides["verse2"] == "q")
+        check("sections.help", SectionHotkeys.helpRows.first?.0 == "A, Q, D, F, G, H" && HelpView.keyRows.contains { $0.0 == "A, Q, D, F, G, H" })
+        check("sections.labelFollows", SectionHotkeys.key(forGroup: "verse 2") == "q")
+
+        // Pressing it in the operator window jumps to Verse 2 of the live song, the next start after the live slide.
+        func g(_ n: String) -> SlideGroup { SlideGroup(name: n, color: .white, slides: [Slide.text("\(n) a"), Slide.text("\(n) b")]) }
+        let gv1 = g("Verse 1"), gc = g("Chorus"), gv2 = g("Verse 2")
+        var p = Presentation(name: "Section Keys Shortcut Song", kind: .song, groups: [gv1, gc, gv2])
+        let arr = Arrangement(name: "Sung", groupIDs: [gv1.id, gv2.id, gc.id, gv2.id])
+        p.arrangements = [arr]; p.arrangementID = arr.id
+        store.update(p)
+        let o = p.ordered()
+        let starts = o.filter { $0.group.id == gv2.id && $0.slideIndex == 0 }.map(\.index)
+        ui.editing = false
+        if let w = NSApp.windows.first(where: { $0.title == TestCopy.mainWindowTitle }), starts.count == 2 {
+            w.makeFirstResponder(nil)
+            func press(_ c: String, _ code: UInt16) -> Bool {
+                KeyControl.shared.handle(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber,
+                                                          context: nil, characters: c, charactersIgnoringModifiers: c, isARepeat: false, keyCode: code)!)
+            }
+            live.perform(.triggerSlide(presentation: p.id, index: 0), source: "test")
+            check("sections.key.jumps", press("q", 12) && live.slide?.index == starts[0])
+            check("sections.key.next", press("q", 12) && live.slide?.index == starts[1])
+            check("sections.key.wraps", press("q", 12) && live.slide?.index == starts[0])
+            let before = live.slide?.index
+            check("sections.key.oldKeyFree", !press("s", 1) && live.slide?.index == before)
+
+            // The recorder: a section key is one key on its own; a clash warns and changes nothing.
+            rec.start(.section(tag))
+            rec.take(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber,
+                                      context: nil, characters: "y", charactersIgnoringModifiers: "y", isARepeat: false, keyCode: 16)!)
+            check("sections.rec.saved", rec.recording == nil && SectionHotkeys.key(for: tag) == "y")
+            rec.start(.section(tag))
+            rec.take(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber,
+                                      context: nil, characters: "c", charactersIgnoringModifiers: "c", isARepeat: false, keyCode: 8)!)
+            check("sections.rec.clashWarns", rec.warning?.target == .section(tag) && rec.warning?.text.contains("Chorus 1") == true && SectionHotkeys.key(for: tag) == "y")
+            rec.clearWarning()
+            live.perform(.clearAll, source: "test")
+        } else { check("sections.key.window", false) }
+        store.delete(p.id)
+
+        // Per section reset.
+        custom.setSection(tag, nil)
+        check("sections.resetOne", SectionHotkeys.key(for: tag) == "t" && custom.sectionOverrides["tag"] == nil)
+        do { try SectionHotkeys.setKey("S", for: v2) } catch { check("sections.defaultAgain.threw", false) }
+        check("sections.defaultAgain", custom.sectionOverrides["verse2"] == nil)
+
+        // The connector: read the sections, set one, refuse a clash, and go to <section> still parses.
+        func tool(_ name: String, _ input: [String: Any]) async -> String? {
+            (try? await ObjectTools.run(name, input, confirm: { _ in true }))?.text
+        }
+        let read = await tool("get_object", ["kind": "setting", "id": "shortcuts"]) ?? ""
+        check("sections.connector.read", read.contains("\"section\":\"verse2\"") && read.contains("\"title\":\"Pre-Chorus\""))
+        let set = await tool("set_object", ["kind": "setting", "id": "shortcuts", "object": ["value": ["sections": ["outro": "U"]]]])
+        check("sections.connector.set", set != nil && SectionHotkeys.key(for: S(kind: "outro", number: 1)) == "u")
+        let clash = await tool("set_object", ["kind": "setting", "id": "shortcuts", "object": ["value": ["sections": ["outro": "A"]]]])
+        check("sections.connector.clash", clash == nil && SectionHotkeys.key(for: S(kind: "outro", number: 1)) == "u")
+        let unknown = await tool("set_object", ["kind": "setting", "id": "shortcuts", "object": ["value": ["sections": ["coda": "K"]]]])
+        check("sections.connector.unknown", unknown == nil)
+        check("sections.remote", CommandParser.parse("go to Verse 2").count == 1 && CommandParser.parse("section Chorus").count == 1)
+        _ = await tool("set_object", ["kind": "setting", "id": "shortcuts", "object": ["value": ["reset_all": true]]])
+        check("sections.resetAll", custom.sectionOverrides.isEmpty && UserDefaults.standard.object(forKey: CustomKeys.sectionsKey) == nil
+              && SectionHotkeys.key(for: S(kind: "outro", number: 1)) == "o")
     }
 }
 #endif

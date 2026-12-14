@@ -13,6 +13,11 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   (both pages) and the tooltips show the keys in use. An older key a command now uses belongs to that command. The
   connector reads and sets them as setting shortcuts ({value: {timers: "Control Shift K"}}, "default", reset_all).
   General's Keys text moved there, with a link from General.
+- Settings, Shortcuts: Song sections. Each section key (Verse 1 to 6, Chorus 1 to 3, Bridge 1 to 3, Pre-Chorus, Tag,
+  Intro, Ending, Outro) is listed with ProPresenter's default and can be recorded and reset like the menu keys, as one
+  letter or punctuation key on its own (numbers stay Show mode's macros; a key another section has is refused). Each
+  section's first slide in the slide grid shows its key. Help follows the keys in use. The connector reads and sets them
+  in setting shortcuts ({value: {sections: {verse2: "Q"}}}); go to <section> and section <name> are unchanged.
 
 ### Changed
 - The menu keys follow ProPresenter 7's layout (Renewed Vision's public "Keyboard Shortcuts in ProPresenter" article)
