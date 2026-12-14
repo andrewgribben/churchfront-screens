@@ -13,8 +13,7 @@ struct EditRail<Top: View>: View {
             ScrollView { top.padding(14).frame(maxWidth: .infinity, alignment: .leading) }
                 .frame(maxHeight: .infinity)
             Hairline()
-            // Shorter than it was on its own: the output previews sit above this column now.
-            ChangesPanel().frame(height: 150)
+            ChangesPanel().frame(height: 260)
         }
         .background(Signal.surface)
     }

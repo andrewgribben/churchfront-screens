@@ -1,23 +1,34 @@
 import SwiftUI
 import AppKit
 
-/// The operator window's right column, one view in Show and Edit so its width and order hold across modes: the
-/// output previews, what is timed on the outputs, the mixer when open, then the tabs (Messages, Timers, Stage,
-/// Props, Macros, Sync). Edit puts only its inspector in place of the tabs: the slide in Slides and Design, the
-/// macro in Macros. Timers and messages shows the tabs, with each item's editor in place.
+/// The operator window's right column, one view in Show and Edit so its width holds across modes. Show mode and
+/// Edit's Timers and messages show the output previews, what is timed on the outputs, the mixer when open, then the
+/// tabs (Messages, Timers, Stage, Props, Macros, Sync), with each item's editor in place in Edit. Edit's Slides and
+/// Design give the whole column to the slide inspector, and Macros to the macro editor, as Edit always has.
 struct RightColumn: View {
     var ui = UIState.shared
     @AppStorage("mixerOpen") private var mixerOpen = false
     /// Room kept under the previews however far they are dragged down.
     static let belowKeeps: CGFloat = 400
 
+    /// Edit's inspector takes the full height: editing a slide or a macro, not running the service.
+    static func fullHeightInspector(_ ui: UIState) -> Bool {
+        ui.mode == .program && !ui.customizingShow && ui.inspector != .tools
+    }
+
     var body: some View {
-        GeometryReader { geo in
-            VStack(spacing: 0) {
-                OutputPreviews(most: max(UIState.outputsMin, Double(geo.size.height - Self.belowKeeps)))
-                PlayheadStrip()     // what is timed on the outputs, under the previews and above the mixer
-                if mixerOpen { MixerPanel(); Hairline() }
-                if ui.mode == .program && !ui.customizingShow { ProgrammerInspector() } else { ShowOperatorPanel() }
+        Group {
+            if Self.fullHeightInspector(ui) {
+                ProgrammerInspector()
+            } else {
+                GeometryReader { geo in
+                    VStack(spacing: 0) {
+                        OutputPreviews(most: max(UIState.outputsMin, Double(geo.size.height - Self.belowKeeps)))
+                        PlayheadStrip()     // what is timed on the outputs, under the previews and above the mixer
+                        if mixerOpen { MixerPanel(); Hairline() }
+                        ShowOperatorPanel()
+                    }
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
