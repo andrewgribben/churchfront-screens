@@ -13,6 +13,15 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   `"fit"` (or adjust_media with placed and scaling fit) to letterbox one. The object inspector gains a Fit, Fill,
   Stretch choice for a placed picture or video.
 
+### Fixed
+- A slide that is only a picture (one placed picture, no words, no shapes) showed nothing on a screen whose look
+  sets its own theme (the Projector) or a lower third (the stream): those looks keep only a slide's words. Such a
+  slide is now media: going live, it plays its picture on the media layer, whole and fitted to the screen, on every
+  screen whose look includes the media layer, in that layer's place (under the words), and
+  leaves the slide layer and any lower third empty. A screen whose look leaves out the media layer doesn't show it.
+  The next slide takes it off unless that slide brings media of its own, and Clear media takes it off. Slides with
+  words, songs and Bible verses are unchanged, lower thirds included.
+
 ## 0.2.0 - 2026-12-01
 
 ### Added

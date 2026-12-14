@@ -38,12 +38,12 @@ struct CompositeOverlay: View {
                     OverlayMediaView(media: logo)
                 }
             }
-            if look.layers.contains(.slide), let ps = live.currentSlide, let lt = store.show.lowerThirds.first(where: { $0.id == look.lowerThirdID }),
-               !ps.slide.flattened.elements.isEmpty {
-                LowerThirdView(design: lt, words: ps.slide.flattened.plainText)
-            } else if look.layers.contains(.slide), let ps = live.currentSlide, let p = live.presentation(for: live.slide),
-               look.themeID == nil || !ps.slide.flattened.elements.isEmpty {
-                OverlaySlideCanvas(slide: look.themeID != nil ? ps.slide.flattened : ps.slide, theme: theme(for: p, look: look), videosBehind: !includeMedia)
+            if let s = ShownSlide.live(look: look) {
+                if let lt = s.lowerThird {
+                    LowerThirdView(design: lt, words: s.slide.plainText)
+                } else {
+                    OverlaySlideCanvas(slide: s.slide, theme: s.theme, videosBehind: !includeMedia)
+                }
             }
             if look.layers.contains(.announcements), let ps = live.playSlide(live.announcement),
                let p = live.presentation(for: live.announcement) {
@@ -65,11 +65,6 @@ struct CompositeOverlay: View {
         }
         .frame(width: canvasSize.width, height: canvasSize.height, alignment: .topLeading)
         .clipped()
-    }
-
-    private func theme(for p: Presentation, look: ScreenLook) -> Theme {
-        if look.themeID != nil, let own = store.theme(p.streamThemeID) { return own }
-        return store.theme(look.themeID).map { store.withBuild($0, of: p) } ?? store.theme(for: p)
     }
 }
 
@@ -149,16 +144,7 @@ struct OverlaySnapshot: Equatable {
         let canvas = store.mediaCanvas(forScreen: screenID)
         let shownMedia = canvas.map { live.media(onCanvas: $0) } ?? (live.media ?? (live.logo ? store.show.logo : nil))
         s.themeBackground = !(look.layers.contains(.media) && shownMedia != nil)
-        if look.layers.contains(.slide), let ps = live.currentSlide, let p = live.presentation(for: live.slide),
-           let lt = store.show.lowerThirds.first(where: { $0.id == look.lowerThirdID }), !ps.slide.flattened.elements.isEmpty {
-            s.slide = ShownSlide(slide: ps.slide.flattened, theme: store.theme(for: p), start: live.slideShownAt, lowerThird: lt)
-        } else if look.layers.contains(.slide), let ps = live.currentSlide, let p = live.presentation(for: live.slide),
-           look.lowerThirdID == nil, look.themeID == nil || !ps.slide.flattened.elements.isEmpty {
-            let theme: Theme
-            if look.themeID != nil, let own = store.theme(p.streamThemeID) { theme = own }
-            else { theme = store.theme(look.themeID).map { store.withBuild($0, of: p) } ?? store.theme(for: p) }
-            s.slide = ShownSlide(slide: look.themeID != nil ? ps.slide.flattened : ps.slide, theme: theme, start: live.slideShownAt, clicks: live.slideClicks)
-        }
+        s.slide = ShownSlide.live(look: look)
         if look.layers.contains(.slide), look.themeID == nil, let cue = live.leftSlide, let ps = live.playSlide(cue), let p = live.presentation(for: cue) {
             let lt = store.show.lowerThirds.first { $0.id == look.lowerThirdID }
             let gone = ShownSlide(slide: lt != nil ? ps.slide.flattened : ps.slide, theme: store.theme(for: p), start: live.leftSlideShownAt, lowerThird: lt)
