@@ -47,8 +47,10 @@ extension View {
     /// controls inside stop working (off for parts whose locks are checked
     /// action by action, like a list you can still pick from).
     /// `compact`: a small control (toolbar, a picker), whose badge is its state's icon only.
-    func showGate(_ g: ShowGate, disables: Bool = true, compact: Bool = false) -> some View {
-        modifier(ShowGateModifier(gate: g, disables: disables, compact: compact))
+    /// `keepsPlace`: hidden, the part still takes its room (and open, the lock's room), so the parts around it don't
+    /// move between Show and Edit. The top bar's parts keep their place.
+    func showGate(_ g: ShowGate, disables: Bool = true, compact: Bool = false, keepsPlace: Bool = false) -> some View {
+        modifier(ShowGateModifier(gate: g, disables: disables, compact: compact, keepsPlace: keepsPlace))
     }
 }
 
@@ -56,6 +58,7 @@ struct ShowGateModifier: ViewModifier {
     var gate: ShowGate
     var disables: Bool
     var compact = false
+    var keepsPlace = false
     var ui = UIState.shared
     var store = Store.shared
 
@@ -78,7 +81,12 @@ struct ShowGateModifier: ViewModifier {
                 }
         } else {
             switch ui.gate(gate) {
-            case .hidden: EmptyView()
+            case .hidden:
+                if keepsPlace {
+                    content.padding(.trailing, compact ? 9 : 0).hidden().allowsHitTesting(false).accessibilityHidden(true)
+                } else {
+                    EmptyView()
+                }
             case .locked:
                 content
                     .disabled(disables)
@@ -88,7 +96,7 @@ struct ShowGateModifier: ViewModifier {
                             .padding(3).allowsHitTesting(false)
                     }
                     .help("Locked in Show mode: \(gate.detail)")
-            case .open: content
+            case .open: content.padding(.trailing, keepsPlace && compact ? 9 : 0)
             }
         }
     }

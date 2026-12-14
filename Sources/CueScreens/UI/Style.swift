@@ -289,6 +289,10 @@ final class UIState {
         if let page { broadcastPage = page }
         streamPanel = true
     }
+    /// The operator window's side columns as drawn now, so the Design area's source list and inspectors take
+    /// the same widths (Columns).
+    var leftColumnWidth: CGFloat = Columns.leftOpening
+    var rightColumnWidth: CGFloat = Columns.rightOpening
     /// Show mode is Operator now. Kept as a switch so commands, menus and gates still work:
     /// on is Operator, off is Programmer.
     var showMode: Bool {

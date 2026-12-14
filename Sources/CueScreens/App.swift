@@ -62,7 +62,7 @@ struct CueScreensApp: App {
             SettingsView()
                 .buttonStyle(.signalSecondary)
                 .preferredColorScheme(.dark)
-                .frame(minWidth: 1240, idealWidth: 1400, minHeight: 640, idealHeight: 860)   // room for the sidebar, a page's rows and its inspector
+                .frame(minWidth: 1320, idealWidth: 1480, minHeight: 640, idealHeight: 860)   // room for the sidebar (the service column's width), a page's rows and its inspector
         }
         .windowResizability(.contentMinSize)     // the stage editor and mappings want room
     }

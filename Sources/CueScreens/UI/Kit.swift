@@ -204,9 +204,13 @@ struct PageNav<Content: View>: View {
 
 /// The right-hand inspector column of a page, same width and padding everywhere.
 struct InspectorColumn<Content: View>: View {
-    var width: CGFloat = 340
+    /// A width of its own; otherwise the operator window's right column width (Columns), so a Design page's
+    /// inspector lines up with Show's operator panel and Edit's inspector.
+    var width: CGFloat? = nil
     @ViewBuilder var content: Content
+    @Environment(\.columnWidths) private var columns
     var body: some View {
+        let width = self.width ?? columns.right
         ScrollView {
             VStack(alignment: .leading, spacing: 16) { content }
                 .padding(16).frame(width: width, alignment: .leading)

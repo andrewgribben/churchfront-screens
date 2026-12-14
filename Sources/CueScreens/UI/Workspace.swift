@@ -15,12 +15,19 @@ struct MainView: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
 
+    /// The window's width, which decides whether the Stream panel sits beside the right column or over it.
+    @State private var windowWidth: CGFloat = 0
+
     var body: some View {
         VStack(spacing: 0) {
             Toolbar()
             Hairline()
-            // Edit's workspaces sit in a second row, so the toolbar stays the same in every mode.
-            if ui.mode == .program && !ui.customizingShow { EditWorkspaceBar(); Hairline() }
+            // One row under the top bar in every mode (Edit's workspaces, Show's service and Customize), so the
+            // columns start at the same height whichever mode is on and the top bar itself never changes.
+            if !ui.customizingShow {
+                if ui.mode == .program { EditWorkspaceBar() } else { ShowModeBar() }
+                Hairline()
+            }
             // A scheduled go-live counting down (or one that couldn't happen), in every mode.
             GoLiveWarning()
             // Outputs off (Command 1 or the Outputs switch) blanks every screen: say so across the window.
@@ -30,58 +37,38 @@ struct MainView: View {
             // What runs by itself, in reach in every mode.
             if !ui.customizingShow { ClockStrip() }
             CustomizeShowBanner()
-            Group {
-            if ui.mode == .program && ui.editTab == .design && !ui.customizingShow {
-                // Looks, themes, stage layouts, lower thirds and canvases, with their own source list.
-                DesignTab()
-            } else {
-            // Both side columns drag out as far as the center's minimum allows,
-            // half the window and more.
-            HSplitView {
-                Sidebar().frame(minWidth: SidebarWidth.minimum, idealWidth: SidebarWidth.opening, maxWidth: .infinity)
-                    .layoutPriority(0)
-                GeometryReader { geo in
-                    let total = Double(geo.size.height)
-                    let dock = !ui.browserVisible ? 0 : min(ui.dockHeight, max(UIState.dockMin, total - ui.monitorHeight - 140))
-                    let monitors = !ui.monitorsVisible ? 0 : min(ui.monitorHeight, max(UIState.monitorMin, total - dock - 140))
-                    VStack(spacing: 0) {
-                        if ui.monitorsVisible {
-                            Monitors().frame(height: CGFloat(monitors)).showGate(.monitors)
-                            // The monitors' bottom edge drags too: down for bigger monitors, up for more slides.
-                            ResizeHandle(value: $ui.monitorHeight, range: UIState.monitorMin...max(UIState.monitorMin, total - dock - 140),
-                                         reset: UIState.monitorDefault, growsDown: true)
-                        }
-                        GateChips(gates: [.fireSlides, .editSlides])
-                        SlideArea().frame(maxWidth: .infinity, maxHeight: .infinity)
-                        // The service order is its own strip under the slides, apart from the media and audio browser.
-                        if ui.serviceVisible { Hairline(); ServiceStrip() }
-                        if ui.browserVisible {   // Show mode hides the media and audio browser unless the church opens it
-                            ResizeHandle(value: $ui.dockHeight, range: UIState.dockMin...max(UIState.dockMin, total - monitors - 140),
-                                         reset: UIState.dockDefault, growsDown: false)
-                            BottomDock().frame(height: CGFloat(dock)).showGate(.bottomDock)
-                        }
+            let beside = ui.streamPanel && Columns.streamBeside(windowWidth: windowWidth)
+            HStack(spacing: 0) {
+                Group {
+                    if ui.mode == .program && ui.editTab == .design && !ui.customizingShow {
+                        // Looks, themes, stage layouts, lower thirds and canvases, with their own source list and
+                        // inspectors at the widths the service and inspector columns have in Show and Edit.
+                        DesignTab().environment(\.columnWidths, ColumnWidths(left: Columns.clampLeft(ui.leftColumnWidth),
+                                                                             right: Columns.clampRight(ui.rightColumnWidth)))
+                    } else {
+                        columns
                     }
                 }
-                .frame(minWidth: 420, maxWidth: .infinity)
-                .layoutPriority(1)
-                if ui.mode == .program && !ui.customizingShow {
-                    ProgrammerInspector().frame(minWidth: 300, idealWidth: 340, maxWidth: .infinity)
-                        .layoutPriority(0)
-                } else {
-                    Inspector().frame(minWidth: 260, idealWidth: 320, maxWidth: .infinity)
-                        .layoutPriority(0)
+                // With room, the Stream panel is a column of its own beside the right one, so the inspector or the
+                // operator panel stays in use while the stream runs.
+                if beside {
+                    Hairline(vertical: true)
+                    StreamPanel().transition(.move(edge: .trailing))
                 }
             }
-            }
-            }
-            // The Stream panel opens over the right column, in Show or Edit, so the slides and monitors stay in view.
+            // The panel beside the columns must not hold the window wide: narrowing the window below the room it
+            // needs moves the panel over the right column instead of stopping the window.
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .clipped()
+            // On a narrow window the Stream panel opens over the right column instead, so the slides stay in view.
             .overlay(alignment: .trailing) {
-                if ui.streamPanel {
+                if ui.streamPanel && !beside {
                     StreamPanel().transition(.move(edge: .trailing))
                 }
             }
             .animation(.easeOut(duration: 0.18), value: ui.streamPanel)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
         .background(Signal.bg)
         .foregroundStyle(Signal.ink)
         .font(Signal.body)
@@ -93,11 +80,69 @@ struct MainView: View {
         .onChange(of: ui.helpRequest) { openWindow(id: "help") }
         // Back from Design, the service and inspector columns open at the widths left before.
         .onChange(of: ui.editTab) { old, new in if old == .design && new != .design { SidebarWidth.openNarrow() } }
+        // Show and Edit put different things in the right column; its width stays where it was left.
+        .onChange(of: ui.mode) { SidebarWidth.openNarrow() }
+        // The Stream panel beside the right column takes its room from the centre.
+        .onChange(of: ui.streamPanel) { SidebarWidth.openNarrow() }
         .sheet(isPresented: $ui.showLyricPaste) { NewSongSheet(startOnWords: ui.newSongOnWords) }
         .sheet(isPresented: $ui.showImport) { ImportSheet() }
         .sheet(isPresented: $ui.showTiming) { if let id = ui.presentationID { TimingEditor(presentationID: id) } }
         .sheet(isPresented: $ui.showBible) { BibleSheet() }
         .sheet(item: $ui.newSlideAfter) { NewSlideSheet(request: $0) }
+    }
+
+    /// Design takes the split view's place; while it goes, its columns' passing widths are not the ones to keep.
+    private var inDesign: Bool { ui.mode == .program && ui.editTab == .design && !ui.customizingShow }
+
+    /// Left, centre and right, the same three columns in Show and Edit. The right column is one view whatever it
+    /// shows, so the split view keeps its width when the mode or the workspace changes.
+    private var columns: some View {
+        // Both side columns drag out as far as the center's minimum allows,
+        // half the window and more.
+        HSplitView {
+            Sidebar().frame(minWidth: Columns.leftMin, idealWidth: Columns.leftOpening, maxWidth: .infinity)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if !inDesign { ui.leftColumnWidth = $0 } }
+                .layoutPriority(0)
+            GeometryReader { geo in
+                let total = Double(geo.size.height)
+                let dock = !ui.browserVisible ? 0 : min(ui.dockHeight, max(UIState.dockMin, total - ui.monitorHeight - 140))
+                let monitors = !ui.monitorsVisible ? 0 : min(ui.monitorHeight, max(UIState.monitorMin, total - dock - 140))
+                VStack(spacing: 0) {
+                    if ui.monitorsVisible {
+                        Monitors().frame(height: CGFloat(monitors)).showGate(.monitors)
+                        // The monitors' bottom edge drags too: down for bigger monitors, up for more slides.
+                        ResizeHandle(value: $ui.monitorHeight, range: UIState.monitorMin...max(UIState.monitorMin, total - dock - 140),
+                                     reset: UIState.monitorDefault, growsDown: true)
+                    }
+                    GateChips(gates: [.fireSlides, .editSlides])
+                    SlideArea().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // The service order is its own strip under the slides, apart from the media and audio browser.
+                    if ui.serviceVisible { Hairline(); ServiceStrip() }
+                    if ui.browserVisible {   // Show mode hides the media and audio browser unless the church opens it
+                        ResizeHandle(value: $ui.dockHeight, range: UIState.dockMin...max(UIState.dockMin, total - monitors - 140),
+                                     reset: UIState.dockDefault, growsDown: false)
+                        BottomDock().frame(height: CGFloat(dock)).showGate(.bottomDock)
+                    }
+                }
+            }
+            .frame(minWidth: Columns.centreMin, maxWidth: .infinity)
+            .layoutPriority(1)
+            RightColumn().frame(minWidth: Columns.rightMin, idealWidth: Columns.rightOpening, maxWidth: .infinity)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if !inDesign { ui.rightColumnWidth = $0 } }
+                .layoutPriority(0)
+        }
+    }
+}
+
+/// The operator window's right column: the inspector in Edit, the operator panel in Show (and while customizing
+/// Show mode). One view, whatever it shows, so its width holds across modes.
+struct RightColumn: View {
+    var ui = UIState.shared
+    var body: some View {
+        Group {
+            if ui.mode == .program && !ui.customizingShow { ProgrammerInspector() } else { Inspector() }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -135,8 +180,7 @@ struct Toolbar: View {
                 if TestCopy.isMarked { TestCopyBadge() }
                 Hairline(vertical: true).frame(height: 16)
                 ModeSwitch()                    // always here, so it never moves
-                if ui.mode == .operate { CustomizeShowButton() }
-                lookMenu(caption: !compact).showGate(.lookMenu, compact: true)
+                lookMenu(caption: !compact).showGate(.lookMenu, compact: true, keepsPlace: true)
             }
             .fixedSize()
             Spacer(minLength: 16)
@@ -150,9 +194,9 @@ struct Toolbar: View {
                 Hairline(vertical: true).frame(height: 16)
                 // Whether Companion or a Stream Deck is there, and what it last sent.
                 RemoteIndicator(compact: compact)
-                monitorsButton.showGate(.monitors, compact: true)
-                screensButton.showGate(.screensButton, compact: true)
-                outputs(label: !compact).showGate(.outputsSwitch, compact: true)
+                monitorsButton.showGate(.monitors, compact: true, keepsPlace: true)
+                screensButton.showGate(.screensButton, compact: true, keepsPlace: true)
+                outputs(label: !compact).showGate(.outputsSwitch, compact: true, keepsPlace: true)
                 SettingsLink { Image(systemName: "slider.horizontal.3").foregroundStyle(Signal.inkMuted) }
                     .buttonStyle(.plain).help("Settings (Command Comma)")
                 if !compact {
@@ -189,19 +233,20 @@ struct Toolbar: View {
     /// Show or hide the service rail and the media and audio browser from the top bar.
     private var paneButtons: some View {
         HStack(spacing: 2) {
-            paneButton("list.bullet.rectangle", on: ui.serviceVisible, help: (ui.serviceOff ? "Show" : "Hide") + " the service (\(KeyMap.shortcut(.service).keys))") { ui.serviceOff.toggle() }
-            if ui.mode == .program {
-                paneButton("square.grid.2x2", on: ui.browserVisible && ui.bottom == .macros, help: "Macros: drag one onto a slide") { ui.toggleBrowser(.macros) }
-                paneButton("clock", on: ui.browserVisible && ui.bottom == .clock, help: "Schedule: everything that runs by itself") { ui.toggleBrowser(.clock) }
+            Self.paneButton("list.bullet.rectangle", on: ui.serviceVisible, help: (ui.serviceOff ? "Show" : "Hide") + " the service (\(KeyMap.shortcut(.service).keys))") { ui.serviceOff.toggle() }
+            // Hidden in Show mode, the browser buttons keep their place, so nothing in the top bar moves between modes.
+            // Edit's own drawers (macros, schedule) sit in its workspace row.
+            Group {
+                Self.paneButton("photo.on.rectangle", on: ui.browserVisible && ui.bottom == .media, help: "Media browser (\(KeyMap.shortcut(.mediaBrowser).keys))") { ui.toggleBrowser(.media) }
+                Self.paneButton("music.note.list", on: ui.browserVisible && ui.bottom == .audio, help: "Audio browser (\(KeyMap.shortcut(.audioBrowser).keys))") { ui.toggleBrowser(.audio) }
             }
-            if ui.shows(.bottomDock) {
-                paneButton("photo.on.rectangle", on: ui.browserVisible && ui.bottom == .media, help: "Media browser (\(KeyMap.shortcut(.mediaBrowser).keys))") { ui.toggleBrowser(.media) }
-                paneButton("music.note.list", on: ui.browserVisible && ui.bottom == .audio, help: "Audio browser (\(KeyMap.shortcut(.audioBrowser).keys))") { ui.toggleBrowser(.audio) }
-            }
+            .opacity(ui.shows(.bottomDock) ? 1 : 0)
+            .allowsHitTesting(ui.shows(.bottomDock))
+            .accessibilityHidden(!ui.shows(.bottomDock))
         }
     }
 
-    private func paneButton(_ icon: String, on: Bool, help: String, _ action: @escaping () -> Void) -> some View {
+    static func paneButton(_ icon: String, on: Bool, help: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: 12))
                 .foregroundStyle(on ? Signal.accent : Signal.inkSubtle)
@@ -381,6 +426,13 @@ struct EditWorkspaceBar: View {
                 .help(Self.help(t))
             }
             Spacer(minLength: 12)
+            // Edit's drawers under the slides: macros to drag onto slides, and the schedule.
+            if ui.editTab != .design {
+                HStack(spacing: 2) {
+                    Toolbar.paneButton("square.grid.2x2", on: ui.browserVisible && ui.bottom == .macros, help: "Macros: drag one onto a slide") { ui.toggleBrowser(.macros) }
+                    Toolbar.paneButton("clock", on: ui.browserVisible && ui.bottom == .clock, help: "Schedule: everything that runs by itself") { ui.toggleBrowser(.clock) }
+                }
+            }
             if ui.editTab == .design {
                 if design.poppedOut {
                     Text("In its own window").font(Signal.sans(12)).foregroundStyle(Signal.inkMuted)
@@ -958,36 +1010,41 @@ struct ShowModeButton: View {
 /// Opens the Show mode customizer.
 struct CustomizeShowButton: View {
     var ui = UIState.shared
+    /// With its word beside the icon, as in Show mode's row.
+    var label = false
     var body: some View {
         Button {
             if ui.customizingShow { ui.finishCustomizing() } else { ui.customizeShowMode() }
         } label: {
-            Image(systemName: "slider.horizontal.below.square.and.square")
-                .font(.system(size: 12))
-                .foregroundStyle(ui.customizingShow ? Signal.warning : Signal.inkMuted)
-                .frame(width: 26, height: 24).contentShape(Rectangle())
+            HStack(spacing: 6) {
+                Image(systemName: "slider.horizontal.below.square.and.square")
+                    .font(.system(size: 12))
+                if label { Text("Customize").font(Signal.sans(12)) }
+            }
+            .foregroundStyle(ui.customizingShow ? Signal.warning : Signal.inkMuted)
+            .frame(minWidth: 26).frame(height: 24).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help("Customize Show mode: choose what stays open, locked or hidden while presenting")
     }
 }
 
-/// The left sidebar opens at 300 points every launch; it can be
-/// dragged between 280 and 460. SwiftUI's split view gives no handle on its dividers, so
-/// this moves the first divider of the operator window's split view directly.
+/// The side columns open where the operator left them (by default the service 300 wide and the inspector 340,
+/// Columns), and keep those widths when the mode or the workspace changes. HSplitView keeps no divider positions,
+/// so the split view is found after layout, set, and watched for drags.
 @MainActor
-/// The side columns open where the operator left them (by default:
-/// the service 300 wide, the inspector 508). HSplitView keeps no divider positions, so the split view
-/// is found after the first layout, set, and watched for drags.
 enum SidebarWidth {
-    static let minimum: CGFloat = 280
-    static let opening: CGFloat = 300
-    static let inspectorDefault: CGFloat = 508
+    static let minimum: CGFloat = Columns.leftMin
+    static let opening: CGFloat = Columns.leftOpening
+    static let inspectorDefault: CGFloat = Columns.rightOpening
     private static var observer: Any?
+    private static weak var observed: NSSplitView?
 
     static var sidebar: CGFloat { CGFloat(UserDefaults.standard.object(forKey: "sidebarWidth") as? Double ?? Double(opening)) }
     static var inspector: CGFloat { CGFloat(UserDefaults.standard.object(forKey: "inspectorWidth") as? Double ?? Double(inspectorDefault)) }
 
+    /// Puts the dividers back at the widths last dragged to. Called at launch, and again whenever the split view
+    /// is built afresh (back from Design) or its right column changes (Show and Edit).
     static func openNarrow() {
         // After the first layout and the first-launch window fit.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
@@ -995,10 +1052,22 @@ enum SidebarWidth {
                   let content = w.contentView, let split = splitView(in: content) else { return }
             let total = split.bounds.width, d = split.dividerThickness
             let left = max(minimum, sidebar)
-            let right = min(max(260, inspector), total - left - 420 - 2 * d)
+            let right = min(max(Columns.rightMin, inspector), total - left - Columns.centreMin - 2 * d)
+            // The side columns hold their widths; the centre gives and takes when the window resizes or the Stream
+            // panel opens beside the right column.
+            // SwiftUI's split view belongs to a split view controller, which owns the priorities (setting them on the
+            // split view itself throws).
+            if let c = split.delegate as? NSSplitViewController, c.splitViewItems.count >= 3 {
+                c.splitViewItems[0].holdingPriority = NSLayoutConstraint.Priority(260)
+                c.splitViewItems[1].holdingPriority = NSLayoutConstraint.Priority(250)
+                c.splitViewItems[2].holdingPriority = NSLayoutConstraint.Priority(260)
+            }
             split.setPosition(left, ofDividerAt: 0)
             split.setPosition(total - right - d, ofDividerAt: 1)
-            if observer == nil {
+            // A split view built afresh (after Design) is watched in place of the old one.
+            if observed !== split {
+                if let observer { NotificationCenter.default.removeObserver(observer) }
+                observed = split
                 observer = NotificationCenter.default.addObserver(forName: NSSplitView.didResizeSubviewsNotification, object: split, queue: .main) { n in
                     guard let s = n.object as? NSSplitView, s.arrangedSubviews.count >= 3,
                           n.userInfo?["NSSplitViewDividerIndex"] != nil else { return }   // a drag, not a window resize

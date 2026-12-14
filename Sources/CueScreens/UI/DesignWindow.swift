@@ -135,10 +135,11 @@ struct DesignView: View {
     @Bindable var design = DesignWindow.shared
     var ui = UIState.shared
     var store = Store.shared
+    @Environment(\.columnWidths) private var columns
 
     var body: some View {
         HStack(spacing: 0) {
-            DesignSidebar().frame(width: 240)
+            DesignSidebar().frame(width: columns.left)   // the service column's width in Show and Edit
             Hairline(vertical: true)
             Group {
                 switch design.pick {
@@ -520,6 +521,7 @@ struct ThemeEditor: View {
     @Binding var theme: Theme
     @Bindable var design = DesignWindow.shared
     var store = Store.shared
+    @Environment(\.columnWidths) private var columns
 
     var body: some View {
         // One split only (the window's): a split inside a split shared its width badly and clipped the preview.
@@ -550,7 +552,7 @@ struct ThemeEditor: View {
                 }
                 .padding(16)
             }
-            .frame(width: 310)
+            .frame(width: columns.right)   // the right column's width in Show and Edit
             .background(Signal.surface)
         }
     }

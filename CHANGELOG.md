@@ -20,6 +20,20 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   in setting shortcuts ({value: {sections: {verse2: "Q"}}}); go to <section> and section <name> are unchanged.
 
 ### Changed
+- One layout grammar for the operator window, so switching modes moves nothing. Show and Edit share the same left
+  column (service and library, 300 pt), the same right column (Show's operator panel, Edit's inspector) and the same
+  centre. The right column keeps its width when the mode or the Edit workspace changes (before, it was 261 pt in Show and
+  301 pt in Edit), and the side columns hold their widths when the window resizes; the centre gives way. Show has a row
+  under the top bar like Edit's workspace row (the service being run, and Customize, moved from the top bar), so the
+  columns start at the same height in both modes. The top bar is the same in every mode: parts Show mode hides keep
+  their place, and Edit's Macros and Schedule drawer buttons moved into its workspace row. The Design area's source list
+  and its inspectors (looks, themes, lower thirds, canvases) take the service and inspector columns' widths (before,
+  240 pt and 310 to 340 pt). On a window at least 1420 pt wide the Stream panel opens beside the right column, so the
+  inspector or operator panel stays in use while streaming; on a narrower window it opens over the right column as
+  before. Settings' page list takes the service column's width and every Settings page has the same header row, so
+  pages start at the same height (the Settings window's smallest width is 1320 pt to keep room for the pages). Shared
+  numbers live in `Columns` (UI/LayoutGrammar.swift); the bugfix suite checks widths and top edges across Show, Edit's
+  workspaces, Design and the Stream panel.
 - The menu keys follow ProPresenter 7's layout (Renewed Vision's public "Keyboard Shortcuts in ProPresenter" article)
   wherever this app has the same command, beyond the clear keys: Command N New Presentation, Shift Command N New
   Slide (the New slide sheet on the open presentation), Shift Command I Import, Control B Bible, Command L Show Live
