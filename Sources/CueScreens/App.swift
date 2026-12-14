@@ -2,13 +2,19 @@ import SwiftUI
 import AppKit
 
 /// One executable, three jobs: the app; `--screens-engine`, which draws the outputs;
-/// and `--screens-guard`, which keeps the engine running.
+/// and `--screens-guard`, which keeps the engine running. (`--connector-tools` only prints a list for the build.)
 @main
 enum Launch {
     static func main() {
         let args = CommandLine.arguments
         if args.contains("--screens-guard") { runScreensGuard() }
         if args.contains("--screens-engine") { ScreensEngine.run() }
+        // Tools/make_mcpb.sh: prints the connector manifest's tools list (JSON) and quits, before any window or library.
+        if args.contains("--connector-tools") {
+            let d = (try? JSONSerialization.data(withJSONObject: MCPBridge.manifestTools(), options: [.prettyPrinted, .sortedKeys])) ?? Data("[]".utf8)
+            FileHandle.standardOutput.write(d + Data("\n".utf8))
+            exit(0)
+        }
         CueScreensApp.main()
     }
 }

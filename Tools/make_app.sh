@@ -17,6 +17,9 @@ else
   swift build
   BIN=.build/debug/CueScreens
 fi
+# The Claude connector rides inside the app for the Add to Claude button. Rebuilt with every app, so its relay and
+# its manifest's tools are always this build's; make_mcpb.sh checks both and fails the build if either is stale.
+if [[ $CONFIG == release && -z "$FAST" ]]; then Tools/make_mcpb.sh "$BIN"; else FAST=1 Tools/make_mcpb.sh "$BIN"; fi
 APP=${APP:-"Release/Churchfront Screens.app"}   # APP=... builds a second copy to try, leaving the one in use alone
 # Replacing the app while it runs pulls its files out from under it: it crashes,
 # relaunches, and macOS asks for the keychain password again. Quit it first,
@@ -33,7 +36,6 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(date +%Y%m%d.%H%M%S)" "$APP/Contents/Info.plist"
 [[ -f Resources/AppIcon.icns ]] && cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 # The Claude connector rides inside the app for the Add to Claude button.
-[[ -f Connector/CueScreens.mcpb ]] || Tools/make_mcpb.sh
 cp Connector/CueScreens.mcpb "$APP/Contents/Resources/"
 # Public domain Bibles (the KJV), read by the Bible tool.
 cp -R Resources/Bibles "$APP/Contents/Resources/"

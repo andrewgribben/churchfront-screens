@@ -123,9 +123,30 @@ final class MCPBridge {
     }
 
     /// The assistant's tools in MCP's shape.
-    static func mcpTools() -> [[String: Any]] {
+    nonisolated static func mcpTools() -> [[String: Any]] {
         AssistantTools.listed.map { d in
             ["name": d["name"] ?? "", "description": d["description"] ?? "", "inputSchema": d["input_schema"] ?? ["type": "object"]]
+        }
+    }
+
+    /// The tools list for the connector's manifest.json: every tool the bridge serves, by name, with the first
+    /// sentence of its description. Claude shows this list when installing the connector; the relay itself gets the
+    /// real tools from the app at run time. Tools/make_mcpb.sh writes it from `CueScreens --connector-tools`, so the
+    /// bundled manifest can't drift from what the app serves.
+    nonisolated static func manifestTools() -> [[String: String]] {
+        mcpTools().map { t in
+            let full = (t["description"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            var short = full
+            if let r = full.range(of: ". ") { short = String(full[..<r.lowerBound]) }
+            // The install window lists every tool; a long first sentence keeps only its lead-in.
+            for mark in [": ", "; "] where short.count > 120 {
+                if let r = short.range(of: mark), short.distance(from: short.startIndex, to: r.lowerBound) >= 30 {
+                    short = String(short[..<r.lowerBound])
+                }
+            }
+            if short.count > 160, let space = short.prefix(150).lastIndex(of: " ") { short = String(short[..<space]) + "…" }
+            if short.hasSuffix(".") { short.removeLast() }
+            return ["name": t["name"] as? String ?? "", "description": short]
         }
     }
 
