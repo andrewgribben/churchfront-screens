@@ -221,7 +221,8 @@ enum CommandParser {
             // show mode [on|off|toggle], edit mode (named as in CueStack).
             // The modes by name, each with an optional page (the older names still work):
             //   show [clock|messages|timers|stage|props|macros]
-            //   edit [slides|design|macros|timers and messages|service|library|clock|timers|messages]
+            //   edit [slides|design|macros|timers and messages|service|library|clock|timers|messages|props]
+            //   edit timer|message|prop|macro <name>: that one's editor
             //   edit design [looks|themes|stage layouts|lower thirds|canvases|window|back]
             //   stream [on|off|live|setup|close] (the Stream panel) | setup [video out|video in|audio|midi|network|sync]
             let mode: UIState.Mode? = words.first == "mode" ? nil : UIState.Mode.named(head)
@@ -242,9 +243,20 @@ enum CommandParser {
                         case "macros": ui.sidebar = .playlists; ui.editTab = .macros
                         case "clock", "schedule": ui.sidebar = .playlists; ui.bottom = .clock; ui.browserOff = false
                         case "tools", "screens", "timers and messages": ui.sidebar = .playlists; ui.editTab = .tools
-                        case "timers", "messages": ui.editTab = .tools; ui.tool = page == "timers" ? .timers : .messages
+                        case "timers", "messages": if page == "timers" { ui.editTimer(nil) } else { ui.editMessage(nil) }
                         case "design window", "design separate window": DesignWindow.open(); DesignWindow.popOut()
                         case "design back", "design here": DesignWindow.bringBack()
+                        case _ where page.hasPrefix("timer "):
+                            // edit timer <name>: the one timer editor, Edit mode's Timers and messages, on that timer.
+                            let name = String(page.dropFirst("timer ".count))
+                            ui.editTimer(find(Store.shared.show.timers, name, name: \.name, id: \.id)?.id)
+                        case _ where page.hasPrefix("message "):
+                            let name = String(page.dropFirst("message ".count))
+                            ui.editMessage(find(Store.shared.show.messages, name, name: \.name, id: \.id)?.id)
+                        case _ where page.hasPrefix("prop ") || page.hasPrefix("overlay "):
+                            // edit prop <name>: Design, on that prop.
+                            let name = String(page.drop(while: { $0 != " " }).dropFirst())
+                            ui.editProp(find(Store.shared.show.props, name, name: \.name, id: \.id)?.id)
                         case _ where page.hasPrefix("macro "):
                             // edit macro <name>: the one macro editor, on that macro.
                             let name = String(page.dropFirst("macro ".count))
@@ -333,7 +345,14 @@ enum CommandParser {
         case "presentation", "song":
             return presentation(rest)
         case "settings", "preferences":
-            // settings [screens|ports|inputs|audio|control|midi|network|sync|connections|library|general|items]
+            // settings [screens|ports|inputs|audio|control|midi|network|sync|connections|library|general|shortcuts]
+            // Settings' old Timers, messages and props page: settings items|timers|messages|props opens where they
+            // are changed now, in Edit mode.
+            if ["items", "timers", "timer", "messages", "message", "props", "prop", "overlays", "timers and messages",
+                "timers, messages, props", "timers, messages and props"].contains(lower) {
+                DispatchQueue.main.async { MainActor.assumeIsolated { _ = UIState.shared.openShowItems(lower) } }
+                return [.wait(0)]
+            }
             let home = SettingsView.Page.named(lower) ?? (lower.isEmpty ? (page: SettingsView.Page.video, tab: nil) : nil)
             guard let home else { return [] }
             DispatchQueue.main.async { MainActor.assumeIsolated { UIState.shared.openSettings(home.page, tab: home.tab) } }

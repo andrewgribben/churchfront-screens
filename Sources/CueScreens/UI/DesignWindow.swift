@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Edit mode's Design workspace: looks, themes, stage layouts, lower thirds and canvases in one source
+/// Edit mode's Design workspace: looks, themes, stage layouts, lower thirds, props and canvases in one source
 /// list, with the picked one's editor beside it. The same view can move to a window of its own for a
 /// second display (Option Shift Command 1); the Edit tab then says where it went, and either side brings it back.
 @MainActor
@@ -14,6 +14,7 @@ final class DesignWindow {
         case themes(UUID?)
         case stage(UUID?)
         case lowerThird(UUID?)
+        case prop(UUID?)
         case canvas(UUID?)
         case transitions
     }
@@ -75,6 +76,7 @@ extension DesignWindow.Pick {
         case .themes(nil): return .themes(s.themes.first?.id)
         case .stage(nil): return .stage(s.stageLayouts.first?.id)
         case .lowerThird(nil): return .lowerThird(s.lowerThirds.first?.id)
+        case .prop(nil): return .prop(s.props.first?.id)
         case .canvas(nil): return .canvas(s.canvases.first?.id)
         default: return self
         }
@@ -87,6 +89,7 @@ extension DesignWindow.Pick {
         case "themes", "theme": .themes(nil)
         case "stage", "stage layouts", "stage layout": .stage(nil)
         case "lower thirds", "lower third": .lowerThird(nil)
+        case "props", "prop", "overlays", "overlay": .prop(nil)
         case "canvases", "canvas": .canvas(nil)
         case "transitions", "transition", "fades", "fade": .transitions
         default: nil
@@ -164,6 +167,10 @@ struct DesignView: View {
                     if let i = store.show.lowerThirds.firstIndex(where: { $0.id == id }) {
                         LowerThirdEditor(design: store.showBinding.lowerThirds[i])
                     } else { empty("Add a lower third with +, then choose it on a screen in a look") }
+                case .prop(let id):
+                    if let i = store.show.props.firstIndex(where: { $0.id == id }) {
+                        PropEditor(prop: store.showBinding.props[i]).id(id)
+                    } else { empty("Add a prop with +, or drop a picture on the Props tab in Timers and messages") }
                 case .canvas(let id):
                     CanvasPage().onAppear { if let id { ui.canvasID = id } }.onChange(of: id) { _, n in if let n { ui.canvasID = n } }
                 case .transitions:
@@ -343,6 +350,34 @@ struct DesignSidebar: View {
                 }
             }
 
+            // Props: graphics drawn on the slide canvas and put up over everything. Run from Show mode's
+            // operator panel and the Props tab; made and changed only here.
+            Section {
+                ForEach(store.show.props) { p in
+                    HStack(spacing: 6) {
+                        Image(systemName: "square.on.square").foregroundStyle(Signal.inkSubtle)
+                        Text(p.name).lineLimit(2).layoutPriority(1).help(p.name)
+                        Spacer()
+                        if live.props.contains(p.id) {
+                            HStack(spacing: 4) {
+                                Circle().fill(Signal.program).frame(width: 6, height: 6)
+                                Text("On air").font(Signal.sans(11, .semibold)).foregroundStyle(Signal.program)
+                            }
+                            .fixedSize()
+                        }
+                    }
+                    .tag(DesignWindow.Pick.prop(p.id))
+                    .slideCommand(SlideCommand(title: p.name, actions: [.toggleProp(p.id)]))
+                    .contextMenu {
+                        Button(live.props.contains(p.id) ? "Hide now" : "Show now") { live.perform(.toggleProp(p.id)) }
+                        Button("Duplicate") { duplicateProp(p) }
+                        Divider()
+                        Button("Delete…", role: .destructive) { deleting = .prop(p.id) }
+                    }
+                }
+                .onMove { from, to in store.editShow { s in s.props.move(fromOffsets: from, toOffset: to) } }
+            } header: { header("Props") { addProp() } }
+
             // Canvases: one picture across several screens. They decide what each screen shows, so they live here.
             Section {
                 ForEach(store.show.canvases) { c in
@@ -431,6 +466,17 @@ struct DesignSidebar: View {
         store.editShow { $0.canvases.append(c) }
         design.pick = .canvas(c.id)
     }
+    private func addProp() {
+        let p = Prop(name: "New Prop")
+        store.editShow { $0.props.append(p) }
+        design.pick = .prop(p.id)
+    }
+    private func duplicateProp(_ p: Prop) {
+        var c = p; c.id = UUID(); c.name += " copy"
+        c.elements = c.elements.map { var e = $0; e.id = UUID(); return e }
+        store.editShow { $0.props.append(c) }
+        design.pick = .prop(c.id)
+    }
     private func duplicateStage(_ l: StageLayout) {
         var c = l; c.id = UUID(); c.name += " copy"
         c.items = c.items.map { var i = $0; i.id = UUID(); return i }
@@ -444,6 +490,7 @@ struct DesignSidebar: View {
         case .themes(let id): store.theme(id)?.name ?? "this theme"
         case .stage(let id): store.show.stageLayouts.first { $0.id == id }?.name ?? "this stage layout"
         case .lowerThird(let id): store.show.lowerThirds.first { $0.id == id }?.name ?? "this lower third"
+        case .prop(let id): store.show.props.first { $0.id == id }?.name ?? "this prop"
         case .canvas(let id): store.canvas(id)?.name ?? "this canvas"
         case .transitions, nil: ""
         }
@@ -459,6 +506,7 @@ struct DesignSidebar: View {
             return parts.isEmpty ? "Nothing uses it." : parts.joined(separator: ". ") + "."
         case .stage: return "Stage screens and looks that use it go back to their own layout."
         case .lowerThird: return "Looks that use it show the words with their theme again."
+        case .prop: return "It comes off the screens if it is up. Slides and macros that show it skip it."
         case .canvas: return "Its screens go back to showing their own media."
         default: return "Screens keep showing what they show now."
         }
@@ -495,6 +543,13 @@ struct DesignSidebar: View {
                 for i in s.looks.indices { for (sid, var sl) in s.looks[i].screens where sl.lowerThirdID == id { sl.lowerThirdID = nil; s.looks[i].screens[sid] = sl } }
             }
             design.pick = .lowerThird(nil).resolved
+        case .prop(let id?):
+            if live.props.contains(id) { live.perform(.toggleProp(id)) }
+            store.editShow { s in
+                s.props.removeAll { $0.id == id }
+                for i in s.propCollections.indices { s.propCollections[i].items.removeAll { $0 == id } }
+            }
+            design.pick = .prop(nil).resolved
         case .canvas(let id?):
             store.editShow { s in
                 s.canvases.removeAll { $0.id == id }

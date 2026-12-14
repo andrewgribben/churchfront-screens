@@ -294,20 +294,19 @@ private struct PanelCard<Content: View>: View {
     }
 }
 
-/// A quiet link that switches to Edit mode on one workspace, for adding what Show mode only runs.
+/// A quiet link that switches to Edit mode where this kind of thing is changed: a timer or message in the
+/// Timers and messages workspace, a prop in Design.
 private struct EditLink: View {
     var title: String
-    var to: UIState.EditTab
-    var tool: UIState.Tool? = nil
+    var help: String
+    var open: @MainActor () -> Void
     var body: some View {
         Button(title) {
-            let ui = UIState.shared
             Live.shared.perform(.showMode(false), source: "operator")
-            ui.editTab = to
-            if let tool { ui.tool = tool }
+            open()
         }
         .buttonStyle(.plain).font(Signal.sans(12)).foregroundStyle(Signal.inkMuted)
-        .help("Opens Edit mode, where a message's look and a timer's cues are set")
+        .help(help)
     }
 }
 
@@ -334,7 +333,10 @@ struct ShowMessagesTab: View {
             }
             ForEach(store.show.messages) { m in card(m) }
             if !locked { NewMessageCard() }
-            EditLink(title: "Style and position in Edit mode…", to: .tools, tool: .messages).padding(.top, 2)
+            EditLink(title: "Style and position in Edit mode…", help: "Opens Edit mode, Timers and messages, where messages are changed") {
+                UIState.shared.editMessage(nil)
+            }
+            .padding(.top, 2)
         }
     }
 
@@ -454,7 +456,10 @@ struct ShowTimersTab: View {
             }
             ForEach(store.show.timers) { card($0) }
             if !locked { NewTimerCard() }
-            EditLink(title: "Cues and overrun in Edit mode…", to: .tools, tool: .timers).padding(.top, 2)
+            EditLink(title: "Cues and overrun in Edit mode…", help: "Opens Edit mode, Timers and messages, where timers are changed") {
+                UIState.shared.editTimer(nil)
+            }
+            .padding(.top, 2)
         }
     }
 
@@ -751,7 +756,7 @@ struct ShowPropsTab: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if store.show.props.isEmpty {
-                EmptyNote(text: "No props yet. Make them in Edit mode's Timers and messages workspace, under Props.").padding(-14)
+                EmptyNote(text: "No props yet. Make them in Edit mode's Design, under Props.").padding(-14)
             }
             Group {
                 if !store.show.propCollections.isEmpty {
@@ -775,6 +780,10 @@ struct ShowPropsTab: View {
                 .buttonStyle(.plain)
                 .help("Take every prop off the screens (F4)")
             }
+            EditLink(title: "Make and change props in Design…", help: "Opens Edit mode, Design, where props are drawn") {
+                UIState.shared.editProp(nil)
+            }
+            .padding(.top, 2)
         }
     }
 

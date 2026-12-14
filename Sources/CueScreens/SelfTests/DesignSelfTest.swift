@@ -179,7 +179,7 @@ enum DesignSelfTest {
         for (page, tab, name) in [(SettingsView.Page.video, "Screens", "s1-settings-screens"), (.video, "Ports", "s2-settings-ports"),
                                   (.cameras, nil, "s3-settings-video-inputs"), (.audio, nil, "s4-settings-audio"),
                                   (.automation, "MIDI", "s5-settings-control-midi"), (.automation, "Network", "s6-settings-control-network"),
-                                  (.sync, nil, "s7-settings-sync"), (.items, nil, "s8-settings-items")] as [(SettingsView.Page, String?, String)] {
+                                  (.sync, nil, "s7-settings-sync")] as [(SettingsView.Page, String?, String)] {
             UserDefaults.standard.set(page.rawValue, forKey: "settingsPage")
             if let tab { UserDefaults.standard.set(tab, forKey: SettingsView.tabKey(page)) }
             await capture(SettingsView(), settingsSize, name)

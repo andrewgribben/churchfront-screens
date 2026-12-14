@@ -370,6 +370,38 @@ final class UIState {
             macroToEdit = Store.shared.show.macros.first?.id
         }
     }
+    /// The timer or message open in Edit mode's Timers and messages workspace; nil shows the list.
+    var timerToEdit: UUID?
+    var messageToEdit: UUID?
+    /// Timers are made and changed in one place: Edit mode's Timers and messages workspace, on this timer
+    /// (nil: the list of timers, with New timer).
+    func editTimer(_ id: UUID?) {
+        mode = .program
+        editTab = .tools
+        tool = .timers
+        timerToEdit = id
+    }
+    /// Messages are made and changed in Edit mode's Timers and messages workspace, on this message (nil: the list).
+    func editMessage(_ id: UUID?) {
+        mode = .program
+        editTab = .tools
+        tool = .messages
+        messageToEdit = id
+    }
+    /// Props are made and changed in Edit mode's Design area, on this prop (nil: the first).
+    func editProp(_ id: UUID?) { DesignWindow.open(.prop(id)) }
+    /// Where the words for Settings' old Timers, messages and props page go now: "settings timers" and older
+    /// links open the editor in Edit mode. False for a word that isn't one of them.
+    @discardableResult
+    func openShowItems(_ word: String) -> Bool {
+        switch word.lowercased().trimmingCharacters(in: .whitespaces) {
+        case "items", "timers", "timer", "timers and messages", "timers, messages, props", "timers, messages and props": editTimer(nil)
+        case "messages", "message": editMessage(nil)
+        case "props", "prop", "overlays", "overlay": editProp(nil)
+        default: return false
+        }
+        return true
+    }
     /// The By the clock panel, opened from the clock strip.
     var clockPanel = false
     /// The screen picked on Programmer's Canvases page, and the look and screen picked on its Looks page.

@@ -24,6 +24,18 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   in setting shortcuts ({value: {sections: {verse2: "Q"}}}); go to <section> and section <name> are unchanged.
 
 ### Changed
+- One home for timers, messages and props. Settings no longer has a Timers, messages and props page. Timers and
+  messages are made and changed in Edit mode's Timers and messages workspace: New timer and New message sit over each
+  list, and each card's edit button opens its editor in the tools column (a timer's kind, length or time, overrun and
+  cues; a message's text, blanks, text style, position and bar color), with All timers or All messages to go back and
+  Delete (asked first). Props are made and changed in Design, in a Props section beside lower thirds, since a prop is
+  drawn on the same canvas; the Props tab and Show mode's Props tab link there, and a prop's tile has Edit in Design.
+  Show mode's operator panel still runs them all, and still makes a quick message or timer mid-service. Every old way
+  to the Settings page goes to the new home: the Settings sidebar's Show rows (Timers and messages, Props, Macros) are
+  links into Edit mode, and settings items, settings timers, settings messages and settings props open the editors.
+  New commands for remotes and the connector: edit timer <name>, edit message <name>, edit props and edit prop <name>.
+  Nothing in the library changes: timers, messages and props keep their ids and settings. A Settings page saved as the
+  old page opens on Screens.
 - One layout grammar for the operator window, so switching modes moves nothing. Show and Edit share the same left
   column (service and library, 300 pt), the same right column (Show's operator panel, Edit's inspector) and the same
   centre. The right column keeps its width when the mode or the Edit workspace changes (before, it was 261 pt in Show and
