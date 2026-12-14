@@ -10,6 +10,10 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   and stream take: a stereo pair (any two channels) or one or two mono channels mixed into the middle, saved with
   the device. The connector's broadcast tool takes `audio_channels` ("13-14", "mono 3", "mono 3,4"), lists each
   input's channel count, and while streaming reports `stream_stats` and `audio_running`.
+- Settings, Library and Backups: choose where recordings are saved (Movies, in the app's folder, as standard), kept
+  on this Mac. A chosen folder that isn't there when recording starts (a drive unplugged, a cloud folder not
+  synced) is never made again in its place: the operator is asked to try again, choose another folder or use the
+  standard one, and the assistant's record_start gets an error instead.
 
 ### Changed
 - The live stream is encoded in the app: the hardware H.264 encoder (VideoToolbox, no frame reordering, a key

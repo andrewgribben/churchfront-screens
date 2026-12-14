@@ -142,7 +142,7 @@ enum BroadcastTools {
             b.channelPicks[id] = p
         }
         switch input["action"] as? String ?? "status" {
-        case "record_start": try b.startRecording()
+        case "record_start": try b.startRecording(ask: false)
         case "record_stop": b.stopRecording()
         case "stream_start": try b.startStreaming()
         case "stream_stop": b.stopStreaming()
