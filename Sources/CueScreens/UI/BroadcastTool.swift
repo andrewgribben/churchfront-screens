@@ -115,7 +115,7 @@ enum BroadcastTools {
             b.audioDeviceID = a.lowercased() == "none" ? nil : Broadcast.audioDevices.first { $0.localizedName.lowercased().contains(a.lowercased()) }?.uniqueID
         }
         switch input["action"] as? String ?? "status" {
-        case "record_start": try b.startRecording()
+        case "record_start": try b.startRecording(ask: false)
         case "record_stop": b.stopRecording()
         case "stream_start": try b.startStreaming()
         case "stream_stop": b.stopStreaming()

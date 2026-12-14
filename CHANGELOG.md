@@ -5,6 +5,12 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 
 ## Unreleased
 
+### Added
+- Settings, Library and Backups: choose where recordings are saved (Movies, in the app's folder, as standard), kept
+  on this Mac. A chosen folder that isn't there when recording starts (a drive unplugged, a cloud folder not
+  synced) is never made again in its place: the operator is asked to try again, choose another folder or use the
+  standard one, and the assistant's record_start gets an error instead.
+
 ## 0.2.0 - 2026-12-01
 
 ### Added
