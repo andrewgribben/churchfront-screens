@@ -318,6 +318,7 @@ struct OverlayStage: View {
         }
         .frame(width: canvasSize.width, height: canvasSize.height, alignment: .topLeading)
         .clipped()
+        .compositingGroup()          // camera tiles cut through what's under them to the frames laid beneath
     }
 }
 
@@ -332,6 +333,19 @@ struct OverlayStageItem: View {
         switch item.kind {
         case .currentSlide: picture(live.currentSlide)
         case .nextSlide: picture(live.nextSlide)
+        case .camera:
+            // A clear hole: the compositor lays the camera's frames under the picture, frame by frame
+            // (this picture is drawn once a second). Items above the tile still draw over the camera.
+            if item.cameraID != nil {
+                Rectangle().fill(Color.black).blendMode(.destinationOut)
+                    .overlay {
+                        if let b = item.borderColor {
+                            RoundedRectangle(cornerRadius: item.cornerRadius ?? 0).stroke(b.color, lineWidth: item.borderWidth ?? 2)
+                        }
+                    }
+            } else {
+                StageItemView(item: item)
+            }
         default: StageItemView(item: item)
         }
     }
