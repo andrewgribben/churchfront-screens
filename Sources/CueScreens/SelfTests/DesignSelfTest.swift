@@ -239,6 +239,32 @@ enum DesignSelfTest {
         await capture(RemotePopover(), CGSize(width: 440, height: 420), "r4-remote-popover")
         services.status = wasStatus; services.peers = wasPeers; services.recent = wasRecent
 
+        // The Stream panel over Show and over Edit, its two pages, and as it reads with streaming off on this Mac.
+        // Nothing goes live: the panel is only drawn.
+        let bc = Broadcast.shared, wasEnabled = bc.enabled, wasPanel = ui.streamPanel, wasStreamPage = ui.broadcastPage
+        bc.enabled = true
+        ui.customizingShow = false
+        ui.showMode = true; ui.broadcastPage = .live; ui.streamPanel = true
+        await capture(MainView(), big, "st1-show-stream-panel-live")
+        ui.broadcastPage = .setup
+        await capture(MainView(), big, "st2-show-stream-panel-setup")
+        ui.showMode = false; ui.broadcastPage = .live
+        await capture(MainView(), big, "st3-edit-stream-panel-live")
+        ui.streamPanel = false
+        await capture(MainView(), big, "st4-edit-stream-panel-closed")
+        bc.enabled = false; ui.streamPanel = true
+        await capture(MainView(), big, "st5-stream-panel-off-on-this-mac")
+        // GO LIVE in each state, with Remote for comparison, drawn as previews (nothing goes live).
+        await capture(HStack(spacing: 12) {
+            GoLiveControl(); GoLiveControl(preview: .live); GoLiveControl(preview: .liveRecording); GoLiveControl(preview: .recording)
+            GoLiveControl(preview: .failed(recording: false)); RemoteIndicator()
+        }.padding(12).background(Signal.chrome), CGSize(width: 760, height: 60), "st6-golive-states")
+        // The whole top bar, wide and at the narrowest window, with GO LIVE last at the right end.
+        await capture(VStack(spacing: 0) { Toolbar(); Spacer() }, CGSize(width: 2000, height: 60), "st7-top-bar-wide")
+        await capture(VStack(spacing: 0) { Toolbar(); Spacer() }, CGSize(width: MainView.minWidth, height: 60), "st8-top-bar-narrowest")
+        r["stream_panel_never_live"] = !bc.streaming
+        bc.enabled = wasEnabled; ui.streamPanel = wasPanel; ui.broadcastPage = wasStreamPage
+
         // Back as found: this test shares Show mode's preference with the real app.
         store.editShow { $0.showProfile = savedProfile }
         ui.customizingShow = false

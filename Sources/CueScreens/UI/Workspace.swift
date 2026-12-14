@@ -30,9 +30,8 @@ struct MainView: View {
             // What runs by itself, in reach in every mode.
             if !ui.customizingShow { ClockStrip() }
             CustomizeShowBanner()
-            if ui.mode == .broadcast {
-                BroadcastWorkspace()
-            } else if ui.mode == .program && ui.editTab == .design && !ui.customizingShow {
+            Group {
+            if ui.mode == .program && ui.editTab == .design && !ui.customizingShow {
                 // Looks, themes, stage layouts, lower thirds and canvases, with their own source list.
                 DesignTab()
             } else {
@@ -74,6 +73,14 @@ struct MainView: View {
                 }
             }
             }
+            }
+            // The Stream panel opens over the right column, in Show or Edit, so the slides and monitors stay in view.
+            .overlay(alignment: .trailing) {
+                if ui.streamPanel {
+                    StreamPanel().transition(.move(edge: .trailing))
+                }
+            }
+            .animation(.easeOut(duration: 0.18), value: ui.streamPanel)
         }
         .background(Signal.bg)
         .foregroundStyle(Signal.ink)
@@ -120,15 +127,11 @@ struct Toolbar: View {
     private func bar(_ clears: ClearBar.Fit, compact: Bool) -> some View {
         HStack(spacing: 0) {
             HStack(spacing: 12) {
-                // The window buttons sit in the strip above this bar, so its left end is free: the broadcast
-                // button goes there, lined up under them, in every mode.
-                GoLiveControl()
-                    .padding(.leading, 12)
-                Hairline(vertical: true).frame(height: 16)
                 HStack(spacing: 7) {
                     CueScreensLogo().frame(width: 18, height: 19)
                     Text("Screens").font(Signal.sans(13, .semibold))   // the logo says Churchfront
                 }
+                .padding(.leading, 14)
                 if TestCopy.isMarked { TestCopyBadge() }
                 Hairline(vertical: true).frame(height: 16)
                 ModeSwitch()                    // always here, so it never moves
@@ -150,12 +153,16 @@ struct Toolbar: View {
                 monitorsButton.showGate(.monitors, compact: true)
                 screensButton.showGate(.screensButton, compact: true)
                 outputs(label: !compact).showGate(.outputsSwitch, compact: true)
+                SettingsLink { Image(systemName: "slider.horizontal.3").foregroundStyle(Signal.inkMuted) }
+                    .buttonStyle(.plain).help("Settings (Command Comma)")
                 if !compact {
                     Text(StageItemView.clock("h:mm:ss").string(from: live.now)).font(Signal.mono(13, .semibold))
                         .foregroundStyle(Signal.inkMuted).frame(width: 74, alignment: .trailing)
                 }
-                SettingsLink { Image(systemName: "slider.horizontal.3").foregroundStyle(Signal.inkMuted) }
-                    .buttonStyle(.plain).help("Settings").padding(.trailing, 14)
+                // The stream, last at the right end in every mode, directly above the Stream panel it opens or
+                // closes: GO LIVE, green with the stream's state while live.
+                GoLiveControl()
+                    .padding(.trailing, 14)
             }
             .fixedSize()
         }

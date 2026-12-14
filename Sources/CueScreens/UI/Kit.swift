@@ -2,9 +2,9 @@ import SwiftUI
 
 // The small set of pieces every Edit, Settings and Stream page is built from, so the pages
 // read as one app: a page header, panels, section labels, kind tags, status chips, label and value rows,
-// page navigation rows, and the four-mode switch in the toolbar.
+// page navigation rows, and the mode switch in the toolbar.
 
-/// The switch between Show, Edit and Stream, always in the toolbar.
+/// The switch between Show and Edit, always in the toolbar. Stream is a panel and Setup is in Settings.
 struct ModeSwitch: View {
     var ui = UIState.shared
     var body: some View {

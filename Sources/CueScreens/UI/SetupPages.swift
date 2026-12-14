@@ -110,12 +110,12 @@ struct VideoInPage: View {
                 RowSwitch(isOn: Binding(get: { broadcast.enabled }, set: { broadcast.enabled = $0 }))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("This Mac encodes the live stream").font(Signal.sans(13, .semibold))
-                    Text(broadcast.enabled ? "On: Stream is in the mode switch. Its input and destinations are under Stream, Setup."
-                         : "Off: Stream stays out of the mode switch. A church with its own encoder sends the Alpha Key to its switcher instead.")
+                    Text(broadcast.enabled ? "On: Go live at the far right of the top bar opens the Stream panel (Control-Command-3). Its input and destinations are on its Setup page."
+                         : "Off: the Go live button's panel says streaming is off here. A church with its own encoder sends the Alpha Key to its switcher instead.")
                         .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
                 }
                 Spacer()
-                if broadcast.enabled { Button("Open Stream setup") { UIState.shared.broadcastPage = .setup; UIState.shared.mode = .broadcast } }
+                if broadcast.enabled { Button("Open Stream setup") { UIState.shared.openStream(.setup) } }
             }
             .padding(14)
             .background(RoundedRectangle(cornerRadius: Signal.rMD).fill(Signal.surface))

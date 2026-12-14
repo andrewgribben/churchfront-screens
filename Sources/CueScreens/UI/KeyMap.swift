@@ -182,7 +182,7 @@ enum KeyMap {
         (Combo(key: "f", modifiers: .command), "Find in Library"), (Combo(key: "s", modifiers: .command), "Save"),
         (Combo(key: "f", modifiers: [.command, .control]), "Enter Full Screen"),
         (Combo(key: "t", modifiers: [.command, .option]), "Adjust Timing"),
-        (Combo(key: "3", modifiers: [.command, .control]), "Stream mode"), (Combo(key: "4", modifiers: [.command, .control]), "Setup in Settings"),
+        (Combo(key: "3", modifiers: [.command, .control]), "Stream"), (Combo(key: "4", modifiers: [.command, .control]), "Setup in Settings"),
     ]
 
     /// Why a command can't take a key, or nil when it can.

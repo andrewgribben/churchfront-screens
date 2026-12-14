@@ -85,15 +85,40 @@ extension BugfixSelfTest {
             if let button = await draw(GoLiveControl(), buttonSize),
                let narrow = await draw(Toolbar(), CGSize(width: smallest, height: 48)),
                let wide = await draw(Toolbar(), CGSize(width: 2000, height: 48)) {
-                // The broadcast button sits whole at the left end, 12 in, centred in the bar.
-                check("golive.bar.narrow.buttonShows" + suffix, same(button, 0, 0, narrow, 12, (48 - buttonSize.height) / 2, buttonSize.width, buttonSize.height))
-                // Settings, at the right end, is where it is in a wide window.
-                check("golive.bar.narrow.settingsShows" + suffix, same(wide, 2000 - 40, 0, narrow, smallest - 40, 0, 40, 48))
+                // The broadcast button is the last control at the right end, 14 in, centred in the bar, directly
+                // above the Stream panel it opens; it is whole even at the narrowest window, and no longer at the left.
+                let y = (48 - buttonSize.height) / 2
+                check("golive.bar.narrow.buttonShows" + suffix, same(button, 0, 0, narrow, smallest - 14 - buttonSize.width, y, buttonSize.width, buttonSize.height))
+                check("golive.bar.wide.buttonRightmost" + suffix, same(button, 0, 0, wide, 2000 - 14 - buttonSize.width, y, buttonSize.width, buttonSize.height))
+                check("golive.bar.notAtLeft" + suffix, !same(button, 0, 0, narrow, 12, y, buttonSize.width, buttonSize.height))
             } else {
                 check("golive.bar.narrow.drawn" + suffix, false)
             }
         }
         ui.mode = modeWas
+        // No thin vertical lines beside the pills (GO LIVE in each look, the Outputs switch on and off): the default
+        // capsule's continuous ends used to draw them just outside the shape. Bands above and below mid height, a
+        // couple of points outside each end, are the bar's background.
+        func cleanEnds<V: View>(_ v: V) async -> Bool {
+            let size = NSHostingView(rootView: v).fittingSize, pad: CGFloat = 6
+            guard let rep = await draw(v.padding(pad), CGSize(width: size.width + 2 * pad, height: size.height + 2 * pad)),
+                  let ref = rep.colorAt(x: 1, y: 1) else { return false }
+            let k = CGFloat(rep.pixelsWide) / rep.size.width
+            let rows = Array(Int((pad + size.height * 0.25) * k)..<Int((pad + size.height * 0.4) * k))
+                + Array(Int((pad + size.height * 0.6) * k)..<Int((pad + size.height * 0.75) * k))
+            let cols = Array(Int((pad - 2) * k)..<Int(pad * k)) + Array(Int((pad + size.width) * k)..<Int((pad + size.width + 2) * k))
+            return cols.allSatisfy { x in rows.allSatisfy { y in
+                guard let c = rep.colorAt(x: x, y: y) else { return false }
+                return abs(c.redComponent - ref.redComponent) + abs(c.greenComponent - ref.greenComponent) + abs(c.blueComponent - ref.blueComponent) < 0.06
+            } }
+        }
+        var ends: [String] = []
+        for (name, look) in [("idle", GoLiveControl.Look.idle), ("live", .live), ("recording", .recording), ("failed", .failed(recording: false))] {
+            if !(await cleanEnds(GoLiveControl(preview: look))) { ends.append(name) }
+        }
+        for on in [true, false] where !(await cleanEnds(SignalSwitch(label: "Outputs", isOn: .constant(on)))) { ends.append("outputs \(on)") }
+        check("golive.bar.noLinesBesidePills", ends.isEmpty)
+        if !ends.isEmpty { Live.shared.log("Lines beside: " + ends.joined(separator: ", ")) }
 
         let sched = GoLiveScheduler.shared
         sched.stop()                       // the checks below tick it by hand
