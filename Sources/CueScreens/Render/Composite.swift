@@ -136,9 +136,10 @@ struct ShownSlide: Equatable {
             return ShownSlide(slide: words, theme: store.theme(for: p), start: live.slideShownAt, lowerThird: lt)
         }
         let themed = look.themeID != nil
-        let slide = themed ? ps.slide.flattened : ps.slide
+        let shownTheme = theme(for: p, look: look)
+        let slide = themed ? ps.slide.restyled(for: shownTheme) : ps.slide
         if (themed || look.lowerThirdID != nil) && slide.elements.isEmpty { return nil }
-        return ShownSlide(slide: slide, theme: theme(for: p, look: look), start: live.slideShownAt, clicks: live.slideClicks)
+        return ShownSlide(slide: slide, theme: shownTheme, start: live.slideShownAt, clicks: live.slideClicks)
     }
 
     /// A screen whose look sets a theme (the stream's lower third) uses the presentation's own stream
