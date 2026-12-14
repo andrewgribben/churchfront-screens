@@ -77,7 +77,7 @@ final class FrameCompositor: @unchecked Sendable {
     enum Picture {
         case still(CIImage)                         // placed on the canvas, in output pixels
         case video(VideoFeed)                       // the media deck's frames
-        case camera
+        case camera(String)                         // a camera, by its device id
         case ndi
         case window                                 // another app's window, fitted
         case overlay(CIImage, videos: [PlacedFeed]) // rendered slide and the videos placed on it
@@ -89,7 +89,7 @@ final class FrameCompositor: @unchecked Sendable {
         case feed(VideoFeed)                        // the main media layer's player
         case loop(String)                           // the canvas's own clip (CanvasPlayers)
         case still(CIImage)                         // a picture, at its own size
-        case camera, ndi, window
+        case camera(String), ndi, window
     }
 
     /// A video placed on a slide, and where it sits in output pixels.
@@ -385,7 +385,7 @@ final class FrameCompositor: @unchecked Sendable {
         switch pic {
         case .still(let img): return img
         case .video(let feed): return feed.frame(hostTime: now).map { videoImage($0) } ?? .empty()
-        case .camera: return CameraFeed.shared.frame().map { videoImage($0) } ?? .empty()
+        case .camera(let id): return CameraCaptures.frame(id).map { videoImage($0) } ?? .empty()
         case .ndi: return NDIFeed.shared.frame().map { videoImage($0) } ?? .empty()
         case .window: return WindowFeed.shared.frame().map { videoImage($0, fit: true) } ?? .empty()
         case .canvas(let src, let c, let part):
@@ -394,7 +394,7 @@ final class FrameCompositor: @unchecked Sendable {
             case .feed(let f): img = f.frame(hostTime: now).map { CIImage(cvPixelBuffer: $0) }
             case .loop(let path): img = CanvasPlayers.shared.frame(path, hostTime: now).map { CIImage(cvPixelBuffer: $0) }
             case .still(let i): img = i
-            case .camera: img = CameraFeed.shared.frame().map { CIImage(cvPixelBuffer: $0) }
+            case .camera(let id): img = CameraCaptures.frame(id).map { CIImage(cvPixelBuffer: $0) }
             case .ndi: img = NDIFeed.shared.frame().map { CIImage(cvPixelBuffer: $0) }
             case .window: img = WindowFeed.shared.frame().map { CIImage(cvPixelBuffer: $0) }
             }
@@ -619,7 +619,7 @@ private final class OverlayRenderer {
                 }
             case .color:
                 mediaPicture = .still(CIImage(color: CIColor(cgColor: (RGBA(hex: m.path) ?? .black).color.cgColor ?? .black)).cropped(to: c.placed ? c.picture : r))
-            case .camera: mediaPicture = c.keying ? nil : .canvas(.camera, canvas, part)
+            case .camera: mediaPicture = c.keying ? nil : .canvas(.camera(CameraCaptures.id(of: m)), canvas, part)
             case .ndi: mediaPicture = c.keying ? nil : .canvas(.ndi, canvas, part)
             case .window: mediaPicture = c.keying ? nil : .canvas(.window, canvas, part)
             case .audio: mediaKey = nil
@@ -634,7 +634,7 @@ private final class OverlayRenderer {
                           let cg = still.cgImage(forProposedRect: nil, context: nil, hints: nil) {
                     mediaPicture = .still(c.overlayImage(cg, media: true))          // a video logo, as its still
                 }
-            case .camera: mediaPicture = c.keying ? nil : .camera
+            case .camera: mediaPicture = c.keying ? nil : .camera(CameraCaptures.id(of: m))
             case .ndi: mediaPicture = c.keying ? nil : .ndi
             case .window: mediaPicture = c.keying ? nil : .window
             case .color:
