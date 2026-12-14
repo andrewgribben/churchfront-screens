@@ -85,8 +85,6 @@ struct Sidebar: View {
         switch ui.sidebar {
         case .library: library
         case .playlists: playlists
-        case .looks: LooksSidebar()
-        case .canvases: CanvasSidebar()
         }
     }
 

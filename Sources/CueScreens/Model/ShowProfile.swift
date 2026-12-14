@@ -78,11 +78,13 @@ enum ShowGate: String, Codable, CaseIterable, Identifiable {
     }
 
     /// The states this one can take. Places that only show or don't have no
-    /// lock; actions have no hidden (their controls stay where people learned them).
+    /// lock; actions have no hidden (their controls stay where people learned them). The operator
+    /// panel's tabs lock and never hide, so a volunteer always sees the same five tabs.
     var states: [GateState] {
         switch self {
         case .serviceTab, .libraryTab, .ask, .screensButton, .monitors, .bottomDock, .outputPreviews: [.open, .hidden]
         case .editPlaylist, .editLibrary, .fireSlides, .editSlides: [.open, .locked]
+        case .messages, .timers, .stage, .overlays, .macros: [.open, .locked]
         default: [.open, .locked, .hidden]
         }
     }
@@ -94,8 +96,7 @@ enum ShowGate: String, Codable, CaseIterable, Identifiable {
     var standard: GateState {
         switch self {
         case .lookMenu, .outputsSwitch: .locked
-        case .ask, .screensButton, .bottomDock,
-             .timers, .macros, .sync, .record: .hidden
+        case .ask, .screensButton, .bottomDock, .sync, .record: .hidden
         default: .open
         }
     }
@@ -114,7 +115,10 @@ struct ShowProfile: Codable, Hashable {
 
     func state(_ g: ShowGate) -> GateState {
         let s = states[g.rawValue] ?? g.standard
-        return g.states.contains(s) ? s : g.standard
+        if g.states.contains(s) { return s }
+        // A part saved as hidden that can no longer hide (an operator panel tab) stays out of reach: locked.
+        if s == .hidden, g.states.contains(.locked) { return .locked }
+        return g.standard
     }
 
     mutating func set(_ g: ShowGate, _ s: GateState) {

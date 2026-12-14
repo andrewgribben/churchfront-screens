@@ -19,13 +19,14 @@ extension BugfixSelfTest {
 
         // Standard Show mode lists the overlays; a church can still hide or lock them.
         check("showOverlays.standardOpen", ShowProfile().state(.overlays) == .open)
-        check("showOverlays.statesKept", ShowGate.overlays.states == [.open, .locked, .hidden])
+        // The operator panel's tabs lock, never hide.
+        check("showOverlays.statesKept", ShowGate.overlays.states == [.open, .locked])
         ui.customizingShow = false
         ui.showMode = true
         store.editShow { $0.showProfile = ShowProfile() }
         check("showOverlays.shownInShowMode", ui.shows(.overlays) && ui.gate(.overlays) == .open)
         store.editShow { $0.showProfile.set(.overlays, .hidden) }
-        check("showOverlays.hideable", !ui.shows(.overlays))
+        check("showOverlays.hiddenReadsLocked", ui.shows(.overlays) && ui.gate(.overlays) == .locked)
         check("showOverlays.hiddenSaved", store.show.showProfile.states["overlays"] == .hidden)
         store.editShow { $0.showProfile.set(.overlays, .locked) }
         check("showOverlays.lockable", ui.shows(.overlays) && ui.gate(.overlays) == .locked)

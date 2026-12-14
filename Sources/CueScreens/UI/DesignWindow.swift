@@ -1,10 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// Looks, Themes and Stage, in one window of their own:
-/// all three lists stay on the left so you can go between them,
-/// drag a theme onto a look's screen, edit a stage layout, and drag the layout
-/// onto a slide in the main window.
+/// Edit mode's Design workspace: looks, themes, stage layouts, lower thirds and canvases in one source
+/// list, with the picked one's editor beside it. The same view can move to a window of its own for a
+/// second display (Shift Command L); the Edit tab then says where it went, and either side brings it back.
 @MainActor
 @Observable
 final class DesignWindow {
@@ -15,19 +14,54 @@ final class DesignWindow {
         case themes(UUID?)
         case stage(UUID?)
         case lowerThird(UUID?)
+        case canvas(UUID?)
     }
-    var pick: Pick = .themes(nil)
+    var pick: Pick = .look(nil)
     /// The sample the theme preview draws, by presentation type.
     var sample: PresentationKind = .song
     /// When Preview was pressed: the theme preview plays its build from then.
     var previewStart: Date? = nil
+    /// The presentation a theme link came from, for "Back to" it.
+    var backTo: UUID? = nil
+    /// True while the Design area is in its own window instead of Edit's tab.
+    var poppedOut = false
     @ObservationIgnored var opener: OpenWindowAction?
-    /// The window's one name, used for its title, the View menu, Settings and every link to it.
-    nonisolated static let title = "Looks, Themes and Stage"
+    /// The area's one name, used for its tab, its window's title, the View menu and every link to it.
+    nonisolated static let title = "Design"
 
-    static func open(_ pick: Pick? = nil) {
-        if let pick { shared.pick = pick.resolved }
+    /// Shows one thing in Design: Edit mode on its Design tab (and the separate window to the front
+    /// when Design is in it). `from`: the presentation a theme link was followed from.
+    static func open(_ pick: Pick? = nil, from presentation: UUID? = nil) {
+        let d = shared
+        if let pick { d.pick = pick.resolved }
+        d.backTo = presentation
+        let ui = UIState.shared
+        if ui.mode != .program { ui.mode = .program }
+        ui.editTab = .design
+        if d.poppedOut { d.opener?(id: "design") }
+    }
+
+    /// Moves Design to its own window, for a second display.
+    static func popOut() {
+        shared.poppedOut = true
         shared.opener?(id: "design")
+    }
+
+    /// Puts Design back in Edit's tab and closes its window.
+    static func bringBack() {
+        shared.poppedOut = false
+        for w in NSApp.windows where w.identifier?.rawValue.hasPrefix("design") == true { w.close() }
+        let ui = UIState.shared
+        if ui.mode != .program { ui.mode = .program }
+        ui.editTab = .design
+    }
+
+    /// Back to the presentation a theme link came from, in the Slides workspace.
+    static func goBack() {
+        let ui = UIState.shared
+        if let id = shared.backTo, Store.shared.presentation(id) != nil { ui.presentationID = id }
+        shared.backTo = nil
+        ui.editTab = .slides
     }
 }
 
@@ -40,27 +74,83 @@ extension DesignWindow.Pick {
         case .themes(nil): return .themes(s.themes.first?.id)
         case .stage(nil): return .stage(s.stageLayouts.first?.id)
         case .lowerThird(nil): return .lowerThird(s.lowerThirds.first?.id)
+        case .canvas(nil): return .canvas(s.canvases.first?.id)
         default: return self
         }
+    }
+
+    /// The source list's section, by the word a command uses.
+    static func named(_ s: String) -> Self? {
+        switch s.lowercased() {
+        case "looks", "look": .look(nil)
+        case "themes", "theme": .themes(nil)
+        case "stage", "stage layouts", "stage layout": .stage(nil)
+        case "lower thirds", "lower third": .lowerThird(nil)
+        case "canvases", "canvas": .canvas(nil)
+        default: nil
+        }
+    }
+}
+
+/// Edit's Design tab: the area itself, or a note saying it is in its own window.
+struct DesignTab: View {
+    var design = DesignWindow.shared
+
+    var body: some View {
+        if design.poppedOut {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Design is open in its own window").font(Signal.sans(17, .semibold))
+                Text("Move it to the second display, or bring it back here.").font(Signal.sans(13)).foregroundStyle(Signal.inkMuted)
+                PillButton(title: "Bring it back") { DesignWindow.bringBack() }.padding(.top, 6)
+                    .help("Close the Design window and show Design here")
+                Spacer()
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Signal.bg)
+        } else {
+            DesignView()
+        }
+    }
+}
+
+/// The separate Design window: the same area, with a way back into Edit.
+struct DesignWindowView: View {
+    var body: some View {
+        DesignView()
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Put back in Edit") { DesignWindow.bringBack() }
+                        .help("Close this window and show Design in Edit mode's tab")
+                }
+            }
+            .onAppear { DesignWindow.shared.poppedOut = true }
+            .onDisappear { DesignWindow.shared.poppedOut = false }
     }
 }
 
 struct DesignView: View {
     @Bindable var design = DesignWindow.shared
+    var ui = UIState.shared
     var store = Store.shared
 
     var body: some View {
-        HSplitView {
-            DesignSidebar().frame(minWidth: 240, idealWidth: 290, maxWidth: .infinity)
+        HStack(spacing: 0) {
+            DesignSidebar().frame(width: 240)
+            Hairline(vertical: true)
             Group {
                 switch design.pick {
                 case .look(let id):
-                    if let i = store.show.looks.firstIndex(where: { $0.id == id }) {
-                        LookEditor(look: store.showBinding.looks[i])
-                    } else { empty("Choose a look, or add one with +") }
+                    // Picking a look in the list picks its row in the grid, on the screen picked before.
+                    LooksPage()
+                        .onAppear { selectLook(id) }
+                        .onChange(of: id) { _, n in selectLook(n) }
                 case .themes(let id):
                     if let i = store.show.themes.firstIndex(where: { $0.id == id }) {
-                        ThemeEditor(theme: store.showBinding.themes[i])
+                        VStack(spacing: 0) {
+                            themeBar(store.show.themes[i])
+                            ThemeEditor(theme: store.showBinding.themes[i])
+                        }
                     } else { empty("Choose a theme, or add one with +") }
                 case .stage(let id):
                     if let i = store.show.stageLayouts.firstIndex(where: { $0.id == id }) {
@@ -71,9 +161,11 @@ struct DesignView: View {
                     if let i = store.show.lowerThirds.firstIndex(where: { $0.id == id }) {
                         LowerThirdEditor(design: store.showBinding.lowerThirds[i])
                     } else { empty("Add a lower third with +, then choose it on a screen in a look") }
+                case .canvas(let id):
+                    CanvasPage().onAppear { if let id { ui.canvasID = id } }.onChange(of: id) { _, n in if let n { ui.canvasID = n } }
                 }
             }
-            .frame(minWidth: 700, maxWidth: .infinity, maxHeight: .infinity)
+            .frame(minWidth: 640, maxWidth: .infinity, maxHeight: .infinity)
             .layoutPriority(1)
         }
         .background(Signal.bg)
@@ -83,12 +175,52 @@ struct DesignView: View {
         .onAppear { design.pick = design.pick.resolved }
     }
 
+    /// Above a theme: the way back to the slide its link came from, and a note when it is on air now
+    /// (a change shows in the room at once).
+    @ViewBuilder private func themeBar(_ t: Theme) -> some View {
+        let back = design.backTo.flatMap { store.presentation($0) }
+        let onAir = DesignView.onAirUse(of: t.id)
+        if back != nil || onAir != nil {
+            HStack(spacing: 12) {
+                if let back {
+                    Button { DesignWindow.goBack() } label: {
+                        Label("Back to \(back.name)", systemImage: "chevron.left").font(Signal.sans(12))
+                    }
+                    .buttonStyle(.plain).foregroundStyle(Signal.accent)
+                    .help("Back to the slides of \(back.name)")
+                }
+                Spacer()
+                if let onAir {
+                    HStack(spacing: 5) {
+                        Circle().fill(Signal.program).frame(width: 6, height: 6)
+                        Text("Used on air in \(onAir). Changes show in the room at once.").font(Signal.sans(12)).foregroundStyle(Signal.inkMuted)
+                    }
+                }
+            }
+            .padding(.horizontal, 18).frame(height: 32)
+            .overlay(alignment: .bottom) { Hairline() }
+        }
+    }
+
+    /// The presentation on air whose words this theme draws, if any.
+    @MainActor static func onAirUse(of theme: UUID) -> String? {
+        let live = Live.shared, store = Store.shared
+        guard let p = live.presentation(for: live.slide) ?? live.presentation(for: live.announcement) else { return nil }
+        return store.theme(for: p).id == theme ? p.name : nil
+    }
+
+    private func selectLook(_ id: UUID?) {
+        guard let id, ui.lookCell?.look != id,
+              let screen = ui.lookCell?.screen ?? store.show.screens.first(where: \.enabled)?.id else { return }
+        ui.lookCell = .init(look: id, screen: screen)
+    }
+
     private func empty(_ text: String) -> some View {
         Text(text).foregroundStyle(Signal.inkMuted).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
-// MARK: - The three lists
+// MARK: - The source list
 
 struct DesignSidebar: View {
     @Bindable var design = DesignWindow.shared
@@ -104,7 +236,13 @@ struct DesignSidebar: View {
                         Image(systemName: "rectangle.3.group").foregroundStyle(Signal.inkSubtle)
                         Text(l.name).lineLimit(2).layoutPriority(1).help(l.name)
                         Spacer()
-                        if l.id == store.currentLook.id { Badge(text: "Live", tone: .danger).fixedSize() }
+                        if l.id == store.currentLook.id {
+                            HStack(spacing: 4) {
+                                Circle().fill(Signal.program).frame(width: 6, height: 6)
+                                Text("On air").font(Signal.sans(11, .semibold)).foregroundStyle(Signal.program)
+                            }
+                            .fixedSize()
+                        }
                     }
                     .tag(DesignWindow.Pick.look(l.id))
                     .contextMenu {
@@ -199,6 +337,25 @@ struct DesignSidebar: View {
                     .menuStyle(.borderlessButton).fixedSize().foregroundStyle(Signal.inkMuted).help("New, from a starting design")
                 }
             }
+
+            // Canvases: one picture across several screens. They decide what each screen shows, so they live here.
+            Section {
+                ForEach(store.show.canvases) { c in
+                    HStack(spacing: 6) {
+                        Image(systemName: "rectangle.split.3x1").foregroundStyle(Signal.inkSubtle)
+                        Text(c.name).lineLimit(2).layoutPriority(1).help(c.name)
+                        Spacer()
+                        Text("\(c.width) × \(c.height)").font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle).fixedSize()
+                    }
+                    .tag(DesignWindow.Pick.canvas(c.id))
+                    .contextMenu {
+                        Button("Delete…", role: .destructive) { deleting = .canvas(c.id) }
+                    }
+                }
+                if store.show.canvases.isEmpty {
+                    Text("None yet").foregroundStyle(Signal.inkSubtle).tag(DesignWindow.Pick.canvas(nil))
+                }
+            } header: { header("Canvases") { addCanvas() } }
         }
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
@@ -250,6 +407,11 @@ struct DesignSidebar: View {
         store.editShow { $0.stageLayouts.append(l) }
         design.pick = .stage(l.id)
     }
+    private func addCanvas() {
+        let c = MediaCanvas(name: "New canvas")
+        store.editShow { $0.canvases.append(c) }
+        design.pick = .canvas(c.id)
+    }
     private func duplicateStage(_ l: StageLayout) {
         var c = l; c.id = UUID(); c.name += " copy"
         c.items = c.items.map { var i = $0; i.id = UUID(); return i }
@@ -263,6 +425,7 @@ struct DesignSidebar: View {
         case .themes(let id): store.theme(id)?.name ?? "this theme"
         case .stage(let id): store.show.stageLayouts.first { $0.id == id }?.name ?? "this stage layout"
         case .lowerThird(let id): store.show.lowerThirds.first { $0.id == id }?.name ?? "this lower third"
+        case .canvas(let id): store.canvas(id)?.name ?? "this canvas"
         case nil: ""
         }
     }
@@ -277,6 +440,7 @@ struct DesignSidebar: View {
             return parts.isEmpty ? "Nothing uses it." : parts.joined(separator: ". ") + "."
         case .stage: return "Stage screens and looks that use it go back to their own layout."
         case .lowerThird: return "Looks that use it show the words with their theme again."
+        case .canvas: return "Its screens go back to showing their own media."
         default: return "Screens keep showing what they show now."
         }
     }
@@ -312,6 +476,12 @@ struct DesignSidebar: View {
                 for i in s.looks.indices { for (sid, var sl) in s.looks[i].screens where sl.lowerThirdID == id { sl.lowerThirdID = nil; s.looks[i].screens[sid] = sl } }
             }
             design.pick = .lowerThird(nil).resolved
+        case .canvas(let id?):
+            store.editShow { s in
+                s.canvases.removeAll { $0.id == id }
+                for i in s.screens.indices where s.screens[i].canvasID == id { s.screens[i].canvasID = nil }
+            }
+            design.pick = .canvas(nil).resolved
         default: break
         }
         deleting = nil
@@ -577,136 +747,6 @@ struct ThemeTextInspector: View {
         case 800: "Extra bold"
         default: "Black"
         }
-    }
-}
-
-// MARK: - Look editor
-
-/// A look: per audience screen, the layers it shows and the theme it draws
-/// with; per stage screen, its layout. Drop a theme from the list on a
-/// screen to use it there.
-struct LookEditor: View {
-    @Binding var look: Look
-    var store = Store.shared
-    var live = Live.shared
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 10) {
-                    TextField("Name", text: $look.name).textFieldStyle(.plain).font(Signal.sans(20, .bold))
-                    Spacer()
-                    if look.id == store.currentLook.id {
-                        Badge(text: "Live", tone: .danger).fixedSize()
-                    } else {
-                        PrimaryButton(title: "Make live", icon: "play.fill", height: Signal.controlSM) { live.perform(.setLook(look.id)) }
-                    }
-                }
-                Text("What each screen shows in this look. Drag a theme from the list onto a screen to draw its words with that theme.")
-                    .font(Signal.bodySm).foregroundStyle(Signal.inkMuted)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 14)], spacing: 14) {
-                    ForEach(store.show.screens.filter(\.enabled)) { screen in
-                        // Each card is its own accessibility group named for its screen, so VoiceOver and scripts reach
-                        // the Stream card's menus, not copies of Front Screens'.
-                        Group { if screen.role == .stage { stageCard(screen) } else { audienceCard(screen) } }
-                            .id(screen.id)
-                            .accessibilityElement(children: .contain)
-                            .accessibilityLabel(screen.name)
-                    }
-                }
-            }
-            .padding(18)
-        }
-    }
-
-    private func binding(_ screen: ScreenConfig) -> Binding<ScreenLook> {
-        Binding(get: { look.look(for: screen.id) }, set: { look.screens[screen.id] = $0 })
-    }
-
-    private func audienceCard(_ screen: ScreenConfig) -> some View {
-        let sl = binding(screen)
-        return ScreenCard(title: screen.name, icon: "display") {
-            CanvasFit(transparent: true) {
-                if sl.wrappedValue.layers.contains(.slide) {
-                    if let lt = store.show.lowerThirds.first(where: { $0.id == sl.wrappedValue.lowerThirdID }) {
-                        LowerThirdView(design: lt, words: "Amazing grace how sweet the sound\nThat saved a wretch like me")
-                    } else {
-                        SlideCanvas(slide: ThemeCanvas.slide(.song), theme: store.theme(sl.wrappedValue.themeID) ?? store.typeTheme(.song) ?? store.defaultTheme)
-                    }
-                }
-            }
-            .aspectRatio(screen.previewAspect, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 3))
-            FlowRow(spacing: 4) {
-                ForEach(Layer.allCases) { layer in
-                    let on = sl.wrappedValue.layers.contains(layer)
-                    Button {
-                        if on { sl.wrappedValue.layers.remove(layer) } else { sl.wrappedValue.layers.insert(layer) }
-                    } label: {
-                        Text(layer.title).font(Signal.sans(11, .semibold))
-                            .padding(.horizontal, 8).frame(height: 22)
-                            .foregroundStyle(on ? Signal.accent : Signal.inkSubtle)
-                            .background(Capsule().fill(on ? Signal.accentSoft : .clear))
-                            .overlay(Capsule().stroke(on ? .clear : Signal.line))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            Picker("Theme", selection: sl.themeID) {
-                Text("Each presentation's own").tag(UUID?.none)
-                Divider()
-                ForEach(store.show.themes) { Text($0.name).tag(Optional($0.id)) }
-            }
-            .disabled(sl.wrappedValue.lowerThirdID != nil)
-            .accessibilityLabel("\(screen.name) theme")
-            Picker("Lower third", selection: sl.lowerThirdID) {
-                Text("None (slides)").tag(UUID?.none)
-                Divider()
-                ForEach(store.show.lowerThirds) { Text($0.name).tag(Optional($0.id)) }
-            }
-            .help("Show the words on this screen as a lower third instead of slides")
-            .accessibilityLabel("\(screen.name) lower third")
-        }
-        .dropDestination(for: String.self) { items, _ in
-            guard let id = items.compactMap(ThemeDrag.id).first else { return false }
-            sl.wrappedValue.themeID = id
-            return true
-        }
-    }
-
-    private func stageCard(_ screen: ScreenConfig) -> some View {
-        let sl = binding(screen)
-        let shown = sl.wrappedValue.stageLayoutID ?? screen.stageLayoutID
-        return ScreenCard(title: screen.name, icon: "music.mic") {
-            if let layout = store.show.stageLayouts.first(where: { $0.id == shown }) {
-                StagePreview(layout: layout).aspectRatio(layout.canvasOrientation.aspect, contentMode: .fit)
-                    .frame(maxWidth: layout.canvasOrientation == .portrait ? 270 : .infinity)
-                    .clipShape(RoundedRectangle(cornerRadius: 3))
-            }
-            Picker("Stage layout", selection: sl.stageLayoutID) {
-                Text("The screen's own (\(store.show.stageLayouts.first { $0.id == screen.stageLayoutID }?.name ?? "none"))").tag(UUID?.none)
-                Divider()
-                ForEach(store.show.stageLayouts) { Text($0.name).tag(Optional($0.id)) }
-            }
-            .accessibilityLabel("\(screen.name) stage layout")
-        }
-    }
-}
-
-struct ScreenCard<Content: View>: View {
-    var title: String
-    var icon: String
-    @ViewBuilder var content: () -> Content
-    @State private var targeted = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label(title, systemImage: icon).font(Signal.sans(13, .semibold))
-            content()
-        }
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(Signal.surfaceRaised.opacity(0.5)))
-        .overlay(RoundedRectangle(cornerRadius: Signal.rSM).stroke(Signal.line))
     }
 }
 

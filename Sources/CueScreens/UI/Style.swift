@@ -129,20 +129,14 @@ final class UIState {
         // Playlists first, then Library (the Ask tab went in). The first is the
         // playlist being run, so it is "Service"; every
         // playlist is listed in the Library.
-        case playlists = "Service", library = "Library", looks = "Looks", canvases = "Canvases"
-        /// The tabs Show mode leaves. Looks and Canvases are Programmer's.
-        @MainActor static var visible: [SidebarMode] {
-            allCases.filter { m in
-                if m == .looks || m == .canvases { return UIState.shared.mode == .program }
-                return UIState.shared.shows(m.gate)
-            }
-        }
-        /// Service and Library show slides in the middle; Looks and Canvases have pages of their own.
-        var showsSlides: Bool { self == .playlists || self == .library }
+        // Looks and Canvases moved into Edit's Design workspace.
+        case playlists = "Service", library = "Library"
+        /// The tabs Show mode leaves.
+        @MainActor static var visible: [SidebarMode] { allCases.filter { UIState.shared.shows($0.gate) } }
         var gate: ShowGate {
             switch self {
             case .playlists: .serviceTab
-            case .library, .looks, .canvases: .libraryTab
+            case .library: .libraryTab
             }
         }
     }
@@ -263,7 +257,23 @@ final class UIState {
     /// What Programmer's right column shows: the picked slide, the macro open from the drawer,
     /// or the screens and tools column (outputs, timers, messages, overlays, stage, sync, record).
     enum InspectorFocus: String, CaseIterable { case slide = "Slide", macro = "Macro", tools = "Tools" }
-    var inspector: InspectorFocus = .slide
+    /// Follows the Edit workspace: Slides shows the slide, Macros the macro, Timers and messages the tools.
+    var inspector: InspectorFocus {
+        get {
+            switch editTab {
+            case .macros: .macro
+            case .tools: .tools
+            case .slides, .design: .slide
+            }
+        }
+        set {
+            switch newValue {
+            case .slide: editTab = .slides
+            case .macro: editTab = .macros
+            case .tools: editTab = .tools
+            }
+        }
+    }
     /// Broadcast mode's two pages.
     enum BroadcastPage: String, CaseIterable { case live = "Live", setup = "Setup" }
     var broadcastPage: BroadcastPage = .live
@@ -292,21 +302,64 @@ final class UIState {
     var canvasID: UUID?
     var lookCell: LookCell?
     struct LookCell: Hashable { var look: UUID; var screen: UUID }
-    /// What Edit mode is working on: slides, macros, or the screens and tools column.
+    /// Edit mode's workspaces, in the row under the toolbar: the slides, the Design area (looks, themes,
+    /// stage layouts, lower thirds, canvases), the macros, and the timers and messages column.
     enum EditTab: String, CaseIterable, Identifiable {
-        case slides = "Slides", macros = "Macros", tools = "Screens and tools"
+        case slides = "Slides", design = "Design", macros = "Macros", tools = "Timers and messages"
         var id: String { rawValue }
         var icon: String {
             switch self {
             case .slides: "rectangle.on.rectangle"
+            case .design: "paintpalette"
             case .macros: "square.grid.2x2"
-            case .tools: "slider.horizontal.3"
+            case .tools: "timer"
+            }
+        }
+        /// A workspace by the word a command or connector uses.
+        static func named(_ s: String) -> EditTab? {
+            switch s.lowercased() {
+            case "slides", "slide", "service", "library": .slides
+            case "design", "looks", "look", "themes", "theme", "stage", "stage layouts", "lower thirds", "lower third", "canvases", "canvas": .design
+            case "macros", "macro": .macros
+            case "tools", "screens", "timers", "messages", "timers and messages": .tools
+            default: nil
             }
         }
     }
     var editTab: EditTab = EditTab(rawValue: UserDefaults.standard.string(forKey: "editTab") ?? "") ?? .slides {
-        didSet { UserDefaults.standard.set(editTab.rawValue, forKey: "editTab") }
+        didSet {
+            UserDefaults.standard.set(editTab.rawValue, forKey: "editTab")
+            guard editTab != oldValue else { return }
+            // The Macros workspace opens the drawer on the macros, so the tiles are in reach to click or drag.
+            if editTab == .macros { bottom = .macros; browserOff = false }
+            if editTab == .tools, tool != .timers, tool != .messages { tool = .timers }
+        }
     }
+    /// Show mode's operator panel: one tab at a time. Messages first: a nursery call is the commonest interruption.
+    enum ShowTab: String, CaseIterable, Identifiable {
+        case messages = "Messages", timers = "Timers", stage = "Stage", props = "Props", macros = "Macros"
+        var id: String { rawValue }
+        var gate: ShowGate {
+            switch self {
+            case .messages: .messages
+            case .timers: .timers
+            case .stage: .stage
+            case .props: .overlays
+            case .macros: .macros
+            }
+        }
+        static func named(_ s: String) -> ShowTab? {
+            let w = s.lowercased()
+            if w == "overlays" || w == "prop" { return .props }
+            if w == "message" { return .messages }
+            if w == "timer" { return .timers }
+            if w == "macro" { return .macros }
+            return allCases.first { $0.rawValue.lowercased() == w }
+        }
+    }
+    var showTab: ShowTab = .messages
+    /// What the operator typed into each message's blanks, by message: kept while the app runs.
+    var messageValues: [UUID: [String: String]] = [:]
     /// The macro open in Edit mode's Macros tab.
     var macroToEdit: UUID? = UserDefaults.standard.string(forKey: "macroToEdit").flatMap(UUID.init) {
         didSet { UserDefaults.standard.set(macroToEdit?.uuidString ?? "", forKey: "macroToEdit") }

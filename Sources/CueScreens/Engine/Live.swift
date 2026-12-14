@@ -145,6 +145,18 @@ final class Live {
         return timerValue(def, at: now)
     }
 
+    /// More (or, negative, less) time on a timer: a countdown gets more time left, an elapsed timer reads
+    /// more. The operator panel's +1 min and the connector's "timer add" both come here.
+    func addTime(to id: UUID, minutes: Double) {
+        guard let def = store.show.timers.first(where: { $0.id == id }), def.kind != .countdownToTime else { return }
+        var secs = minutes * 60
+        if def.kind != .elapsed { secs = -secs }            // a countdown counts elapsed time down from its length
+        var r = timers[id] ?? TimerRun()
+        r.banked += secs
+        timers[id] = r
+        log("\(def.name): \(minutes >= 0 ? "+" : "")\(minutes.formatted()) min")
+    }
+
     static func format(seconds: Double) -> String {
         let neg = seconds < 0
         // Int() traps past Int.max or on NaN: a typo in a timer's minutes must not take the app down.

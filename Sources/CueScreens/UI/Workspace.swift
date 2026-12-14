@@ -18,6 +18,8 @@ struct MainView: View {
         VStack(spacing: 0) {
             Toolbar()
             Hairline()
+            // Edit's workspaces sit in a second row, so the toolbar stays the same in every mode.
+            if ui.mode == .program && !ui.customizingShow { EditWorkspaceBar(); Hairline() }
             // A scheduled go-live counting down (or one that couldn't happen), in every mode.
             GoLiveWarning()
             // Outputs off (Command 1 or the Outputs switch) blanks every screen: say so across the window.
@@ -29,17 +31,9 @@ struct MainView: View {
                 EngineerWorkspace()
             } else if ui.mode == .broadcast {
                 BroadcastWorkspace()
-            } else if ui.mode == .program && !ui.sidebar.showsSlides {
-                // Programmer's Looks and Canvases pages, beside the same sidebar.
-                HSplitView {
-                    Sidebar().frame(minWidth: SidebarWidth.minimum, idealWidth: SidebarWidth.opening, maxWidth: 360)
-                        .layoutPriority(0)
-                    Group {
-                        if ui.sidebar == .looks { LooksPage() } else { CanvasPage() }
-                    }
-                    .frame(minWidth: 640, maxWidth: .infinity, maxHeight: .infinity)
-                    .layoutPriority(1)
-                }
+            } else if ui.mode == .program && ui.editTab == .design && !ui.customizingShow {
+                // Looks, themes, stage layouts, lower thirds and canvases, with their own source list.
+                DesignTab()
             } else {
             // Both side columns drag out as far as the center's minimum allows,
             // half the window and more.
@@ -88,6 +82,8 @@ struct MainView: View {
         .tint(Signal.accent)
         .onChange(of: store.show.screens) { OutputWindows.shared.sync() }
         .onAppear { SidebarWidth.openNarrow(); DesignWindow.shared.opener = openWindow }
+        // Back from Design, the service and inspector columns open at the widths left before.
+        .onChange(of: ui.editTab) { old, new in if old == .design && new != .design { SidebarWidth.openNarrow() } }
         .sheet(isPresented: $ui.showLyricPaste) { NewSongSheet(startOnWords: ui.newSongOnWords) }
         .sheet(isPresented: $ui.showImport) { ImportSheet() }
         .sheet(isPresented: $ui.showTiming) { if let id = ui.presentationID { TimingEditor(presentationID: id) } }
@@ -167,7 +163,7 @@ struct Toolbar: View {
                 Button(l.name) { live.perform(.setLook(l.id)) }
             }
             Divider()
-            Button(DesignWindow.title + "…") { DesignWindow.open(.look(nil)) }
+            Button("Edit looks in Design…") { DesignWindow.open(.look(nil)) }
         } label: {
             HStack(spacing: 5) {
                 if caption { Caps("Look") }
@@ -297,6 +293,59 @@ struct OutputsOffBanner: View {
             .background(Signal.program)
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Outputs off. No screen shows anything.")
+        }
+    }
+}
+
+/// Edit mode's workspaces, in a row under the toolbar: Slides, Design, Macros, and Timers and messages.
+/// On Design, its right end moves the area to a window of its own (Shift Command L).
+struct EditWorkspaceBar: View {
+    @Bindable var ui = UIState.shared
+    var design = DesignWindow.shared
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(UIState.EditTab.allCases) { t in
+                let on = ui.editTab == t
+                Button { ui.editTab = t } label: {
+                    Text(t.rawValue).font(Signal.sans(13, on ? .semibold : .regular))
+                        .foregroundStyle(on ? Signal.ink : Signal.inkMuted)
+                        .padding(.horizontal, 10).frame(height: 26)
+                        .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(on ? Signal.surfaceRaised : .clear))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(t.rawValue)
+                .accessibilityAddTraits(on ? .isSelected : [])
+                .help(Self.help(t))
+            }
+            Spacer(minLength: 12)
+            if ui.editTab == .design {
+                if design.poppedOut {
+                    Text("In its own window").font(Signal.sans(12)).foregroundStyle(Signal.inkMuted)
+                } else {
+                    Button { DesignWindow.popOut() } label: {
+                        HStack(spacing: 6) {
+                            Text("Open in separate window").font(Signal.sans(12))
+                            Text("⇧⌘L").font(Signal.mono(10)).foregroundStyle(Signal.inkSubtle)
+                        }
+                        .foregroundStyle(Signal.inkMuted)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Move Design to a window of its own, for a second display (Shift Command L)")
+                }
+            }
+        }
+        .padding(.horizontal, 12).frame(height: 38)
+        .background(Signal.chrome)
+    }
+
+    static func help(_ t: UIState.EditTab) -> String {
+        switch t {
+        case .slides: "The service's slides and what each one does"
+        case .design: "Looks, themes, stage layouts, lower thirds and canvases"
+        case .macros: "Macros: their steps, and the buttons they make in Show mode"
+        case .tools: "Timers, messages, props, stage, sync and recording"
         }
     }
 }

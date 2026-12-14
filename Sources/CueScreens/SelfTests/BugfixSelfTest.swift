@@ -67,6 +67,7 @@ enum BugfixSelfTest {
             await mediaProps(check)
             await cameraProps(check)
             showModeOverlays(check)
+            await operatorPanelAndDesign(check)
             await recordingControls(check)
             await mediaSlides(check)
             await placedPictures(check)
@@ -1831,8 +1832,8 @@ enum BugfixSelfTest {
               && HelpView.keyRows.contains { $0.0 == "F12" } && HelpView.keyRows.contains { $0.0 == "Command M" && $0.1.contains("Minimize") })
         check("qw.schedule.name", UIState.Bottom.clock.rawValue == "Schedule")
 
-        // One name for the design window.
-        check("qw.design.title", DesignWindow.title == "Looks, Themes and Stage" && SettingsView.Page.looks.title == DesignWindow.title)
+        // One name for the Design area, which replaced the Looks, Themes and Stage window and its Settings link page.
+        check("qw.design.title", DesignWindow.title == "Design" && !SettingsView.Page.allCases.contains { $0.rawValue == "looks" })
 
         // Plain errors, never the system's NWError text.
         let inUse = PlainNetworkError.describe(NWError.posix(.EADDRINUSE), port: 57134)

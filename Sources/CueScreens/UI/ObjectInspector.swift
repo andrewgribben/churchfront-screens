@@ -291,7 +291,7 @@ struct ObjectInspector: View {
         } else {
             Text("Font and effects come from the theme. Choose Its own to change them for this box only. The build has its own card, marked Build.")
                 .font(Signal.bodySm).foregroundStyle(Signal.inkMuted)
-            Button("Edit the \(theme.name) theme…") { DesignWindow.open(.themes(theme.id)) }.buttonStyle(.link)
+            Button("Edit the \(theme.name) theme…") { DesignWindow.open(.themes(theme.id), from: UIState.shared.presentationID) }.buttonStyle(.link)
         }
         Caps("Box behind the words")
         fillRow
@@ -577,7 +577,7 @@ struct ElementBuildCard: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button { preview() } label: { Label("Preview", systemImage: "play.fill") }
-                Button("Edit the theme's build…") { DesignWindow.open(.themes(theme.id)) }.buttonStyle(.link)
+                Button("Edit the theme's build…") { DesignWindow.open(.themes(theme.id), from: UIState.shared.presentationID) }.buttonStyle(.link)
             }.font(Signal.sans(11))
         } else {
             Text("The \(theme.name) theme has no build, so these words appear with the slide. Choose Its own to give them one.")

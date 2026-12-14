@@ -118,13 +118,60 @@ enum DesignSelfTest {
         ui.customizingShow = true
         await capture(MainView(), big, "3-customizing")
         ui.customizingShow = false
+        // Show mode's operator panel, each tab, then a tab locked by the Show profile.
+        store.editShow { $0.showProfile = ShowProfile() }
+        let prop = Prop(name: "Test logo", elements: Slide.text("GCC").elements)
+        store.editShow { $0.props.append(prop) }
+        ui.customizingShow = false
+        ui.showMode = true
+        if let m = store.show.messages.first {
+            let v = Dictionary(uniqueKeysWithValues: m.tokens.map { ($0, "427") })
+            ui.messageValues[m.id] = v
+            live.perform(.showMessage(m.id, v))
+        }
+        for tab in UIState.ShowTab.allCases {
+            ui.showTab = tab
+            if tab == .timers, let t = store.show.timers.first { live.perform(.startTimer(t.id)) }
+            if tab == .props { live.perform(.toggleProp(prop.id)) }
+            await capture(MainView(), big, "m1-\(tab.rawValue.lowercased())")
+        }
+        store.editShow { $0.showProfile.set(.overlays, .locked) }
+        ui.showTab = .props
+        await capture(MainView(), big, "m1-props-locked")
+        store.editShow { $0.showProfile = savedProfile }
+        live.perform(.hideMessage)
+        live.perform(.clear(.props))
+        for t in store.show.timers { live.perform(.stopTimer(t.id)); live.perform(.resetTimer(t.id)) }
+
+        // Edit mode's Design area: the looks grid, a theme reached from a song with the way back,
+        // a stage layout, a lower third, canvases, the slide editor's theme link, and Design moved out.
+        ui.showMode = false
         let d = DesignWindow.shared
-        d.pick = .themes(store.typeTheme(.song)?.id)
-        await capture(DesignView(), CGSize(width: 1320, height: 860), "4-design-theme")
         d.pick = .look(store.currentLook.id)
-        await capture(DesignView(), CGSize(width: 1320, height: 860), "5-design-look")
-        d.pick = .stage(store.show.stageLayouts.first?.id)
-        await capture(DesignView(), CGSize(width: 1320, height: 860), "6-design-stage")
+        ui.editTab = .design
+        await capture(MainView(), big, "m3-looks")
+        if let song = store.presentations.first(where: { $0.kind == .song }) ?? store.presentations.first {
+            ui.editTab = .slides
+            ui.presentationID = song.id
+            ui.editing = true
+            await capture(MainView(), big, "m3-editor")
+            DesignWindow.open(.themes(store.theme(for: song).id), from: song.id)
+            await capture(MainView(), big, "m3-theme")
+            ui.editing = false
+        }
+        d.pick = .stage(nil).resolved
+        await capture(MainView(), big, "m3-stage")
+        if store.show.lowerThirds.isEmpty, var lt = LowerThird.starters.first { lt.id = UUID(); store.editShow { $0.lowerThirds.append(lt) } }
+        d.pick = .lowerThird(nil).resolved
+        await capture(MainView(), big, "m3-lowerthird")
+        d.pick = .canvas(nil).resolved
+        await capture(MainView(), big, "m3-canvases")
+        d.poppedOut = true
+        await capture(MainView(), big, "m3-popout-tab")
+        await capture(DesignWindowView(), CGSize(width: 1320, height: 860), "m3-popout-window")
+        d.poppedOut = false
+        ui.editTab = .slides
+        store.editShow { $0.props.removeAll { $0.id == prop.id } }
 
         // Back as found: this test shares Show mode's preference with the real app.
         store.editShow { $0.showProfile = savedProfile }

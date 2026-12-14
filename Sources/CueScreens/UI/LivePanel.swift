@@ -406,10 +406,9 @@ struct ClearPanel: View {
     }
 }
 
-/// Show mode's operator panel: macros, then overlays. Each macro collection is a group of big
-/// buttons (Before service, During service, After service), with a collection called "More" (and
-/// any macro in no collection) last, then the overlays as tiles that show and hide them. Looks,
-/// themes, timers, stage and MIDI live inside the macros, set up in Edit mode or by the assistant.
+/// The Macros tab of Show mode's operator panel. Each macro collection is a group of big buttons
+/// (Before service, During service, After service), with a collection called "More" (and any macro
+/// in no collection) last. Props have a tab of their own.
 struct OperatorPanel: View {
     var ui = UIState.shared
     var store = Store.shared
@@ -419,8 +418,6 @@ struct OperatorPanel: View {
     @AppStorage("operatorMacroList") private var listView = false
     @AppStorage("operatorFolded") private var foldedRaw = ""
     @State private var query = ""
-    /// The overlay collection on show under the macros, or nil for every overlay.
-    @State private var propCollection: UUID?
 
     struct Section { var name: String; var macros: [Macro] }
 
@@ -498,7 +495,9 @@ struct OperatorPanel: View {
                     }
                     }
                     .disabled(ui.gate(.macros) == .locked)
-                    overlays
+                    if !store.show.macros.isEmpty {
+                        Text("Number keys 1 to 9 run these too.").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
+                    }
                 }
                 .padding(.horizontal, 12).padding(.bottom, 16)
                 .background(GeometryReader { g in Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { _, w in width = w } })
@@ -507,50 +506,6 @@ struct OperatorPanel: View {
             .frame(maxHeight: .infinity)
         }
         .frame(maxHeight: .infinity, alignment: .top)
-    }
-
-    /// Fold key for the Overlays group, apart from any macro collection's name.
-    static let overlaysFold = "\u{1}overlays"
-
-    /// The overlays under the macros, so props go up and come down without leaving Show mode:
-    /// the same tiles as the Overlays tab, its collection picker when there are collections, and
-    /// a count of what's up in the header, folded or not. The church's Overlays gate hides or
-    /// locks it, apart from the macros.
-    @ViewBuilder private var overlays: some View {
-        let props = store.show.props
-        if !props.isEmpty || ui.customizingShow {
-            let isFolded = folded.contains(Self.overlaysFold)
-            let up = props.filter { live.props.contains($0.id) }.count
-            let current = store.show.propCollections.first { $0.id == propCollection }
-            VStack(alignment: .leading, spacing: 6) {
-                Button { toggleFold(Self.overlaysFold) } label: {
-                    HStack(spacing: 6) {
-                        Caps("Props")
-                        if up > 0 {
-                            Text("\(up) on").font(Signal.sans(10, .semibold)).foregroundStyle(Brand.refresh)
-                        }
-                        Spacer(minLength: 4)
-                        if isFolded { Text("\(props.count)").font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle) }
-                        Image(systemName: isFolded ? "chevron.right" : "chevron.down")
-                            .font(.system(size: 9, weight: .bold)).foregroundStyle(Signal.inkSubtle)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).help(isFolded ? "Show the props" : "Fold the props away")
-                if !isFolded {
-                    if props.isEmpty {
-                        Text("No props yet. Make them in Edit mode's Props tab.")
-                            .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle)
-                    } else {
-                        if !store.show.propCollections.isEmpty {
-                            CollectionBar(noun: "props", path: \.propCollections, selected: $propCollection)
-                        }
-                        PropGrid(collection: current, minimum: width < 250 ? 180 : 110)
-                    }
-                }
-            }
-            .showGate(.overlays)
-        }
     }
 
     private var toolbar: some View {

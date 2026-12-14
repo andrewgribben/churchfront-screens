@@ -46,9 +46,9 @@ struct CueScreensApp: App {
         .defaultSize(width: 980, height: 820)
         .windowResizability(.contentSize)
 
-        // Looks, Themes and Stage, side by side in their own window.
+        // Edit mode's Design area, moved to a window of its own for a second display.
         Window(DesignWindow.title, id: "design") {
-            DesignView()
+            DesignWindowView()
                 .preferredColorScheme(.dark)
                 .frame(minWidth: 980, minHeight: 620)
         }
@@ -388,7 +388,8 @@ struct CueScreensCommands: Commands {
         CommandGroup(after: .sidebar) {
             ShowModeMenuItem()
             Button("Customize Show Mode...") { UIState.shared.customizeShowMode() }
-            Button(DesignWindow.title + "...") { DesignWindow.open() }
+            Button(DesignWindow.title) { DesignWindow.open() }
+            Button("Open Design in Separate Window") { DesignWindow.popOut() }
                 .keyboardShortcut("l", modifiers: [.command, .shift])
             Button(UIState.shared.monitorsOff ? "Show Program and Next" : "Hide Program and Next") { UIState.shared.monitorsOff.toggle() }
                 .keyboardShortcut("p", modifiers: [.command, .option])
