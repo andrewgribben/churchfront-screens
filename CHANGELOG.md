@@ -5,6 +5,14 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 
 ## Unreleased
 
+### Added
+- Show mode lists the overlays under the macros in its operator panel (the drawer is now "Macros and overlays"),
+  with the same tiles as Edit mode's Overlays tab: a click shows or hides a prop, one that is up is lit and marked
+  ON, and the collection picker appears when there are prop collections. The group folds like a macro group, and
+  its header (and the drawer's, when shut) counts the overlays that are up. The Overlays gate in Customize Show
+  mode now governs it, so it is open as standard (it had no effect in Show mode before) and a church can still
+  lock it or hide it; locking the macros leaves the overlays working.
+
 ## 0.2.0 - 2026-12-01
 
 ### Added
