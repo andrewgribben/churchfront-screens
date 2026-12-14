@@ -87,20 +87,23 @@ class NetServer: @unchecked Sendable {
         listener = l
     }
 
-    /// A port just released by a restart can take a moment to free up.
+    /// A port just released by a restart can take a moment to free up: tried again each second a few times. A port
+    /// another app holds (a test copy that took it while this app restarted, say) is then tried every
+    /// `retryInterval` seconds while the server stays on, so it comes back by itself once the port is free.
     private func failed(_ message: String, attempt: Int, generation gen: Int) {
         guard gen == generation else { return }
         listener = nil
-        if attempt < 3 {
-            queue.asyncAfter(deadline: .now() + 1) { [weak self] in
-                guard let self, gen == self.generation else { return }
-                self.open(attempt: attempt + 1, generation: gen)
-            }
-        } else {
+        if attempt >= 3 {
             report(message)
-            controlLog("\(name) could not listen on port \(port): \(message)")
+            if attempt == 3 { controlLog("\(name) could not listen on port \(port): \(message); trying again every \(Int(Self.retryInterval)) s") }
+        }
+        queue.asyncAfter(deadline: .now() + (attempt < 3 ? 1 : Self.retryInterval)) { [weak self] in
+            guard let self, gen == self.generation else { return }
+            self.open(attempt: attempt + 1, generation: gen)
         }
     }
+    /// Seconds between tries once the first few quick ones have failed (tests shorten it).
+    nonisolated(unsafe) static var retryInterval: Double = 10
 
     // MARK: Connections (on queue)
 
