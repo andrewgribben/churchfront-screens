@@ -900,6 +900,7 @@ struct StageItem: Codable, Hashable, Identifiable {
         numbers = (try? c.decode(Bool.self, forKey: .numbers)) ?? false
         screenID = try? c.decode(UUID.self, forKey: .screenID)
         cameraID = try? c.decode(String.self, forKey: .cameraID)
+        address = try? c.decode(String.self, forKey: .address)
         chordColor = try? c.decode(RGBA.self, forKey: .chordColor)
         font = try? c.decode(String.self, forKey: .font)
         weight = try? c.decode(Int.self, forKey: .weight)
