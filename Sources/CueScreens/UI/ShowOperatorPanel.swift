@@ -37,8 +37,8 @@ struct ShowOperatorPanel: View {
                             if locked { LockedNote(tab: tab) }
                             Group {
                                 switch tab {
-                                case .messages: ShowMessagesTab()
-                                case .timers: ShowTimersTab()
+                                case .messages: ShowMessagesTab(locked: locked)
+                                case .timers: ShowTimersTab(locked: locked)
                                 case .stage: ShowStageTab()
                                 case .props: ShowPropsTab(locked: locked)
                                 case .macros: EmptyView()
@@ -307,7 +307,7 @@ private struct EditLink: View {
             if let tool { ui.tool = tool }
         }
         .buttonStyle(.plain).font(Signal.sans(12)).foregroundStyle(Signal.inkMuted)
-        .help("Opens Edit mode, where messages and timers are made")
+        .help("Opens Edit mode, where a message's look and a timer's cues are set")
     }
 }
 
@@ -317,6 +317,7 @@ private struct EditLink: View {
 /// of Show to put it up. While it's on air the card is red, says where it is showing, and offers Hide (F6)
 /// and Update text.
 struct ShowMessagesTab: View {
+    var locked = false
     var store = Store.shared
     var live = Live.shared
     @Bindable var ui = UIState.shared
@@ -329,10 +330,11 @@ struct ShowMessagesTab: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if store.show.messages.isEmpty {
-                EmptyNote(text: "No messages yet. They are made in Edit mode.").padding(-14)
+                EmptyNote(text: "No messages yet. Make one below.").padding(-14)
             }
             ForEach(store.show.messages) { m in card(m) }
-            EditLink(title: "New message…", to: .tools, tool: .messages).padding(.top, 2)
+            if !locked { NewMessageCard() }
+            EditLink(title: "Style and position in Edit mode…", to: .tools, tool: .messages).padding(.top, 2)
         }
     }
 
@@ -441,16 +443,18 @@ enum MessagePreview {
 /// Each timer as a card: its time large, how far a countdown has gone, Start or Pause, Reset, +1 min on a
 /// countdown, and which screens show it.
 struct ShowTimersTab: View {
+    var locked = false
     var store = Store.shared
     var live = Live.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if store.show.timers.isEmpty {
-                EmptyNote(text: "No timers yet. They are made in Edit mode.").padding(-14)
+                EmptyNote(text: "No timers yet. Make one below.").padding(-14)
             }
             ForEach(store.show.timers) { card($0) }
-            EditLink(title: "New timer…", to: .tools, tool: .timers).padding(.top, 2)
+            if !locked { NewTimerCard() }
+            EditLink(title: "Cues and overrun in Edit mode…", to: .tools, tool: .timers).padding(.top, 2)
         }
     }
 
@@ -527,6 +531,131 @@ struct ShowTimersTab: View {
             return l.items.contains { $0.kind == .timer && ($0.timerID ?? first) == id }
         }.map(\.name)
     }
+}
+
+// MARK: New message and timer
+
+/// Making a message or a timer from Show mode, so a nursery call nobody planned for doesn't mean leaving Show
+/// mode. The rest (a message's look and place, a timer's cues) stays in Edit mode, with the defaults Edit uses.
+enum ShowCreate {
+    /// A new message from its text; words in {braces} are the blanks typed in when it goes up. Nil without text.
+    @MainActor @discardableResult
+    static func message(name: String, text: String) -> MessageDef? {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return nil }
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let m = MessageDef(name: n.isEmpty ? unique("Message", Store.shared.show.messages.map(\.name)) : n, template: t)
+        Store.shared.editShow { $0.messages.append(m) }
+        return m
+    }
+
+    /// A new timer: a countdown of `minutes`, one that counts to `at` (today's time of day), or one that counts up.
+    @MainActor @discardableResult
+    static func timer(name: String, kind: TimerKind, minutes: Double = 5, at: Date = Date()) -> TimerDef? {
+        guard kind != .countdown || minutes > 0 else { return nil }
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        var t = TimerDef(name: n.isEmpty ? unique("Timer", Store.shared.show.timers.map(\.name)) : n, kind: kind)
+        if kind == .countdown { t.duration = (minutes * 60).rounded() }
+        if kind == .countdownToTime { t.target = at }
+        Store.shared.editShow { $0.timers.append(t) }
+        return t
+    }
+
+    /// "Message", or "Message 2" and on when that name is taken.
+    static func unique(_ base: String, _ taken: [String]) -> String {
+        let used = Set(taken.map { $0.lowercased() })
+        if !used.contains(base.lowercased()) { return base }
+        var i = 2
+        while used.contains("\(base) \(i)".lowercased()) { i += 1 }
+        return "\(base) \(i)"
+    }
+}
+
+/// "New message" at the foot of the Messages tab, opening into a name and the text, then Add.
+struct NewMessageCard: View {
+    @State private var open = false
+    @State private var name = ""
+    @State private var text = ""
+
+    var body: some View {
+        if !open {
+            PillButton(title: "New message") { open = true }
+                .help("Make a message here, without leaving Show mode")
+        } else {
+            PanelCard {
+                Text("New message").font(Signal.sans(13, .semibold))
+                TextField("Name, such as Nursery", text: $name).textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("New message name")
+                TextField("{Child}, please come to the nursery", text: $text, axis: .vertical)
+                    .lineLimit(1...3).textFieldStyle(.roundedBorder)
+                    .onSubmit(add)
+                    .accessibilityLabel("New message text")
+                Text("Words in {braces} are blanks you fill in when it goes up.")
+                    .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
+                HStack(spacing: 6) {
+                    PillButton(title: "Add", prominent: true, action: add)
+                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    PillButton(title: "Cancel", quiet: true) { reset() }
+                }
+            }
+        }
+    }
+
+    private func add() {
+        guard ShowCreate.message(name: name, text: text) != nil else { return }
+        reset()
+    }
+    private func reset() { open = false; name = ""; text = "" }
+}
+
+/// "New timer" at the foot of the Timers tab: a name, a countdown's minutes or the time to count to, then Add.
+struct NewTimerCard: View {
+    enum Kind: String, CaseIterable { case countdown = "Countdown", toTime = "To a time", up = "Count up" }
+    @State private var open = false
+    @State private var name = ""
+    @State private var kind = Kind.countdown
+    @State private var minutes = 5
+    @State private var at = Date().addingTimeInterval(600)
+
+    var body: some View {
+        if !open {
+            PillButton(title: "New timer") { open = true }
+                .help("Make a timer here, without leaving Show mode")
+        } else {
+            PanelCard {
+                Text("New timer").font(Signal.sans(13, .semibold))
+                TextField("Name, such as Service start", text: $name).textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("New timer name")
+                Picker("Kind", selection: $kind) {
+                    ForEach(Kind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden()
+                switch kind {
+                case .countdown:
+                    Stepper(value: $minutes, in: 1...180) {
+                        Text("\(minutes) min").font(Signal.sans(12).monospacedDigit())
+                    }
+                    .accessibilityLabel("Minutes")
+                case .toTime:
+                    DatePicker("Counts to", selection: $at, displayedComponents: .hourAndMinute)
+                        .font(Signal.sans(12))
+                case .up:
+                    Text("Counts up from when it starts.").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
+                }
+                HStack(spacing: 6) {
+                    PillButton(title: "Add", prominent: true, action: add)
+                    PillButton(title: "Cancel", quiet: true) { reset() }
+                }
+            }
+        }
+    }
+
+    private func add() {
+        let k: TimerKind = switch kind { case .countdown: .countdown; case .toTime: .countdownToTime; case .up: .elapsed }
+        guard ShowCreate.timer(name: name, kind: k, minutes: Double(minutes), at: at) != nil else { return }
+        reset()
+    }
+    private func reset() { open = false; name = ""; kind = .countdown; minutes = 5 }
 }
 
 // MARK: Stage

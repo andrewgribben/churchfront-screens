@@ -25,6 +25,8 @@ struct MainView: View {
             GoLiveWarning()
             // Outputs off (Command 1 or the Outputs switch) blanks every screen: say so across the window.
             OutputsOffBanner()
+            // Once per Mac: the clear keys moved to ProPresenter 7's layout, so F5 and F6 do new things.
+            ClearKeysNotice()
             // What runs by itself, in reach in every mode.
             if !ui.customizingShow { ClockStrip() }
             CustomizeShowBanner()
@@ -297,6 +299,57 @@ struct OutputsOffBanner: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Outputs off. No screen shows anything.")
         }
+    }
+}
+
+/// A one-time strip saying the clear keys follow ProPresenter 7 now. Before, F5 cleared messages and F6 went to
+/// the logo; an operator with the old keys in their fingers would take the room to the logo when dropping a
+/// nursery call. "Every key" lists them all (the Live menu and the keycaps on the clear buttons say the same);
+/// Got it hides the strip on this Mac for good.
+struct ClearKeysNotice: View {
+    static let seenKey = "clearKeysNoticeSeen"
+    @AppStorage(ClearKeysNotice.seenKey) private var seen = false
+    @State private var showKeys = false
+
+    /// What changed, in one line.
+    static let headline = "The clear keys now match ProPresenter 7."
+    static let detail = "F5 clears audio, F6 clears messages (it used to go to the logo), F7 announcements, F12 the logo."
+
+    var body: some View {
+        if !seen {
+            HStack(spacing: 10) {
+                Image(systemName: "keyboard").font(.system(size: 13, weight: .semibold)).foregroundStyle(Signal.accent)
+                Text(Self.headline).font(Signal.sans(12, .semibold))
+                Text(Self.detail).font(Signal.sans(12)).foregroundStyle(Signal.inkMuted).lineLimit(1).truncationMode(.tail)
+                Spacer(minLength: 8)
+                PillButton(title: "Every key", quiet: true) { showKeys.toggle() }
+                    .popover(isPresented: $showKeys, arrowEdge: .bottom) { ClearKeysList().padding(14) }
+                PillButton(title: "Got it", prominent: true) { seen = true }
+                    .help("Hide this on this Mac. The keys are on the clear buttons and in the Live menu.")
+            }
+            .padding(.horizontal, 16).frame(height: 34)
+            .background(Signal.accentSoft)
+            .overlay(alignment: .bottom) { Hairline() }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(Self.headline + " " + Self.detail)
+        }
+    }
+}
+
+/// Every clear key and what it does, from the one key map the app uses (KeyControl.clearKeyMap).
+struct ClearKeysList: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Clear keys, as in ProPresenter 7").font(Signal.sans(13, .semibold))
+            ForEach(KeyControl.clearKeyMap, id: \.code) { k in
+                HStack(spacing: 8) {
+                    Text(k.key).font(Signal.mono(12, .semibold)).frame(width: 34, alignment: .leading)
+                    Text(k.title + (k.action == .clearAll ? " (the video input stays up)" : "")).font(Signal.sans(12))
+                }
+            }
+            Text("They work from any window, even while typing.").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
+        }
+        .fixedSize()
     }
 }
 

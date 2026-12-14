@@ -34,6 +34,27 @@ extension BugfixSelfTest {
         check("m1.tabs.named", UIState.ShowTab.named("overlays") == .props && UIState.ShowTab.named("Timers") == .timers
               && UIState.ShowTab.named("nothing") == nil)
 
+        // New message and new timer straight from the Show operator panel, with Edit's defaults for the rest.
+        let counts = (store.show.messages.count, store.show.timers.count)
+        let madeMsg = ShowCreate.message(name: "  ", text: "{Child}, please come to the nursery")
+        check("leftovers.newMessage", madeMsg.map { m in store.show.messages.last?.id == m.id && m.tokens == ["Child"] && !m.name.isEmpty
+              && m.box == MessageDef(name: "", template: "").box } == true
+              && ShowCreate.message(name: "Empty", text: "   ") == nil && store.show.messages.count == counts.0 + 1)
+        let madeCount = ShowCreate.timer(name: "Test Walk-in", kind: .countdown, minutes: 3)
+        let target = Date().addingTimeInterval(900)
+        let madeTo = ShowCreate.timer(name: "", kind: .countdownToTime, at: target)
+        check("leftovers.newTimer", madeCount?.duration == 180 && madeCount?.kind == .countdown && madeTo?.target == target
+              && madeTo?.kind == .countdownToTime && ShowCreate.timer(name: "Zero", kind: .countdown, minutes: 0) == nil
+              && store.show.timers.count == counts.1 + 2)
+        check("leftovers.uniqueNames", ShowCreate.unique("Timer", ["timer", "Timer 2"]) == "Timer 3" && ShowCreate.unique("Timer", []) == "Timer")
+        store.editShow { s in s.messages.removeAll { $0.id == madeMsg?.id }; s.timers.removeAll { [madeCount?.id, madeTo?.id].contains($0.id) } }
+
+        // The one-time clear keys notice describes the key map the app actually uses.
+        let keys = Dictionary(uniqueKeysWithValues: KeyControl.clearKeyMap.map { ($0.key, $0.action) })
+        check("leftovers.clearKeysNotice", keys["F5"] == .stopAudio && keys["F6"] == .clear(.messages) && keys["F7"] == .clear(.announcements)
+              && keys["F12"] == .clearToLogo && ClearKeysNotice.detail.contains("F5 clears audio") && ClearKeysNotice.detail.contains("F6 clears messages")
+              && ClearKeysNotice.detail.contains("F12 the logo"))
+
         // A message: the preview fills in what was typed and leaves blanks as {Name}; one press shows it.
         let msg = MessageDef(name: "Test Parent Page", template: "Parent of {Child}, please come to the kids check in")
         let timer = TimerDef(name: "Test Countdown", kind: .countdown, duration: 300)
