@@ -6,6 +6,14 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- Recording and the stream as actions for slides, macros and triggers (start, stop or toggle), and a trigger's
+  action can now be changed in Settings, so a MIDI note or CC can start recording. Commands `record on|off|toggle`,
+  `rec`, `start recording`, `stream start|stop|toggle`, `go live` and `end stream`, so OSC `/record/on`,
+  `/record/off`, `/record/toggle`, `/stream/start`, `/stream/stop` and `/stream/toggle`; `stream on|off` still
+  switches Broadcast mode. Going live from the connector's live tool asks the operator, and a macro or slide action
+  that goes live counts as sending off this Mac.
+- Presentation API: `GET /v1/capture/start` and `/v1/capture/stop` start and stop the recording, and
+  `/v1/capture/status` reports it, as the published OpenAPI document describes capture. It never touches the stream.
 - One broadcast button at the left of the top bar, in every mode: GO LIVE, LIVE and the time, REC and the time,
   both together, or STREAM FAILED with the reason (ffmpeg's error put in words). A click opens one popover to go
   live, end the stream, start or stop recording, or dismiss a failure; nothing changes until it's confirmed there.

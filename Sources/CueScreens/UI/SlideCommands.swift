@@ -139,6 +139,8 @@ struct CommandChip: View {
         case .pauseMedia, .resumeMedia: "playpause"
         case .wait: "hourglass"
         case .showMode: "rectangle.compress.vertical"
+        case .record: "record.circle"
+        case .stream: "dot.radiowaves.left.and.right"
         case .sendMIDI: "pianokeys"
         case .sendTCP, .sendUDP, .sendOSC, .sendRossTalk, .http: "network"
         }
@@ -282,7 +284,7 @@ struct CommandPalette: View {
 
 /// Slide actions sorted into kinds, so their chips on the thumbnails can be told apart by colour.
 enum ActionCategory: String, CaseIterable {
-    case screens, clear, media, music, timer, overlay, navigate, macro, control
+    case screens, clear, media, music, timer, overlay, navigate, macro, control, broadcast
 
     var title: String {
         switch self {
@@ -295,6 +297,7 @@ enum ActionCategory: String, CaseIterable {
         case .navigate: "Slides and waits"
         case .macro: "Macros"
         case .control: "MIDI and network"
+        case .broadcast: "Record and stream"
         }
     }
 
@@ -309,6 +312,7 @@ enum ActionCategory: String, CaseIterable {
         case .navigate: RGBA(hex: "#7C828C")!
         case .macro: RGBA(hex: "#E6782E")!
         case .control: RGBA(hex: "#D45C9E")!
+        case .broadcast: RGBA(hex: "#D93B3B")!
         }
     }
 }
@@ -326,6 +330,7 @@ extension Action {
         case .next, .previous, .nextItem, .previousItem, .triggerSlide, .triggerPlaylistItem, .triggerGroup, .wait: .navigate
         case .macro: .macro
         case .sendMIDI, .sendTCP, .sendUDP, .sendOSC, .sendRossTalk, .http: .control
+        case .record, .stream: .broadcast
         }
     }
 }

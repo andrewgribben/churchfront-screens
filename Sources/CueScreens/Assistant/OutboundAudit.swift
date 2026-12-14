@@ -42,6 +42,9 @@ extension Action {
         case .sendRossTalk(let h, let p, _): return "RossTalk \(h):\(p)"
         // MIDI goes to a port set up on this Mac (a network MIDI session is one the operator made in Audio MIDI Setup).
         case .sendMIDI: return nil
+        // Going live sends the screen to the stream's destinations: Claude adding one needs the operator's yes.
+        case .stream(let on): return on == false ? nil : "the live stream"
+        case .record: return nil
         case .next, .previous, .nextItem, .previousItem, .triggerSlide, .triggerPlaylistItem, .triggerGroup,
              .clearAll, .clear, .clearToLogo, .setLook, .setStageLayout, .macro, .toggleProp, .showMessage,
              .hideMessage, .stageMessage, .hideStageMessage, .startTimer, .stopTimer, .resetTimer, .playMedia,

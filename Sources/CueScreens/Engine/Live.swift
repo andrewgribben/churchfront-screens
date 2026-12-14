@@ -284,6 +284,23 @@ final class Live {
         case .nextTrack: AudioDeck.shared.next()
         case .stopAudio: stopAudio()
         case .wait: break                       // only meaningful inside `run`
+        case .record(let on):
+            // From a slide, macro, trigger or remote: never a dialog, so a missing recordings drive is logged.
+            let b = Broadcast.shared
+            if on ?? !b.recording {
+                do { try b.startRecording(ask: false) } catch { log("Recording didn't start: \(error.localizedDescription)") }
+            } else if b.recording {
+                b.stopRecording()
+                log("Recording stopped (\(source))")
+            }
+        case .stream(let on):
+            let b = Broadcast.shared
+            if on ?? !b.streaming {
+                do { try b.startStreaming() } catch { log("The stream didn't start: \(error.localizedDescription)") }
+            } else if b.streaming || b.streamFailure != nil {
+                b.endStream()
+                log("Stream ended (\(source))")
+            }
         case .showMode(let on):
             let ui = UIState.shared
             ui.showMode = on ?? !ui.showMode
