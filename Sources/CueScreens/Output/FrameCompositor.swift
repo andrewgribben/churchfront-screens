@@ -91,7 +91,7 @@ final class FrameCompositor: @unchecked Sendable {
     /// What a canvas plays, for the frame outputs.
     enum CanvasSource {
         case feed(VideoFeed)                        // the main media layer's player
-        case loop(String)                           // the canvas's own clip (CanvasPlayers)
+        case loop(String)                           // a canvas player by key (CanvasPlayers): the canvas's own clip, or a mirror
         case still(CIImage)                         // a picture, at its own size
         case camera(String), ndi(NDIFeed), window(WindowFeed)
     }
@@ -696,8 +696,12 @@ private final class OverlayRenderer {
             let part = screen?.canvasPart ?? CanvasPart()
             switch m.kind {
             case .video:
-                if own { CanvasPlayers.shared.prepare(m.path); mediaPicture = c.keying ? nil : .canvas(.loop(m.path), canvas, part) }
-                else if let slot = MediaDeck.shared.slotIfShowing(m) { mediaPicture = c.keying ? nil : .canvas(.feed(slot.feed), canvas, part) }
+                // The canvas's own clip, or the deck's video (a mirror at the canvas's shape when its adjust needs one).
+                switch CanvasVideo.source(m, part: part, own: own) {
+                case .clip(let k)?: mediaPicture = c.keying ? nil : .canvas(.loop(k), canvas, part)
+                case .deck(let slot)?: mediaPicture = c.keying ? nil : .canvas(.feed(slot.feed), canvas, part)
+                case nil: break
+                }
             case .image:
                 // An adjusted picture is fitted, moved and coloured across the whole canvas first (it then has the
                 // canvas's shape, so placing it crops nothing); a plain one fills the canvas as it is.
