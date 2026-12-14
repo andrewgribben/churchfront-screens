@@ -222,7 +222,7 @@ final class Broadcast {
         let dir = LibraryLocation.recordingsFolder
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        let url = dir.appendingPathComponent("\(screen?.name ?? "Program") \(f.string(from: Date())).mov")
+        let url = Self.recordingURL(in: dir, name: "\(screen?.name ?? "Program") \(f.string(from: Date()))")
         let r = try Recorder(url: url, withAudio: audio != nil)
         recorder = r
         compositor?.add(r)
@@ -232,6 +232,15 @@ final class Broadcast {
         recordStarted = Date()
         lastError = nil
         Live.shared.log("Recording \(screen?.name ?? "the program") to \(url.lastPathComponent)")
+    }
+
+    /// A recording is named by the second it starts. One started in the same second as another (a stop and a
+    /// start, or two starts) gets " 2", " 3" and so on: AVAssetWriter won't write over a file that's there.
+    static func recordingURL(in dir: URL, name: String) -> URL {
+        var url = dir.appendingPathComponent(name + ".mov")
+        var n = 2
+        while FileManager.default.fileExists(atPath: url.path) { url = dir.appendingPathComponent("\(name) \(n).mov"); n += 1 }
+        return url
     }
 
     func stopRecording() {
