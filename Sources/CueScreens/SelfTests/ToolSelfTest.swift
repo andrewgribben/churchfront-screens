@@ -1036,8 +1036,7 @@ enum ToolSelfTest {
             let w = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 700, height: 600), styleMask: [.titled, .closable], backing: .buffered, defer: false)
             w.isReleasedWhenClosed = false
             w.contentView = NSHostingView(rootView: view.preferredColorScheme(.dark))
-            w.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            w.makeKeyAndOrderFront(nil)     // key within the app; the run never activates over the operator's work
             try? await Task.sleep(nanoseconds: 1_000_000_000)
             let all = fields(w.contentView!)
             guard let f = all.first(where: { $0 is NSSecureTextField }) else { r[name] = "no secure field among \(all.count) fields"; w.close(); return }

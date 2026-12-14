@@ -98,6 +98,9 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   "two modes and one Settings, with Stream as a panel".
 
 ### Fixed
+- Self-test runs and test copies (any CUESCREENS_*TEST variable) run as accessory apps: no Dock icon, not in
+  Command-Tab, and they never bring themselves forward over the operator's work. Screenshot tests still order their
+  windows front without activating the app.
 - The Stream panel shows its Live and Setup pages with streaming off on this Mac too, under a "Streaming is off on
   this Mac" line with Turn on, so every option can be seen and set first. Before, it showed only Turn on Stream,
   which hid every option on a Mac where streaming had not been turned on. Live and Setup are now tabs with the

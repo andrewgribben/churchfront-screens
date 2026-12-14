@@ -25,7 +25,7 @@ final class Connector {
     /// Brings CueScreens forward so the question is seen; a newer question answers the older no.
     func confirm(_ question: String) async -> Bool {
         if let pending = confirmation { pending.answer(false); confirmation = nil }
-        NSApp.activate(ignoringOtherApps: true)
+        AppLaunch.activate()
         NSApp.requestUserAttention(.criticalRequest)
         return await withCheckedContinuation { cont in
             confirmation = Confirmation(question: question) { ok in cont.resume(returning: ok) }
