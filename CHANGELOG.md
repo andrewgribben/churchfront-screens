@@ -5,6 +5,22 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 
 ## Unreleased
 
+### Added
+- Presentation API reads and actions a controller uses: timers and their current times, props, messages, the
+  stage message (read, set, hide), stage layouts and the stage screen map, layer status, audience screens (read,
+  and set the Outputs switch), playlist active, focused and by id, slide indexes, the transport layers' current
+  media and time, the system time, video countdown, capture status (always inactive), clear groups, and empty
+  lists for global groups and video inputs. New actions: prop trigger and clear, message trigger (with token
+  values) and clear, timer start, stop and reset (one or all), stage screen layout, next and previous within the
+  active, focused or a named presentation, playlist focus and item triggers, library cue triggers, and media and
+  audio play and pause. Still not answered (404): timelines, captures, media and audio playlists by id,
+  announcement-layer triggers, timer edits and increments, seeking, video input triggers and "find my mouse".
+  This answers `/v1/presentation/slide_index`, so control systems can follow the live slide.
+
+### Fixed
+- Presentation API: `GET /v1/presentation/focused` answers the focused presentation's id (uuid, name, index),
+  as documented, instead of the whole presentation; `presentation/active` includes each group's and slide's uuid.
+
 ## 0.2.0 - 2026-12-01
 
 ### Added
