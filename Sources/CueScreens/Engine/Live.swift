@@ -361,12 +361,19 @@ final class Live {
                 ui.presentationID = cue.presentationID
                 if let pl = cue.playlistID { ui.playlistID = pl; ui.itemIndex = cue.itemIndex }
             }
+            // A slide that is only a picture is media: it plays on the media layer, fitted, so each look's layers
+            // say where it shows. The next slide takes it off unless that slide brings media of its own.
+            let picture = ps.slide.pictureMedia
+            if picture == nil, ps.slide.media == nil, let shown = pictureSlideMedia, shown.showsSame(as: media) {
+                stopMedia()
+            }
+            pictureSlideMedia = picture
             slide = cue
             focusPresentationID = cue.presentationID
             if let pl = cue.playlistID { focusPlaylistID = pl; focusItemIndex = cue.itemIndex }
             scheduleAdvance(ps.slide, announcements: false)
         }
-        if let m = ps.slide.media { playMedia(m, transition: mediaTransitionNow) }
+        if let m = (p.kind == .announcement ? nil : ps.slide.pictureMedia) ?? ps.slide.media { playMedia(m, transition: mediaTransitionNow) }
         if let a = ps.slide.audio, !a.showsSame(as: AudioDeck.shared.playing) { playMedia(a) }
         if !ps.slide.actions.isEmpty { run(ps.slide.actions) }
         PlaybackSync.shared.slideWentLive(cue)
@@ -467,6 +474,8 @@ final class Live {
     private func clearAnnouncement() { announcement = nil; announcementMedia = nil; announceAdvance?.invalidate() }
     /// The picture the live announcement put on the media layer, which leaves with it.
     @ObservationIgnored private var announcementMedia: MediaRef? = nil
+    /// The picture a picture-only slide put on the media layer (`Slide.pictureMedia`), to take off with the next slide.
+    @ObservationIgnored private var pictureSlideMedia: MediaRef? = nil
 
     // MARK: Media
 

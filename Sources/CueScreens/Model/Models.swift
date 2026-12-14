@@ -342,6 +342,31 @@ struct Slide: Codable, Hashable, Identifiable {
         return s
     }
 
+    /// The picture a slide is made of when it is nothing else: one placed picture, no words (an
+    /// empty text box doesn't count), no shapes or other objects. Such a slide is media, not words:
+    /// it plays on the media layer, whole and fitted to the screen, wherever a look includes that
+    /// layer, and leaves the slide layer (and any lower third) empty. Nil for any other slide.
+    var pictureMedia: MediaRef? {
+        var found: MediaRef? = nil
+        for e in elements {
+            switch e.kind {
+            case .text:
+                guard e.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, e.fill == nil, e.source == nil else { return nil }
+            case .media:
+                guard found == nil, let m = e.media, m.kind == .image else { return nil }
+                found = m
+            case .image:
+                guard found == nil, let path = e.imagePath else { return nil }
+                found = MediaRef(path: path, kind: .image, loop: false)
+            case .shape:
+                return nil
+            }
+        }
+        guard var m = found else { return nil }
+        m.fitWhole()
+        return m
+    }
+
     static func text(_ s: String, label: String = "") -> Slide {
         Slide(label: label, elements: [SlideElement(text: s)])
     }

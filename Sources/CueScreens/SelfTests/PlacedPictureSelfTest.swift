@@ -3,7 +3,8 @@
 import Foundation
 import AppKit
 
-/// Pictures placed on a slide: whole in their box unless set to fill.
+/// Pictures placed on a slide: whole in their box unless set to fill, and still shown on a screen whose look
+/// restyles the words (a theme) or draws them as a lower third.
 extension BugfixSelfTest {
     @MainActor static func placedPictures(_ check: (String, Bool) -> Void) async {
         let store = Store.shared, live = Live.shared
@@ -76,6 +77,98 @@ extension BugfixSelfTest {
         _ = try? TransitionTools.adjust(["presentation": p.id.uuidString, "slide": 1, "placed": 1, "scaling": "fit"])
         check("placedPicture.adjustMediaFits", store.presentation(p.id)?.groups.first?.slides.first?.elements.first { $0.kind == .media }?.media?.adjust?.scaling == .fit)
         store.delete(p.id)
+    }
+
+    /// A slide that is only a picture plays on the media layer, so a themed or lower-third look doesn't go blank.
+    @MainActor static func pictureSlides(_ check: (String, Bool) -> Void) async {
+        let store = Store.shared, live = Live.shared
+        let originalShow = store.show
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("picture-slides-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer {
+            live.perform(.clearAll)
+            store.editShow { $0 = originalShow }
+            try? FileManager.default.removeItem(at: dir)
+        }
+        let png = dir.appendingPathComponent("Wide Picture.png")
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 300, pixelsHigh: 100, bitsPerSample: 8, samplesPerPixel: 4,
+                                   hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        NSColor.systemBlue.setFill(); NSRect(x: 0, y: 0, width: 300, height: 100).fill()
+        NSGraphicsContext.restoreGraphicsState()
+        try? rep.representation(using: .png, properties: [:])?.write(to: png)
+        let picture = MediaRef.from(url: png)!
+        let placed = PlacedMedia.element(for: picture)
+        var filled = picture; filled.adjust = nil
+        // The media layer's picture on a screen, when its live look includes that layer.
+        func shownMedia(_ screen: UUID) -> MediaRef? { store.liveLook(for: screen).layers.contains(.media) ? live.media : nil }
+
+
+        // A slide that is only a picture (an empty text box beside it) is media: it plays on the media layer,
+        // whole and fitted, on every screen whose look includes that layer, and leaves the slide layer and the
+        // lower third empty. Slides with words are unchanged. The next slide takes the picture off.
+        var pictureSlide = Slide(elements: [SlideElement(text: ""), SlideElement(kind: .media, box: Box(x: 527, y: 40, w: 866, h: 1000), media: filled)])
+        pictureSlide.label = "Picture"
+        var both = Slide.text("Words and a picture")
+        both.elements.append(SlideElement(kind: .media, box: Box(x: 0, y: 0, w: 400, h: 300), media: placed.media))
+        var twoPictures = Slide(elements: [SlideElement(kind: .media, box: .safe, media: filled), SlideElement(kind: .media, box: .safe, media: filled)])
+        twoPictures.label = "Two"
+        var withShape = pictureSlide; withShape.elements.append(SlideElement(kind: .shape, box: .safe))
+        check("pictureSlide.detected", pictureSlide.pictureMedia?.path == png.path && pictureSlide.pictureMedia?.adjust?.scaling == .fit)
+        check("pictureSlide.notWithWords", both.pictureMedia == nil)
+        check("pictureSlide.notTwoPictures", twoPictures.pictureMedia == nil && withShape.pictureMedia == nil)
+        check("pictureSlide.notVideo", Slide(elements: [SlideElement(kind: .media, box: .safe, media: MediaRef(path: "/tmp/a.mov", kind: .video))]).pictureMedia == nil)
+
+        let projector = ScreenConfig(name: "Test projector", enabled: false)
+        let stream = ScreenConfig(name: "Test stream", enabled: false)
+        let keyed = ScreenConfig(name: "Test stream with media", enabled: false)
+        let theme = Theme(name: "Test look theme")
+        let lt = LowerThird.starters[0]
+        let background = MediaRef(path: "#112233", kind: .color)
+        store.editShow { s in
+            s.screens += [projector, stream, keyed]
+            s.themes.append(theme)
+            s.lowerThirds.append(lt)
+            var look = Look(name: "Picture test")
+            var pl = ScreenLook(); pl.themeID = theme.id; look.screens[projector.id] = pl
+            var sl = ScreenLook(); sl.layers = [.slide]; sl.themeID = theme.id; sl.lowerThirdID = lt.id; look.screens[stream.id] = sl
+            var kl = ScreenLook(); kl.layers = [.media, .slide]; kl.lowerThirdID = lt.id; look.screens[keyed.id] = kl
+            s.looks.append(look); s.lookID = look.id
+        }
+        var withMedia = Slide.text("Words over a background"); withMedia.media = background
+        let shows = Presentation(name: "Picture slides test", kind: .message,
+                                 groups: [SlideGroup(name: "A", color: .white, slides: [pictureSlide, both, pictureSlide, withMedia, pictureSlide])])
+        store.update(shows)
+
+        live.perform(.clearAll)
+        live.perform(.triggerSlide(presentation: shows.id, index: 0))
+        check("pictureSlide.playsAsMedia", live.media?.path == png.path && live.media?.adjust?.scaling == .fit)
+        check("pictureSlide.projectorMediaLayer", shownMedia(projector.id)?.path == png.path)
+        check("pictureSlide.projectorNoSlideLayer", ShownSlide.live(look: store.liveLook(for: projector.id)) == nil)
+        check("pictureSlide.keyedMediaLayer", shownMedia(keyed.id)?.path == png.path
+              && ShownSlide.live(look: store.liveLook(for: keyed.id)) == nil)
+        check("pictureSlide.noMediaLayerNoPicture", shownMedia(stream.id) == nil
+              && ShownSlide.live(look: store.liveLook(for: stream.id)) == nil
+              && OverlaySnapshot.take(screenID: stream.id).slide == nil)
+
+        live.perform(.triggerSlide(presentation: shows.id, index: 1))
+        check("pictureSlide.wordsTakeItOff", live.media == nil)
+        check("pictureSlide.wordsStayLowerThird", ShownSlide.live(look: store.liveLook(for: stream.id))?.lowerThird?.id == lt.id)
+        let wordsOnProjector = ShownSlide.live(look: store.liveLook(for: projector.id))
+        check("pictureSlide.wordsUnchangedOnProjector", wordsOnProjector?.slide.plainText == "Words and a picture"
+              && wordsOnProjector?.slide.elements.count == 1)
+
+        live.perform(.triggerSlide(presentation: shows.id, index: 2))
+        live.perform(.clear(.media))
+        check("pictureSlide.clearMediaTakesItOff", live.media == nil)
+        live.perform(.triggerSlide(presentation: shows.id, index: 2))
+        live.perform(.triggerSlide(presentation: shows.id, index: 3))
+        check("pictureSlide.nextSlideMediaReplacesIt", live.media?.path == background.path)
+        live.perform(.triggerSlide(presentation: shows.id, index: 4))
+        check("pictureSlide.replacesSlideMedia", live.media?.path == png.path)
+
+        store.delete(shows.id)
     }
 }
 #endif
