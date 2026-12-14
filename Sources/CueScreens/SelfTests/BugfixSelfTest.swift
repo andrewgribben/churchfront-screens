@@ -477,6 +477,11 @@ enum BugfixSelfTest {
         site.address = "https://example.org/a"
         let reloaded = (try? JSONEncoder().encode(site)).flatMap { try? JSONDecoder().decode(StageItem.self, from: $0) }
         check("web.stageItemKeepsAddress", reloaded?.address == "https://example.org/a")
+        // In the stage editor's narrow inspector the website field stacks under its label; in the shape bar it is one line.
+        func fieldHeight(_ width: CGFloat) -> CGFloat {
+            NSHostingView(rootView: WebAddressField(path: "https://example.org", onCommit: { _ in }).frame(width: width)).fittingSize.height
+        }
+        check("web.addressFieldStacksWhenNarrow", fieldHeight(240) > fieldHeight(600) + 8)
     }
 
     /// Figtree ships with the app: every face the UI, themes and graphics ask for resolves, on a Mac without it installed.

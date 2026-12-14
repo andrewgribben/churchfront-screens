@@ -624,17 +624,37 @@ struct WebAddressField: View {
     @State private var problem = false
 
     var body: some View {
-        HStack(spacing: 6) {
-            Text("Website").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
-            TextField("For example growchurch.de", text: $text)
-                .textFieldStyle(.roundedBorder).frame(width: 220)
-                .onSubmit(commit)
-            if problem {
-                Text("That isn't a web address.").font(Signal.sans(11)).foregroundStyle(Signal.warning)
+        // One line in the shape bar; in a narrow inspector (the stage editor) the label, field and warning stack,
+        // so neither the label nor the warning is squeezed to a letter a line.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                label
+                field.frame(width: 220)
+                if problem { warning }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                label
+                field.frame(maxWidth: 220)
+                if problem { warning }
             }
         }
         .id(path)
         .onAppear { text = path == "https://" ? "" : path }
+    }
+
+    private var label: some View {
+        Text("Website").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize()
+    }
+
+    private var field: some View {
+        TextField("For example growchurch.de", text: $text)
+            .textFieldStyle(.roundedBorder)
+            .onSubmit(commit)
+    }
+
+    private var warning: some View {
+        Text("That isn't a web address.").font(Signal.sans(11)).foregroundStyle(Signal.warning)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func commit() {
