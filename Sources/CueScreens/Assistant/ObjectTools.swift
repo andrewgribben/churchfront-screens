@@ -42,6 +42,7 @@ enum ObjectTools {
         ("mix", "the audio mix (not in the show file): {value: {music, video, main (0 to 1), musicMuted, videoMuted, mainMuted}}"),
         ("softLoops", "video files that loop with a 2 s soft crossfade from their end into their start, as {value: [file paths]}; the copies are made in the background, one at a time"),
         ("serviceTimes", "when the church meets, as {value: [{weekday 1 Sunday to 7, hour, minute}]}: a timer of kind toNextService counts to the next one"),
+        ("goLiveSchedule", "the stream going live by the clock, as {value: {warningMinutes (1 to 15, default 2: how long before each the operator window counts down with Cancel and Go live now), entries: [{weekday 1 Sunday to 7, hour, minute, enabled, endsAtTime (false: ends after minutes; true: at endHour:endMinute), minutes, endHour, endMinute}]}}. At the time it goes live to the saved destination; the recording follows through record when streaming. A stream already live is left alone, and only a stream the schedule started is ended. Adding or changing a go-live time asks the operator first; the broadcast tool's status gives the next go-live"),
     ]
     nonisolated static let names = ["get_object", "set_object", "delete_object", "undo"]
     static func handles(_ name: String) -> Bool { names.contains(name) }
