@@ -338,3 +338,55 @@ extension Action {
         }
     }
 }
+
+/// What the service list takes: a presentation from the Library (its id as text), or a
+/// picture or video from the media bin or Finder, which goes in as a slide of its own.
+enum PlaylistDrop: Transferable {
+    case presentation(UUID)
+    case command(SlideCommand)
+
+    static var transferRepresentation: some TransferRepresentation {
+        // Media first: a bin tile is a command, a Finder file is a file URL, and SlideCommand reads both.
+        ProxyRepresentation(exporting: { (d: PlaylistDrop) -> SlideCommand in
+            guard case .command(let c) = d else { throw CocoaError(.featureUnsupported) }
+            return c
+        }, importing: { (c: SlideCommand) in PlaylistDrop.command(c) })
+        ProxyRepresentation(exporting: { (d: PlaylistDrop) -> String in
+            guard case .presentation(let id) = d else { throw CocoaError(.featureUnsupported) }
+            return id.uuidString
+        }, importing: { (s: String) in
+            guard let id = UUID(uuidString: s.trimmingCharacters(in: .whitespacesAndNewlines)) else { throw CocoaError(.coderInvalidValue) }
+            return PlaylistDrop.presentation(id)
+        })
+    }
+}
+
+@MainActor
+extension Store {
+    /// Puts dropped presentations and media into a playlist at `index` (the end when nil),
+    /// in the order they came. Media goes in as one-slide presentations (`insertMediaSlides`).
+    @discardableResult
+    func drop(_ items: [PlaylistDrop], into playlistID: UUID, at index: Int?) -> Bool {
+        guard let pl = playlist(playlistID) else { return false }
+        var at = min(max(index ?? pl.items.count, 0), pl.items.count)
+        var added = 0
+        for item in items {
+            switch item {
+            case .presentation(let id):
+                guard presentation(id) != nil else { continue }
+                let i = at
+                editShow { s in
+                    if let j = s.playlists.firstIndex(where: { $0.id == playlistID }) {
+                        s.playlists[j].items.insert(PlaylistItem(kind: .presentation(id)), at: min(i, s.playlists[j].items.count))
+                    }
+                }
+                at += 1; added += 1
+            case .command(let c):
+                guard let m = c.media else { continue }
+                let n = insertMediaSlides([m], into: playlistID, at: at)
+                at += n; added += n
+            }
+        }
+        return added > 0
+    }
+}
