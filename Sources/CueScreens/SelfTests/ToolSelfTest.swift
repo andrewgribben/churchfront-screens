@@ -220,7 +220,8 @@ enum ToolSelfTest {
                 : only == "library" ? [("library-settings", AnyView(LibrarySettings())), ("settings-all", AnyView(SettingsView()))] : [
                 ("library-settings", AnyView(LibrarySettings())),
                 ("connections-settings", AnyView(ConnectionsSettings())), ("network-settings", AnyView(NetworkPage())), ("midi-settings", AnyView(MIDIPage())),
-                ("items", AnyView(ItemsSettings())), ("general", AnyView(GeneralSettings())), ("screens", AnyView(ScreenSetupView())),
+                ("timer-editor", AnyView(ScrollView { TimerEditor(timer: .constant(TimerDef(name: "Timer"))) }.frame(width: 300))),
+                ("message-editor", AnyView(ScrollView { MessageEditor(message: .constant(MessageDef(name: "Message", template: "{Name}"))) }.frame(width: 300))), ("general", AnyView(GeneralSettings())), ("screens", AnyView(ScreenSetupView())),
                 ("new-song", AnyView(NewSongSheet())), ("new-song-words", AnyView(NewSongSheet(startOnWords: true))), ("macros-tool", AnyView(ScrollView { MacrosTool() })),
                 ("settings-all", AnyView(SettingsView())), ("main", AnyView(MainView())),
             ]

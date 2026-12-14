@@ -2,11 +2,33 @@ import SwiftUI
 
 // MARK: - Tools
 
+/// Edit mode's Timers tab: each timer running, with New timer and a way into its editor. The one place timers
+/// are made and changed; Show mode's operator panel runs them.
 struct TimersTool: View {
     var store = Store.shared
     var live = Live.shared
+    @Bindable var ui = UIState.shared
     var body: some View {
+        if let id = ui.timerToEdit, let i = store.show.timers.firstIndex(where: { $0.id == id }) {
+            VStack(alignment: .leading, spacing: 12) {
+                ItemEditBar(back: "All timers", noun: "timer", name: store.show.timers[i].name,
+                            onBack: { ui.timerToEdit = nil }, onDelete: { delete(id) })
+                TimerEditor(timer: store.showBinding.timers[i])
+            }
+        } else { list }
+    }
+
+    private func delete(_ id: UUID) {
+        ui.timerToEdit = nil
+        if live.timers[id]?.running == true { live.perform(.stopTimer(id)) }
+        store.editShow { $0.timers.removeAll { $0.id == id } }
+    }
+
+    private var list: some View {
         VStack(spacing: 8) {
+            ItemListHeader(add: "New timer") {
+                if let t = ShowCreate.timer(name: "", kind: .countdown) { ui.timerToEdit = t.id }
+            }
             // Clock
             HStack {
                 Text("Clock").font(Signal.sans(12, .semibold)).foregroundStyle(Signal.inkMuted)
@@ -20,6 +42,7 @@ struct TimersTool: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text(t.name).font(Signal.sans(12, .semibold)).foregroundStyle(Signal.inkMuted)
+                        EditItemButton(help: "Change this timer: kind, length, overrun and cues") { ui.timerToEdit = t.id }
                         Spacer()
                         Text(Live.format(seconds: v)).font(Signal.sans(22, .bold).monospacedDigit())
                             .foregroundStyle(v < 0 ? Color.red : Signal.ink)
@@ -39,8 +62,33 @@ struct TimersTool: View {
                 .padding(10).background(RoundedRectangle(cornerRadius: 6).fill(Signal.surfaceRaised))
                 .slideCommand(SlideCommand(title: "Start \(t.name)", actions: [.startTimer(t.id)]))
             }
-            if !store.show.timers.isEmpty { dragHint }
+            if store.show.timers.isEmpty { EmptyNote(text: "No timers yet. Make one with New timer.").padding(-14) }
+            else { dragHint }
         }
+    }
+}
+
+/// The row over a list in the tools column: New on the right.
+struct ItemListHeader: View {
+    var add: String
+    var action: () -> Void
+    var body: some View {
+        HStack {
+            Spacer()
+            Button(action: action) { Label(add, systemImage: "plus") }
+                .buttonStyle(.signalQuiet).font(Signal.sans(12, .semibold))
+        }
+    }
+}
+
+/// A small button beside an item's name that opens its editor.
+struct EditItemButton: View {
+    var help: String
+    var action: () -> Void
+    var body: some View {
+        Button(action: action) { Image(systemName: "slider.horizontal.3").font(.system(size: 11, weight: .semibold)) }
+            .buttonStyle(.plain).foregroundStyle(Signal.inkMuted).help(help)
+            .accessibilityLabel("Edit")
     }
 }
 
@@ -50,17 +98,43 @@ var dragHint: some View {
         .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).frame(maxWidth: .infinity, alignment: .leading)
 }
 
+/// Edit mode's Messages tab: each message with its blanks and Show, New message, and a way into its editor.
+/// The one place messages are made and changed; Show mode's operator panel runs them.
 struct MessagesTool: View {
     var store = Store.shared
     var live = Live.shared
+    @Bindable var ui = UIState.shared
     @State private var values: [UUID: [String: String]] = [:]
 
     var body: some View {
+        if let id = ui.messageToEdit, let i = store.show.messages.firstIndex(where: { $0.id == id }) {
+            VStack(alignment: .leading, spacing: 12) {
+                ItemEditBar(back: "All messages", noun: "message", name: store.show.messages[i].name,
+                            onBack: { ui.messageToEdit = nil }, onDelete: { delete(id) })
+                MessageEditor(message: store.showBinding.messages[i])
+            }
+        } else { list }
+    }
+
+    private func delete(_ id: UUID) {
+        ui.messageToEdit = nil
+        if live.message?.id == id { live.perform(.hideMessage) }
+        store.editShow { $0.messages.removeAll { $0.id == id } }
+    }
+
+    private var list: some View {
         VStack(spacing: 8) {
+            ItemListHeader(add: "New message") {
+                if let m = ShowCreate.message(name: "", text: "{Name}") { ui.messageToEdit = m.id }
+            }
             ForEach(store.show.messages) { m in
                 let showing = live.message?.id == m.id
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(m.name).font(Signal.sans(12, .semibold))
+                    HStack {
+                        Text(m.name).font(Signal.sans(12, .semibold))
+                        EditItemButton(help: "Change this message: its text, style and position") { ui.messageToEdit = m.id }
+                        Spacer()
+                    }
                     ForEach(m.tokens, id: \.self) { tok in
                         TextField(tok, text: Binding(get: { values[m.id]?[tok] ?? m.start(tok) },
                                                      set: { values[m.id, default: [:]][tok] = $0 }))
@@ -79,7 +153,8 @@ struct MessagesTool: View {
                 .background(RoundedRectangle(cornerRadius: 6).fill(Signal.surfaceRaised))
                 .slideCommand(SlideCommand(title: "Show \(m.name)", actions: [.showMessage(m.id, values[m.id] ?? [:])]))
             }
-            if !store.show.messages.isEmpty { dragHint }
+            if store.show.messages.isEmpty { EmptyNote(text: "No messages yet. Make one with New message.").padding(-14) }
+            else { dragHint }
         }
     }
 }
@@ -91,6 +166,8 @@ struct PropsTool: View {
     @State private var dropping = false
     var body: some View {
         let current = store.show.propCollections.first { $0.id == collection }
+        // Props are drawn in Design, beside lower thirds; this tab runs them.
+        ItemListHeader(add: "New prop in Design") { newProp() }
         CollectionBar(noun: "props", path: \.propCollections, selected: $collection).padding(.bottom, 6)
         PropGrid(collection: current)
         if !store.show.props.isEmpty { dragHint.padding(.top, 6) }
@@ -100,6 +177,13 @@ struct PropsTool: View {
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(dropping ? Signal.accent : Signal.line, style: StrokeStyle(lineWidth: dropping ? 2 : 1, dash: [4])))
             .padding(.top, 6)
             .dropDestination(for: SlideCommand.self) { items, _ in makeProps(items) } isTargeted: { dropping = $0 }
+    }
+
+    /// A blank prop, open in Design.
+    private func newProp() {
+        let p = Prop(name: ShowCreate.unique("New Prop", store.show.props.map(\.name)))
+        store.editShow { $0.props.append(p) }
+        UIState.shared.editProp(p.id)
     }
 
     /// Pictures and videos dropped from the media browser or Finder become props, in the collection on show.
@@ -150,7 +234,11 @@ struct PropGrid: View {
                 }
                 .buttonStyle(.plain)
                 .help(on ? "Showing now. Click to take this prop off the screens" : "Show this prop on the screens")
-                .contextMenu { CollectionMembership(path: \.propCollections, itemID: p.id) }
+                .contextMenu {
+                    Button("Edit in Design…") { UIState.shared.editProp(p.id) }
+                    Divider()
+                    CollectionMembership(path: \.propCollections, itemID: p.id)
+                }
                 .slideCommand(SlideCommand(title: p.name, actions: [.toggleProp(p.id)]))
             }
         }
@@ -190,7 +278,7 @@ struct MacrosTool: View {
                     .buttonStyle(.plain).foregroundStyle(Signal.inkMuted).help(addHelp)
             }
             Button(action: edit) { Image(systemName: "slider.horizontal.3").font(.system(size: 11, weight: .semibold)) }
-                .buttonStyle(.plain).foregroundStyle(Signal.inkMuted).help(title == "Look" ? "Edit looks in the Looks, Themes and Stage window" : "Edit \(title.lowercased()) in Settings")
+                .buttonStyle(.plain).foregroundStyle(Signal.inkMuted).help(title == "Look" ? "Edit looks in Design" : "Edit \(title.lowercased()) in Edit mode")
         }
     }
 

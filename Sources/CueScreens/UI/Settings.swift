@@ -5,13 +5,14 @@ import AVFoundation
 /// Settings is the one home for everything set up per Mac: screens and their ports, video inputs, audio, MIDI and
 /// network control, what the app follows, connections, the library and general choices, in a sidebar like the Mac's
 /// System Settings. Setup's pages (Video out, Video in, Audio, MIDI, Network, Sync) are these pages now, and the
-/// toolbar's Screens button, the Window menu and older links all open them here. Macros are edited in one place,
-/// Edit mode's Macros workspace, so their row here is a link to it.
+/// toolbar's Screens button, the Window menu and older links all open them here. Macros, timers, messages and
+/// props are each made and changed in one place in Edit mode, so their rows here are links there.
 struct SettingsView: View {
     enum Page: String, CaseIterable, Identifiable {
-        // Raw values are the ones saved before, so a saved page still opens. Looks and themes live in Edit mode's
-        // Design area and macros in its Macros workspace; a saved "looks" or "macros" page opens on the first page.
-        case video, cameras, audio, automation, sync, connections, library, general, shortcuts, items
+        // Raw values are the ones saved before, so a saved page still opens. Looks, themes and props live in Edit
+        // mode's Design area, macros in its Macros workspace and timers and messages in its Timers and messages
+        // workspace; a saved "looks", "macros" or "items" page opens on the first page.
+        case video, cameras, audio, automation, sync, connections, library, general, shortcuts
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -24,7 +25,6 @@ struct SettingsView: View {
             case .library: "Library and backups"
             case .general: "General"
             case .shortcuts: "Shortcuts"
-            case .items: "Timers, messages and props"
             }
         }
         var icon: String {
@@ -38,7 +38,6 @@ struct SettingsView: View {
             case .library: "externaldrive"
             case .general: "gearshape"
             case .shortcuts: "keyboard"
-            case .items: "text.bubble"
             }
         }
         /// The tabs a page splits into, first the one it opens on.
@@ -64,12 +63,10 @@ struct SettingsView: View {
             case "library", "library and backups", "backups", "recordings": return (.library, nil)
             case "general": return (.general, nil)
             case "shortcuts", "shortcut", "keys", "keyboard", "keyboard shortcuts", "key map": return (.shortcuts, nil)
-            case "items", "timers", "messages", "props", "timers, messages, props", "timers, messages and props": return (.items, nil)
             default: return nil
             }
         }
         static let system: [Page] = [.video, .cameras, .audio, .automation, .sync, .connections, .library, .general, .shortcuts]
-        static let show: [Page] = [.items]
     }
 
     /// Where each of Setup's old pages lives in Settings.
@@ -114,7 +111,6 @@ struct SettingsView: View {
                     case .library: LibrarySettings()
                     case .general: GeneralSettings()
                     case .shortcuts: ShortcutsSettings()
-                    case .items: ItemsSettings()
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -161,25 +157,57 @@ struct SettingsView: View {
             Caps("This Mac").padding(.horizontal, 12).padding(.top, 18).padding(.bottom, 6)
             ForEach(Page.system) { row($0) }
             Caps("Show").padding(.horizontal, 12).padding(.top, 20).padding(.bottom, 6)
-            ForEach(Page.show) { row($0) }
-            // Macros have one editor, in Edit mode; this row takes the operator there.
-            Button { UIState.shared.editMacro(nil); NSApp.windows.first { $0.title == TestCopy.mainWindowTitle }?.makeKeyAndOrderFront(nil) } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "bolt").font(.system(size: 13)).frame(width: 18).foregroundStyle(Signal.inkMuted)
-                    Text("Macros").font(Signal.sans(13)).foregroundStyle(Signal.inkMuted)
-                    Spacer(minLength: 0)
-                    Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Signal.inkSubtle)
+            // Made and changed in Edit mode, each in one place; these rows take the operator there.
+            ForEach(ShowLink.allCases) { link in
+                Button {
+                    link.open()
+                    NSApp.windows.first { $0.title == TestCopy.mainWindowTitle }?.makeKeyAndOrderFront(nil)
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: link.icon).font(.system(size: 13)).frame(width: 18).foregroundStyle(Signal.inkMuted)
+                        Text(link.rawValue).font(Signal.sans(13)).foregroundStyle(Signal.inkMuted)
+                        Spacer(minLength: 0)
+                        Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Signal.inkSubtle)
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 6).frame(minHeight: 30)
+                    .contentShape(Rectangle())
                 }
-                .padding(.horizontal, 10).padding(.vertical, 6).frame(minHeight: 30)
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .help(link.help)
             }
-            .buttonStyle(.plain)
-            .help("Macros are edited in Edit mode, Macros")
             Spacer()
         }
         .padding(.horizontal, 8)
         .frame(width: Columns.leftOpening)   // the operator window's service column width
         .background(Signal.surface)
+    }
+
+    /// What the Show section links to in Edit mode.
+    enum ShowLink: String, CaseIterable, Identifiable {
+        case timersAndMessages = "Timers and messages", props = "Props", macros = "Macros"
+        var id: String { rawValue }
+        var icon: String {
+            switch self {
+            case .timersAndMessages: "timer"
+            case .props: "square.on.square"
+            case .macros: "bolt"
+            }
+        }
+        var help: String {
+            switch self {
+            case .timersAndMessages: "Timers and messages are made and changed in Edit mode, Timers and messages"
+            case .props: "Props are made and changed in Edit mode, Design"
+            case .macros: "Macros are edited in Edit mode, Macros"
+            }
+        }
+        @MainActor func open() {
+            let ui = UIState.shared
+            switch self {
+            case .timersAndMessages: ui.editTimer(nil)
+            case .props: ui.editProp(nil)
+            case .macros: ui.editMacro(nil)
+            }
+        }
     }
 
     private func row(_ p: Page) -> some View {
@@ -188,7 +216,7 @@ struct SettingsView: View {
             HStack(spacing: 10) {
                 Image(systemName: p.icon).font(.system(size: 13)).frame(width: 18)
                     .foregroundStyle(on ? Signal.accent : Signal.inkMuted)
-                // A long title ("Timers, messages and props") wraps to a second line instead of being cut off.
+                // A long title wraps to a second line instead of being cut off.
                 Text(p.title).font(Signal.sans(13, on ? .semibold : .regular)).lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(on ? Signal.ink : Signal.inkMuted)
@@ -452,49 +480,12 @@ struct WindowTitle: NSViewRepresentable {
 }
 
 /// A list on the left, an editor on the right.
-struct MasterDetail<Item: Identifiable & Hashable, Detail: View>: View {
-    var title: String
-    @Binding var items: [Item]
-    var name: (Item) -> String
-    var make: () -> Item
-    @ViewBuilder var detail: (Binding<Item>) -> Detail
-    @State private var selection: Item.ID?
-
-    var body: some View {
-        HSplitView {
-            VStack(spacing: 0) {
-                List(selection: $selection) {
-                    ForEach(items) { Text(name($0)).tag($0.id) }
-                        .onMove { items.move(fromOffsets: $0, toOffset: $1) }
-                }
-                HStack {
-                    Button { let n = make(); items.append(n); selection = n.id } label: { Image(systemName: "plus") }
-                    Button {
-                        items.removeAll { $0.id == selection }
-                        selection = items.first?.id
-                    } label: { Image(systemName: "minus") }.disabled(selection == nil)
-                    Spacer()
-                }
-                .buttonStyle(.signalQuiet).padding(8)
-            }
-            .frame(minWidth: 180, idealWidth: 200, maxWidth: 260)
-            Group {
-                if let i = items.firstIndex(where: { $0.id == selection }) {
-                    ScrollView { detail($items[i]).padding(16).frame(maxWidth: .infinity, alignment: .leading) }
-                } else {
-                    Text("Choose \(title.lowercased()) on the left").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }
-            .frame(minWidth: 480)
-        }
-        .onAppear { if selection == nil { selection = items.first?.id } }
-    }
-}
-
 // MARK: - Text styles
 
 struct TextStyleEditor: View {
     @Binding var style: TextStyle
+    /// One control a row, for a narrow column (a message's editor in the tools column).
+    var compact = false
     static let families = NSFontManager.shared.availableFontFamilies
     /// The family a new text style starts with.
     static let defaultFamily = TextStyle().font
@@ -511,6 +502,52 @@ struct TextStyleEditor: View {
     }
 
     var body: some View {
+        if compact { compactBody } else { wideBody }
+    }
+
+    private var fontPicker: some View {
+        Picker("Font", selection: $style.font) {
+            ForEach(Self.choices(for: style.font), id: \.self) { Text(Self.label($0)).tag($0) }
+        }
+    }
+    private var weightPicker: some View {
+        Picker("Weight", selection: $style.weight) {
+            ForEach([300, 400, 500, 600, 700, 800, 900], id: \.self) { Text("\($0)").tag($0) }
+        }
+    }
+
+    private var compactBody: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            fontPicker
+            HStack { weightPicker.frame(width: 130); Toggle("Italic", isOn: $style.italic) }
+            HStack {
+                Text("Size")
+                TextField("", value: $style.size, format: .number).frame(width: 50)
+                Slider(value: $style.size, in: 20...200)
+            }
+            ColorPicker("Color", selection: Binding(get: { style.color.color }, set: { style.color = RGBA($0) }))
+            Picker("Across", selection: $style.hAlign) {
+                Text("Left").tag(HAlign.leading); Text("Center").tag(HAlign.center); Text("Right").tag(HAlign.trailing)
+            }.pickerStyle(.segmented).fixedSize()
+            Picker("Down", selection: $style.vAlign) {
+                Text("Top").tag(VAlign.top); Text("Middle").tag(VAlign.middle); Text("Bottom").tag(VAlign.bottom)
+            }.pickerStyle(.segmented).fixedSize()
+            HStack { Toggle("All caps", isOn: $style.uppercase); Toggle("Shadow", isOn: $style.shadow) }
+            Toggle("Shrink to fit", isOn: $style.shrinkToFit)
+            HStack {
+                Text("Line spacing")
+                TextField("", value: $style.lineSpacing, format: .number).frame(width: 50)
+            }
+            HStack {
+                Text("Outline")
+                TextField("", value: $style.outline, format: .number).frame(width: 50)
+                ColorPicker("", selection: Binding(get: { style.outlineColor.color }, set: { style.outlineColor = RGBA($0) })).labelsHidden()
+            }
+        }
+        .toggleStyle(.checkbox)
+    }
+
+    private var wideBody: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Picker("Font", selection: $style.font) {
@@ -576,113 +613,6 @@ enum MacroIcons {
     static let all = ["bolt.fill", "timer", "megaphone", "music.note", "music.mic", "text.book.closed", "film", "hands.sparkles",
                       "drop", "cup.and.saucer", "door.left.hand.open", "moon", "lightbulb", "figure.wave", "person.wave.2", "exclamationmark.triangle",
                       "heart", "sparkles", "camera", "rectangle.on.rectangle"]
-}
-
-struct ItemsSettings: View {
-    var store = Store.shared
-    @State private var tab = 0
-    var body: some View {
-        VStack {
-            Picker("", selection: $tab) { Text("Timers").tag(0); Text("Messages").tag(1); Text("Props").tag(2) }
-                .pickerStyle(.segmented).labelsHidden().frame(width: 320).padding(.top, 8)
-            switch tab {
-            case 0:
-                MasterDetail(title: "a timer", items: store.showBinding.timers, name: \.name, make: { TimerDef(name: "New Timer") }) { $t in
-                    Form {
-                        TextField("Name", text: $t.name)
-                        Picker("Kind", selection: $t.kind) {
-                            Text("Countdown").tag(TimerKind.countdown)
-                            Text("Count down to a time").tag(TimerKind.countdownToTime)
-                            Text("Elapsed").tag(TimerKind.elapsed)
-                            Text("Count down to the next service").tag(TimerKind.toNextService)
-                        }
-                        if t.kind == .toNextService {
-                            Text(store.show.serviceTimes.isEmpty ? "Add your service times under General first." : "Counts to the next service time (General > Service times), picked when it starts or resets. Cued up to 20 minutes late, it still counts to that service and runs past zero.")
-                                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        }
-                        if t.kind == .countdown {
-                            HStack {
-                                TextField("Minutes", value: Binding(get: { t.duration / 60 }, set: { t.duration = $0 * 60 }), format: .number)
-                                Text("minutes")
-                            }
-                        }
-                        if t.kind == .countdownToTime { DatePicker("Time", selection: $t.target, displayedComponents: .hourAndMinute) }
-                        Toggle("Keep counting past zero", isOn: $t.allowsOverrun)
-                        Section("Cues") {
-                            if t.cues.isEmpty { Text("No cues.").foregroundStyle(.secondary) }
-                            ForEach(Array(t.cues.enumerated()), id: \.offset) { i, cue in
-                                HStack {
-                                    Text("At \(Live.format(seconds: cue.at))\(t.kind == .elapsed ? "" : " left")").bold()
-                                    Text(cue.actions.map(\.named).joined(separator: " · ")).foregroundStyle(.secondary).lineLimit(2)
-                                    Spacer()
-                                    Button(role: .destructive) { t.cues.remove(at: i) } label: { Image(systemName: "minus.circle") }.buttonStyle(.signalQuiet)
-                                }
-                            }
-                        }
-                    }.formStyle(.grouped)
-                }
-            case 1:
-                MasterDetail(title: "a message", items: store.showBinding.messages, name: \.name,
-                             make: { MessageDef(name: "New Message", template: "{Name}") }) { $m in
-                    VStack(alignment: .leading, spacing: 10) {
-                        TextField("Name", text: $m.name).textFieldStyle(.roundedBorder)
-                        TextField("Text, with {fields} filled in when shown", text: $m.template).textFieldStyle(.roundedBorder)
-                        Text("Fields: \(m.tokens.joined(separator: ", ")). A field can start with words already in it: {Message=Owner of a } fills the box with \"Owner of a \" for whoever shows it to finish.").foregroundStyle(.secondary)
-                        TextStyleEditor(style: $m.style)
-                        BoxEditor(box: $m.box)
-                        ColorPicker("Bar color", selection: Binding(get: { m.fill.color }, set: { m.fill = RGBA($0) }))
-                    }
-                }
-            default:
-                MasterDetail(title: "a prop", items: store.showBinding.props, name: \.name, make: { Prop(name: "New Prop") }) { $p in
-                    VStack(alignment: .leading, spacing: 10) {
-                        TextField("Name", text: $p.name).textFieldStyle(.roundedBorder).frame(maxWidth: 300)
-                        HStack(spacing: 8) {
-                            Toggle("Clears itself after", isOn: Binding(get: { p.autoClear != nil }, set: { p.autoClear = $0 ? 15 : nil }))
-                                .toggleStyle(.checkbox)
-                            if p.autoClear != nil {
-                                TextField("", value: Binding(get: { p.autoClear ?? 15 }, set: { p.autoClear = max(1, $0) }), format: .number).frame(width: 50)
-                                Text("seconds").foregroundStyle(.secondary)
-                            }
-                        }
-                        PropCanvasEditor(prop: $p)
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// A prop on the same canvas as slides: drag, size, snap, and fill boxes with media,
-/// another screen's output or the live slide, for multiviews.
-struct PropCanvasEditor: View {
-    @Binding var prop: Prop
-    @State private var selection: Set<UUID> = []
-    @State private var snapping = true
-    var store = Store.shared
-
-    private var slide: Binding<Slide> {
-        Binding(get: { Slide(id: prop.id, elements: prop.elements) }, set: { prop.elements = $0.elements })
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            CanvasToolbar(slide: slide, selection: $selection, snapping: $snapping, canUndo: false, canRedo: false,
-                          undo: {}, redo: {}, previewBuild: nil)
-            SlideCanvasEditor(slide: slide, theme: store.defaultTheme, selection: $selection, snapping: snapping)
-                .background(Color.black).clipShape(RoundedRectangle(cornerRadius: 6))
-                .frame(maxWidth: 760)
-            ObjectList(slide: slide, selection: $selection).frame(maxWidth: 760, alignment: .leading)
-            if selection.count == 1, let i = prop.elements.firstIndex(where: { selection.contains($0.id) }) {
-                let id = prop.elements[i].id
-                ObjectInspector(element: $prop.elements[i], theme: store.defaultTheme,
-                                onDelete: { prop.elements.removeAll { $0.id == id }; selection = [] },
-                                onEditMedia: {}, previewBuild: {})
-                    .frame(maxWidth: 760, alignment: .leading)
-            }
-        }
-        .onChange(of: prop.id) { _, _ in selection = [] }
-    }
 }
 
 // MARK: - General

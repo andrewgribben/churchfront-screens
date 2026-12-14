@@ -79,6 +79,7 @@ enum RemoteCommands {
             Entry(command: "show [messages|timers|stage|props|macros]", does: "Show mode, on that operator tab", examples: ["show props", "show macros"], key: "Control S"),
             Entry(command: "edit [slides|design|macros]", does: "Edit mode, on that workspace", examples: ["edit macros", "edit slides"], key: "Control E"),
             Entry(command: "edit transitions", does: "Edit mode, on Design's Transitions page", examples: ["edit transitions"]),
+            Entry(command: "edit [timers|messages|props] [<name>]", does: "Edit mode, where timers and messages (Timers and messages) or props (Design) are made and changed, on that one", examples: ["edit timers", "edit props"]),
             Entry(command: "open live [announcement]", does: "Open the live presentation (or announcement) in the slide grid", examples: ["open live", "open live announcement"], key: "Command L"),
             Entry(command: "reveal in library", does: "Show the open presentation in the Library", examples: ["reveal in library", "reveal"], key: "Option Command L"),
             Entry(command: "stream [live|setup|close]", does: "Open the Stream panel on that page, or close it (the stream carries on)", examples: ["stream setup", "stream close"], key: "Control Command 3"),
