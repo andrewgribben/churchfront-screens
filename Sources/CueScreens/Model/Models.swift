@@ -214,6 +214,7 @@ struct SlideElement: Codable, Hashable, Identifiable {
     var sourceFillsText = false          // `source` fills the letters instead of the box behind them
     var keepsShape = false               // width and height change together
     var build: ElementBuild? = nil       // its build, apart from its font and look; nil in older libraries (`textStyle`)
+    var slot: ThemeSlot? = nil           // a part of the theme's text box (a column of parallel scripture); nil is all of it
 
     init(id: UUID = UUID(), kind: ElementKind = .text, text: String = "", box: Box = .safe, style: TextStyle? = nil,
          imagePath: String? = nil, fill: RGBA? = nil, cornerRadius: Double = 0, media: MediaRef? = nil) {
@@ -249,11 +250,26 @@ struct SlideElement: Codable, Hashable, Identifiable {
         sourceFillsText = (try? c.decode(Bool.self, forKey: .sourceFillsText)) ?? false
         keepsShape = (try? c.decode(Bool.self, forKey: .keepsShape)) ?? false
         build = try? c.decode(ElementBuild.self, forKey: .build)
+        slot = try? c.decode(ThemeSlot.self, forKey: .slot)
     }
 
-    /// The style a text box draws with: its own or the theme's, with its build on top.
+    /// Where it is drawn. Text in the default box follows the theme's text box (so a lower third look moves
+    /// lyrics down), or its slot of that box; `themeBox` off keeps the default box itself.
+    func shownBox(_ theme: Theme, themeBox: Bool = true) -> Box {
+        guard kind == .text, box == .safe else { return box }
+        let base = themeBox ? theme.textBox : box
+        return slot?.box(in: base) ?? base
+    }
+
+    /// The style a text box draws with: its own or the theme's, with its build on top. Text in a slot
+    /// that follows the theme takes the slot's size, weight and vertical alignment.
     func textStyle(_ themeText: TextStyle) -> TextStyle {
         var s = style ?? themeText
+        if style == nil, let slot {
+            s.size *= slot.scale
+            if let w = slot.weight { s.weight = w }
+            if let v = slot.vAlign { s.vAlign = v }
+        }
         switch build {
         case nil: break                                  // older libraries: the build lives in the style
         case .theme?: s.animation = themeText.animation
@@ -281,6 +297,48 @@ struct SlideElement: Codable, Hashable, Identifiable {
         case .image: return "Picture"
         case .shape: return shape.title
         }
+    }
+}
+
+/// A part of the theme's text box, as fractions of it: one of `columns` side by side, from `top` to `bottom`
+/// of its height. Text placed this way moves and resizes with the theme, at the theme's size times `scale`.
+/// Parallel scripture lays out its versions so: a column each, with the abbreviation above and the
+/// reference below.
+struct ThemeSlot: Codable, Hashable {
+    var column = 0
+    var columns = 1
+    var top = 0.0
+    var bottom = 1.0
+    var scale = 1.0
+    var vAlign: VAlign? = nil
+    var weight: Int? = nil
+
+    /// The gap between columns, as a fraction of the box's width.
+    static let gap = 0.04
+
+    init(column: Int = 0, columns: Int = 1, top: Double = 0, bottom: Double = 1, scale: Double = 1, vAlign: VAlign? = nil, weight: Int? = nil) {
+        self.column = column; self.columns = columns; self.top = top; self.bottom = bottom
+        self.scale = scale; self.vAlign = vAlign; self.weight = weight
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        column = (try? c.decode(Int.self, forKey: .column)) ?? 0
+        columns = (try? c.decode(Int.self, forKey: .columns)) ?? 1
+        top = (try? c.decode(Double.self, forKey: .top)) ?? 0
+        bottom = (try? c.decode(Double.self, forKey: .bottom)) ?? 1
+        scale = (try? c.decode(Double.self, forKey: .scale)) ?? 1
+        vAlign = try? c.decode(VAlign.self, forKey: .vAlign)
+        weight = try? c.decode(Int.self, forKey: .weight)
+    }
+
+    func box(in b: Box) -> Box {
+        let n = Double(max(1, columns))
+        let gap = n > 1 ? b.w * Self.gap : 0
+        let w = (b.w - gap * (n - 1)) / n
+        let i = Double(min(max(0, column), max(1, columns) - 1))
+        let t = min(max(0, top), 1), bt = min(max(t, bottom), 1)
+        return Box(x: b.x + i * (w + gap), y: b.y + t * b.h, w: w, h: (bt - t) * b.h)
     }
 }
 
@@ -325,6 +383,9 @@ struct Slide: Codable, Hashable, Identifiable {
     var background: RGBA? = nil          // a color behind this slide's objects, over the theme's
     /// Who last set what it does when it goes live: "ai" (a connector call) or "you" (the operator).
     var cuesBy: String? = nil
+    /// What a lower third or a screen with its own theme shows when the slide holds more than fits there
+    /// (parallel scripture shows its first version there); nil is every text box's words.
+    var condensed: CondensedWords? = nil
 
     /// Text a stage display or remote shows: every text element joined.
     var plainText: String {
@@ -335,11 +396,31 @@ struct Slide: Codable, Hashable, Identifiable {
     /// lower thirds: custom layouts and sizes would not fit the bar.
     var flattened: Slide {
         var s = self
-        let words = elements.filter { $0.kind == .text && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let words = condensedWords ?? elements
+            .filter { $0.kind == .text && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             .map(\.text).joined(separator: "\n")
         s.elements = words.isEmpty ? [] : [SlideElement(text: words)]
         s.background = nil               // a lower third never covers the stream
         return s
+    }
+
+    /// The slide as a screen whose look sets its own theme shows it: one block of words in that theme's box,
+    /// except a slide with columns (parallel scripture) on a theme with room for them (a box at least half the
+    /// screen high), which keeps its columns, laid out in that theme's box and type. A shorter box, a lower
+    /// third's, shows the condensed words.
+    func restyled(for theme: Theme) -> Slide {
+        guard condensed != nil, elements.contains(where: { ($0.slot?.columns ?? 1) > 1 }),
+              theme.textBox.h >= canvasSize.height / 2 else { return flattened }
+        var s = self
+        s.background = nil
+        return s
+    }
+
+    /// The words `condensed` picks, as they read now (edits to that text box included); nil when it picks none
+    /// or its text box is gone.
+    var condensedWords: String? {
+        guard let c = condensed, let e = elements.first(where: { $0.id == c.element && $0.kind == .text }) else { return nil }
+        return [e.text, c.line].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
     /// The picture a slide is made of when it is nothing else: one placed picture, no words (an
@@ -394,7 +475,14 @@ struct Slide: Codable, Hashable, Identifiable {
         mediaTransition = try? c.decode(Transition.self, forKey: .mediaTransition)
         background = try? c.decode(RGBA.self, forKey: .background)
         cuesBy = try? c.decode(String.self, forKey: .cuesBy)
+        condensed = try? c.decode(CondensedWords.self, forKey: .condensed)
     }
+}
+
+/// One text box's words and a line after them: what a slide shows where all of it would not fit.
+struct CondensedWords: Codable, Hashable {
+    var element: UUID
+    var line: String = ""
 }
 
 struct SlideGroup: Codable, Hashable, Identifiable {

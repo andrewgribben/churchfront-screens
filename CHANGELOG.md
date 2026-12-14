@@ -5,6 +5,23 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 
 ## Unreleased
 
+### Added
+- Bible versions beyond the built-in KJV. Bible > Versions, Import a file adds a Bible the church has (the app's own
+  format, or whole-Bible JSON keyed book, chapter and verse), for versions under copyright the church has permission
+  to show. Versions are kept in the library's Bibles folder, so app updates leave them alone, and can be removed
+  there. A file is checked as a whole Bible before it is kept, so a cut-off one leaves nothing behind. A version's
+  copyright line (filled in for NIV, ESV, NLT and others on import, editable under Credit) is shown small at the foot
+  of its slides.
+- Parallel scripture: the Bible panel picks the version and, with Side by side, up to four versions shown together.
+  Each slide holds the same whole verses in every version, a column each with its abbreviation above and the
+  reference below ("John 3:16 (KJV / WEB)"); a verse too long for a column is cut into the same number of pieces in
+  each. The columns follow the theme's text box and type. A lower third (and a look theme with a short box) shows the
+  first version only, with "John 3:16 KJV", since side by side won't fit a bar; a look theme with a full-height box
+  keeps the columns. A verse a version leaves out (Matthew 17:21 in most modern translations) is said so when looked
+  up alone, and left out of that version's column.
+- The connector's bible tool takes version or versions, lists the installed versions and removes one (the operator
+  is asked). Text commands take versions too: "bible kjv/web John 3:16".
+
 ### Changed
 - A picture placed on a slide shows whole, letterboxed in its box, instead of filling the box and cropping what
   spills over. New pictures start as Fit wherever they are added: Insert in the editor and the object inspector, an

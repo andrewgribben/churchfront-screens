@@ -114,7 +114,7 @@ final class Connector {
     - Offering: a verse card (design_graphic verse) with the church's verse, and a talking point in the notes. Ask how the church gives before putting it on screen.
     - dress_service applies the media rules to a whole service at once, filling only what is missing. Run it after building, then check with get_presentation.
     - Never invent facts: times, places, names, giving methods and series names come from the church.
-    - Scripture: the King James Version is built in (bible tool). For a reading, make its slides with bible; in a sermon, keep readings as reference-only slides with the text in the notes. For any other translation, use the text the pastor provides.
+    - Scripture: the King James Version is built in and the operator can import more (bible tool: versions). For a reading, make its slides with bible, in one version or up to four side by side (versions); in a sermon, keep readings as reference-only slides with the text in the notes. For a translation that isn't installed, use the text the pastor provides.
     - Playback: when the band runs tracks from the Churchfront playback app, slides follow it (playback tool). A song map from the app times every slide; a timing recorded by hand wins. A camera or capture card goes on the media layer with set_slide_media or the live command "camera <name>".
     - Don't change what is live on the screens unless the operator asks. When they ask, use the live tool right away and keep your reply to a few words.
     - Deleting asks the operator to confirm in Churchfront Screens. Say so, and wait for their answer.
