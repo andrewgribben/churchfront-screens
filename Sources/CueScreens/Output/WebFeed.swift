@@ -19,15 +19,26 @@ final class WebFeed {
 
     init(url: URL) {
         self.url = url
-        web = WKWebView(frame: CGRect(origin: .zero, size: Self.size), configuration: WKWebViewConfiguration())
+        let config = WKWebViewConfiguration()
+        // The page plays no sound or video by itself, so a website box never reaches the sound desk.
+        config.mediaTypesRequiringUserActionForPlayback = .all
+        // Nothing the page stores (cookies, logins) outlives the box.
+        config.websiteDataStore = .nonPersistent()
+        config.preferences.javaScriptCanOpenWindowsAutomatically = false
+        web = WKWebView(frame: CGRect(origin: .zero, size: Self.size), configuration: config)
         web.setValue(false, forKey: "drawsBackground")
     }
 
     func start() {
         // A window far off every screen: WebKit draws only what is in a window.
-        let w = NSWindow(contentRect: CGRect(origin: CGPoint(x: -30_000, y: -30_000), size: Self.size),
-                         styleMask: .borderless, backing: .buffered, defer: false)
+        let w = HiddenPageWindow(contentRect: CGRect(origin: CGPoint(x: -30_000, y: -30_000), size: Self.size),
+                                 styleMask: .borderless, backing: .buffered, defer: false)
         w.isReleasedWhenClosed = false
+        // Never key, never in the Window menu or the window cycle, never under the mouse: the page can't take the
+        // keyboard from the operator window during a service.
+        w.isExcludedFromWindowsMenu = true
+        w.ignoresMouseEvents = true
+        w.collectionBehavior = [.transient, .ignoresCycle, .fullScreenNone]
         w.contentView = web
         w.orderBack(nil)
         window = w
@@ -84,6 +95,13 @@ final class WebFeed {
     }
 }
 
+/// The off-screen window a website box's page is drawn in. It refuses to become key or main, so keys always
+/// stay with the operator window.
+private final class HiddenPageWindow: NSWindow {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
 /// Website addresses in the library: what a Settings address becomes, and the name shown for it.
 enum WebAddress {
     /// "https://host/path" from what was typed; plain addresses get https. Nil when it isn't a web address.
@@ -94,6 +112,13 @@ enum WebAddress {
         guard let c = URLComponents(string: s), let scheme = c.scheme?.lowercased(),
               scheme == "https" || scheme == "http", let host = c.host, !host.isEmpty else { return nil }
         return c.url?.absoluteString
+    }
+
+    /// The address as a URL when it is a web page (http or https); nil for anything else, such as a file.
+    static func url(_ path: String) -> URL? {
+        guard let u = URL(string: path), let scheme = u.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              u.host?.isEmpty == false else { return nil }
+        return u
     }
 
     /// The name a website shows under: its host, without "www.".

@@ -1,6 +1,7 @@
 // Development self-tests: compiled into debug builds only, never into a release.
 #if DEBUG
 import Foundation
+import WebKit
 import AppKit
 import CoreImage
 import CoreVideo
@@ -443,8 +444,18 @@ enum BugfixSelfTest {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let page = dir.appendingPathComponent("index.html")
         try? "<html><body style='background:#c00'><h1>Test</h1></body></html>".write(to: page, atomically: true, encoding: .utf8)
+        // A box can't be pointed at a local file: the feed is refused and no page window opens.
+        let pageWindows = { NSApp.windows.filter { $0.contentView is WKWebView } }
+        let before = pageWindows().count
+        let fileBox = MediaRef(path: page.absoluteString, kind: .web)
+        FillFeeds.shared.retain(fileBox)
+        check("web.refusesFileFeed", pageWindows().count == before && WebAddress.url(page.absoluteString) == nil)
+        FillFeeds.shared.release(fileBox)
         let feed = WebFeed(url: page)
         feed.start()
+        // The page's window never takes the keyboard, and stays out of the Window menu.
+        let opened = pageWindows()
+        check("web.windowNeverKey", opened.count == before + 1 && opened.allSatisfy { !$0.canBecomeKey && !$0.canBecomeMain && $0.isExcludedFromWindowsMenu })
         var pb: CVPixelBuffer?
         for _ in 0..<80 where pb == nil {
             try? await Task.sleep(nanoseconds: 100_000_000)
@@ -459,6 +470,7 @@ enum BugfixSelfTest {
     private static func websiteAddress(_ check: (String, Bool) -> Void) {
         check("web.bareHost", WebAddress.normalized("growchurch.de") == "https://growchurch.de")
         check("web.refusesFTP", WebAddress.normalized("ftp://growchurch.de") == nil)
+        check("web.urlRefusesFile", WebAddress.url("file:///etc/hosts") == nil && WebAddress.url("https://example.org/a") != nil)
         check("web.name", WebAddress.name(of: "https://www.growchurch.de/zeiten") == "growchurch.de")
     }
 
