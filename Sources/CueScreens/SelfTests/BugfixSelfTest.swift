@@ -45,6 +45,7 @@ enum BugfixSelfTest {
             songsWordsOnly(check)
             canvasHold(check)
             canvasMediaAdjust(check)
+            await canvasVideoAdjust(check)
             vocalFollower(check)
             renameInPlace(check)
             await softLoops(check)
@@ -1033,6 +1034,203 @@ enum BugfixSelfTest {
             let vRight = draw(.slice(2, of: 3)), vMiddle = draw(.slice(1, of: 3))
             check("canvasAdjust.span.view", !vRight.isEmpty && dark(rgb(vMiddle, 480, 240, 135)) && !dark(rgb(vRight, 480, 230, 135)))
         }
+    }
+
+
+    // Canvas videos honour the media's adjust as canvas pictures do (canvasAdjust.*): a canvas's own clip, and a
+    // main-layer video on a canvas of another shape than the screen, are fitted, moved and coloured across the whole
+    // canvas, and each screen shows its slice of that. Test clip: two seconds of the portrait picture the stills use
+    // (left half red, right half blue, a green band along the top), 320 by 640, ProRes so colours stay true.
+    private static func canvasVideoAdjust(_ check: (String, Bool) -> Void) async {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("canvas-video-\(UUID().uuidString.prefix(6))")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("portrait.mov")
+        let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+        let W = 320, H = 640
+        guard let ctx = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: 0, space: cs,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { check("canvasVideo.setup", false); return }
+        ctx.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: W / 2, height: H))
+        ctx.setFillColor(CGColor(red: 0, green: 0, blue: 1, alpha: 1)); ctx.fill(CGRect(x: W / 2, y: 0, width: W / 2, height: H))
+        ctx.setFillColor(CGColor(red: 0, green: 1, blue: 0, alpha: 1)); ctx.fill(CGRect(x: 0, y: H - 100, width: W, height: 100))
+        guard let cg = ctx.makeImage(), await writeClip(cg, to: file, seconds: 2) else { check("canvasVideo.setup", false); return }
+        // What a screen sees: the clip's own first frame, so the codec's rounding is in the reference too.
+        let gen = AVAssetImageGenerator(asset: AVURLAsset(url: file))
+        gen.requestedTimeToleranceBefore = .zero; gen.requestedTimeToleranceAfter = .zero
+        guard let first = try? await gen.image(at: .zero).image else { check("canvasVideo.setup", false); return }
+        let src = CIImage(cgImage: first)
+
+        func pixels(_ img: CIImage, _ bounds: CGRect) -> [UInt8] {
+            var b = [UInt8](repeating: 0, count: Int(bounds.width) * Int(bounds.height) * 4)
+            MediaFilter.context.render(img.composited(over: CIImage(color: .black).cropped(to: bounds)), toBitmap: &b,
+                                       rowBytes: Int(bounds.width) * 4, bounds: bounds, format: .RGBA8, colorSpace: cs)
+            return b
+        }
+        func same(_ a: [UInt8], _ b: [UInt8]) -> Bool {
+            guard a.count == b.count, !a.isEmpty else { return false }
+            var sum = 0, bad = 0
+            for i in a.indices { let d = abs(Int(a[i]) - Int(b[i])); sum += d; if d > 40 { bad += 1 } }
+            return Double(sum) / Double(a.count) < 4 && Double(bad) / Double(a.count) < 0.02
+        }
+        func rgb(_ p: [UInt8], _ x: Int, _ y: Int) -> (Int, Int, Int) { let i = (y * 480 + x) * 4; return (Int(p[i]), Int(p[i + 1]), Int(p[i + 2])) }
+        func dark(_ c: (Int, Int, Int)) -> Bool { c.0 < 20 && c.1 < 20 && c.2 < 20 }
+        func adjust(_ f: (inout MediaAdjust) -> Void) -> MediaAdjust { var a = MediaAdjust(); f(&a); return a }
+        // The frame a canvas player has, waited for (players take a moment to open).
+        func frame(_ key: String) async -> CIImage? {
+            for _ in 0..<60 {
+                if let pb = CanvasPlayers.shared.frame(key, hostTime: CACurrentMediaTime()) { return CIImage(cvPixelBuffer: pb) }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+            return nil
+        }
+
+        let s: CGFloat = 0.25
+        let screenPx = CGRect(x: 0, y: 0, width: 480, height: 270), wholePx = CGRect(x: 0, y: 0, width: 1440, height: 270)
+        let wide = MediaCanvas(name: "Three wide", width: 5760, height: 1080)
+        let screenSized = MediaCanvas(name: "Screen sized", width: 1920, height: 1080)
+        // Each screen's slice of a canvas video against the whole canvas adjusted at once.
+        func slicesMatch(_ img: CIImage, _ a: MediaAdjust?) -> Bool {
+            let whole = MediaFilter.apply(src, a, into: wholePx.size, pointScale: s)
+            return (0..<3).allSatisfy { i in
+                same(pixels(CanvasCompositing.image(img, canvas: wide, part: .slice(i, of: 3), in: screenPx), screenPx),
+                     pixels(whole.transformed(by: CGAffineTransform(translationX: -480 * CGFloat(i), y: 0)), screenPx))
+            }
+        }
+        // CUESCREENS_CANVASVIDEO_SHOTS=<folder> saves each screen's slice of every canvas video checked here, as PNGs.
+        let shots = ProcessInfo.processInfo.environment["CUESCREENS_CANVASVIDEO_SHOTS"].map { URL(fileURLWithPath: $0) }
+        func save(_ img: CIImage, _ name: String) {
+            guard let shots else { return }
+            try? FileManager.default.createDirectory(at: shots, withIntermediateDirectories: true)
+            let slices = (0..<3).map { i in CanvasCompositing.image(img, canvas: wide, part: .slice(i, of: 3), in: screenPx)
+                .transformed(by: CGAffineTransform(translationX: CGFloat(i) * 490, y: 0)) }
+            let strip = slices.reduce(CIImage(color: .gray).cropped(to: CGRect(x: 0, y: 0, width: 1460, height: 270))) { $1.composited(over: $0) }
+            if let cg = MediaFilter.context.createCGImage(strip, from: strip.extent),
+               let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) {
+                try? png.write(to: shots.appendingPathComponent("\(name).png"))
+            }
+        }
+        let cases: [(String, MediaAdjust)] = [
+            ("fit", adjust { $0.scaling = .fit }),
+            ("zoomOffset", adjust { $0.scaling = .fit; $0.zoom = 1.6; $0.offsetX = 240; $0.offsetY = -120 }),
+            ("flips", adjust { $0.scaling = .fit; $0.flipH = true; $0.flipV = true }),
+            ("colour", adjust { $0.scaling = .fit; $0.brightness = 0.15; $0.contrast = 1.3; $0.saturation = 0.2 }),
+        ]
+
+        // A canvas's own clip: adjusted across the whole canvas inside its player.
+        let wideDesign = CanvasPart.slice(0, of: 3).canvasDesignSize()
+        check("canvasVideo.own.wideDesign", CanvasVideo.sameShape(wideDesign, CGSize(width: 5760, height: 1080)))
+        var plain = MediaRef(path: file.path, kind: .video); plain.muted = true
+        check("canvasVideo.own.plainKeyIsPath", CanvasPlayers.key(plain, design: wideDesign) == file.path)
+        for (name, a) in cases {
+            var m = plain; m.adjust = a
+            let k = CanvasPlayers.shared.prepare(m, design: wideDesign)
+            let img = await frame(k)
+            check("canvasVideo.own.size.\(name)", img?.extent.size == CGSize(width: 5760, height: 1080))
+            check("canvasVideo.own.span.\(name)", img.map { slicesMatch($0, a) } ?? false)
+            if let img { save(img, "own-clip-\(name)") }
+            // Every screen on the canvas, and its SwiftUI view, plays that one player.
+            if case .clip(let k2)? = CanvasVideo.source(m, part: .slice(2, of: 3), own: true) {
+                check("canvasVideo.own.sharedPlayer.\(name)", k2 == k && CanvasPlayers.shared.player(key: k2) != nil)
+            } else { check("canvasVideo.own.sharedPlayer.\(name)", false) }
+        }
+        do {
+            // Fit on the wide canvas leaves the outer screens dark; on a screen-sized canvas it matches a screen on no canvas.
+            var m = plain; m.adjust = adjust { $0.scaling = .fit }
+            if let img = await frame(CanvasPlayers.shared.prepare(m, design: wideDesign)) {
+                let left = pixels(CanvasCompositing.image(img, canvas: wide, part: .slice(0, of: 3), in: screenPx), screenPx)
+                let mid = pixels(CanvasCompositing.image(img, canvas: wide, part: .slice(1, of: 3), in: screenPx), screenPx)
+                check("canvasVideo.own.fitMiddle", dark(rgb(left, 240, 135)) && !dark(rgb(mid, 230, 135)))
+            } else { check("canvasVideo.own.fitMiddle", false) }
+            let k = CanvasPlayers.shared.prepare(m, design: canvasSize)
+            let img = await frame(k)
+            check("canvasVideo.own.screenSized", img.map {
+                same(pixels(CanvasCompositing.image($0, canvas: screenSized, part: CanvasPart(), in: screenPx), screenPx),
+                     pixels(MediaFilter.apply(src, m.adjust, into: screenPx.size, pointScale: s), screenPx))
+            } ?? false)
+            // A plain clip keeps its unadjusted player, keyed by path.
+            let pk = CanvasPlayers.shared.prepare(plain, design: wideDesign)
+            check("canvasVideo.own.plainUnadjusted", pk == file.path && CanvasPlayers.shared.player(key: pk)?.currentItem?.videoComposition == nil)
+            // The playheads find and drive every player of the file; players no canvas uses are let go.
+            check("canvasVideo.own.playheadsSeeAll", CanvasPlayers.shared.all(file.path).count == cases.count + 2
+                  && CanvasPlayers.shared.existing(file.path) === CanvasPlayers.shared.player(key: pk))
+            CanvasPlayers.shared.keep(only: [pk])
+            check("canvasVideo.own.release", CanvasPlayers.shared.all(file.path).count == 1)
+            CanvasPlayers.shared.keep(only: [])
+        }
+
+        // A main-layer video: the deck plays it at 16:9; a canvas of another shape gets a mirror at its own shape.
+        do {
+            var m = plain; m.loop = true; m.adjust = adjust { $0.scaling = .fit; $0.offsetX = 1920 }
+            MediaDeck.shared.start(m, overlap: 0, onEnd: { _ in })
+            guard let slot = MediaDeck.shared.slotIfShowing(m) else { check("canvasVideo.main.deck", false); return }
+            let source = CanvasVideo.source(m, part: .slice(1, of: 3), own: false)
+            guard case .clip(let k)? = source, let mirror = CanvasPlayers.shared.player(key: k) else { check("canvasVideo.main.mirror", false); return }
+            check("canvasVideo.main.mirror", mirror !== slot.player && mirror.isMuted)
+            check("canvasVideo.main.oneMirror", { if case .clip(let k2)? = CanvasVideo.source(m, part: .slice(2, of: 3), own: false) { return k2 == k }; return false }())
+            let img = await frame(k)
+            check("canvasVideo.main.span", img.map { slicesMatch($0, m.adjust) } ?? false)
+            if let img { save(img, "main-video-fit-offset1920") }
+            // How it looked before: the deck's 16:9 adjusted frame filled across the canvas.
+            save(MediaFilter.apply(src, m.adjust, into: canvasSize), "main-video-fit-offset1920-before")
+            // The offset of one screen's width puts the fitted clip on the right-hand screen.
+            if let img {
+                let mid = pixels(CanvasCompositing.image(img, canvas: wide, part: .slice(1, of: 3), in: screenPx), screenPx)
+                let right = pixels(CanvasCompositing.image(img, canvas: wide, part: .slice(2, of: 3), in: screenPx), screenPx)
+                check("canvasVideo.main.offsetMoves", dark(rgb(mid, 240, 135)) && !dark(rgb(right, 230, 135)))
+            } else { check("canvasVideo.main.offsetMoves", false) }
+            // A screen-sized canvas, and a plain video on any canvas, use the deck's own player.
+            if case .deck(let d)? = CanvasVideo.source(m, part: CanvasPart(), own: false) { check("canvasVideo.main.screenSizedUsesDeck", d === slot) }
+            else { check("canvasVideo.main.screenSizedUsesDeck", false) }
+            // Kept at the deck's time, paused with it.
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            check("canvasVideo.main.inStep", abs(mirror.currentTime().seconds - slot.player.currentTime().seconds) < 0.1 && mirror.rate != 0)
+            slot.player.pause()
+            _ = await slot.player.seek(to: CMTime(seconds: 0.5, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            check("canvasVideo.main.pausesWithDeck", mirror.rate == 0 && abs(mirror.currentTime().seconds - 0.5) < 0.05)
+            // Let go a few seconds after the deck stops showing it.
+            MediaDeck.shared.stop(after: 0)
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            check("canvasVideo.main.released", CanvasPlayers.shared.player(key: k) == nil && CanvasPlayers.shared.loaded.mirrors == 0)
+        }
+        do {
+            var m = plain; m.loop = true
+            MediaDeck.shared.start(m, overlap: 0, onEnd: { _ in })
+            if case .deck? = CanvasVideo.source(m, part: .slice(1, of: 3), own: false) { check("canvasVideo.main.plainUsesDeck", true) }
+            else { check("canvasVideo.main.plainUsesDeck", false) }
+            MediaDeck.shared.stop(after: 0)
+            try? await Task.sleep(nanoseconds: 300_000_000)
+        }
+    }
+
+    /// `cg` held for `seconds` at 30 frames a second, as a ProRes 422 QuickTime file.
+    private static func writeClip(_ cg: CGImage, to url: URL, seconds: Int) async -> Bool {
+        guard let w = try? AVAssetWriter(outputURL: url, fileType: .mov) else { return false }
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.proRes422, AVVideoWidthKey: cg.width, AVVideoHeightKey: cg.height])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: cg.width,
+            kCVPixelBufferHeightKey as String: cg.height])
+        guard w.canAdd(input) else { return false }
+        w.add(input)
+        guard w.startWriting() else { return false }
+        w.startSession(atSourceTime: .zero)
+        var pb: CVPixelBuffer?
+        CVPixelBufferCreate(nil, cg.width, cg.height, kCVPixelFormatType_32BGRA, nil, &pb)
+        guard let pb else { return false }
+        CVPixelBufferLockBaseAddress(pb, [])
+        let c = CGContext(data: CVPixelBufferGetBaseAddress(pb), width: cg.width, height: cg.height, bitsPerComponent: 8,
+                          bytesPerRow: CVPixelBufferGetBytesPerRow(pb), space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                          bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        c?.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+        CVPixelBufferUnlockBaseAddress(pb, [])
+        for i in 0..<(seconds * 30) {
+            while !input.isReadyForMoreMediaData { try? await Task.sleep(nanoseconds: 5_000_000) }
+            guard adaptor.append(pb, withPresentationTime: CMTime(value: CMTimeValue(i), timescale: 30)) else { return false }
+        }
+        input.markAsFinished()
+        await w.finishWriting()
+        return w.status == .completed
     }
 
 

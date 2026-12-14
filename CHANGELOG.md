@@ -6,6 +6,14 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Fixed
+- Canvas videos honour the media's adjust (fit, fill, stretch, zoom, offsets, flips, colour), as canvas pictures
+  already do. A canvas's own clip is now fitted, moved and coloured across the whole canvas inside its player (an
+  `AVVideoComposition` the canvas's shape), so every screen on the canvas shows its slice of one adjusted picture;
+  before, it ignored the adjust and filled the canvas. A main-layer video with a picture change on a canvas of
+  another shape than the screen plays a muted mirror at the canvas's shape, kept at the media deck's time and rate
+  (pauses, seeks, loops, holds) and let go a few seconds after the deck stops showing it; before, its 16:9 adjusted
+  frame was filled across the canvas and cropped. A plain video, and any video on a canvas the screen's size, still
+  plays straight from its own player or the deck's. The canvas's own clips still ignore trim and speed.
 - The Claude connector inside the app (Add to Claude) fell behind: `make_app.sh` packaged it only when no
   `Connector/CueScreens.mcpb` was there, so an old one rode along with every later build, and its manifest's tools
   list was written by hand (21 tools, six of them since moved under setup_tools, against 39 the app serves). Every app
