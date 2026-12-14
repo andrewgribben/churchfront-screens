@@ -377,6 +377,8 @@ final class UIState {
     var showTiming = false
     var showBible = false
     var showLyricPaste = false
+    /// The New Song sheet opens for typing the song in instead of pasting its words.
+    var newSongTypeIn = false
 }
 
 extension Store {

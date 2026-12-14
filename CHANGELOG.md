@@ -5,6 +5,20 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 
 ## Unreleased
 
+### Added
+- New Song from Lyrics: pasted words (or a song typed in) become a laid-out song. Sections are found from the
+  words when they have no names (Verse 1, Chorus, Pre-Chorus, Bridge, Tag), stanzas split into slides of two to
+  four short lines as evenly as they go, line-end commas and full stops come off (question marks stay), and a
+  section sung more than once gets an arrangement. A preview and a lines-per-slide choice come before the song
+  is made, a SongSelect lyrics file fills in its title and CCLI details, and a song already in the library is
+  offered instead of a copy. Nothing is looked up or fetched: the words are the church's own.
+- The library's + menu has Type in a song, and the playlists' + menu New song from lyrics.
+- Connector: `create_presentation` takes a song's pasted `lyrics`, `lines_per_slide` and `duplicate`.
+
+### Fixed
+- The New Song sheet opens in front with the keyboard in it. Opened from the menu bar while another app or
+  window was in front, it hung off a main window that stayed behind.
+
 ## 0.2.0 - 2026-12-01
 
 ### Added
