@@ -326,6 +326,8 @@ struct OverlayStageItem: View {
     var item: StageItem
     @State private var live = Live.shared
     @State private var store = Store.shared
+    @Environment(\.screenContext) private var screen
+    @Environment(\.fillDepth) private var depth
 
     var body: some View {
         switch item.kind {
@@ -334,18 +336,22 @@ struct OverlayStageItem: View {
         case .camera:
             // A clear hole: the compositor lays the camera's frames under the picture, frame by frame
             // (this picture is drawn once a second). Items above the tile still draw over the camera.
-            if item.cameraID != nil {
-                Rectangle().fill(Color.black).blendMode(.destinationOut)
-                    .overlay {
-                        if let b = item.borderColor {
-                            RoundedRectangle(cornerRadius: item.cornerRadius ?? 0).stroke(b.color, lineWidth: item.borderWidth ?? 2)
-                        }
-                    }
-            } else {
-                StageItemView(item: item)
-            }
+            if item.cameraID != nil { hole } else { StageItemView(item: item) }
+        case .screen:
+            // The same for another screen: the compositor lays in that screen's whole frame, from the
+            // screen's own compositor, so the tile shows what its outputs send, video input and all.
+            if FrameCompositor.showsScreen(item, own: screen, depth: depth) { hole } else { StageItemView(item: item) }
         default: StageItemView(item: item)
         }
+    }
+
+    private var hole: some View {
+        Rectangle().fill(Color.black).blendMode(.destinationOut)
+            .overlay {
+                if let b = item.borderColor {
+                    RoundedRectangle(cornerRadius: item.cornerRadius ?? 0).stroke(b.color, lineWidth: item.borderWidth ?? 2)
+                }
+            }
     }
 
     @ViewBuilder private func picture(_ ps: PlaySlide?) -> some View {
