@@ -5,6 +5,22 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 
 ## Unreleased
 
+### Changed
+- The menu keys follow ProPresenter 7's layout (Renewed Vision's public "Keyboard Shortcuts in ProPresenter" article)
+  wherever this app has the same command, beyond the clear keys: Command N New Presentation, Shift Command N New
+  Slide (the New slide sheet on the open presentation), Shift Command I Import, Control B Bible, Command L Show Live
+  Presentation, Shift Command L Show Live Announcement, Option Command L Reveal in Library, Option Command 1 Configure
+  Screens (Settings, Screens), Shift Command 1 Design (looks), Command 4 Edit Stage Layouts, Control S Show mode,
+  Control E Edit mode, Control C Timers, Control M Messages, Control P Props, Shift Command S Stage, Control V Media
+  Browser. Command 1 (outputs), Command M (Minimize) and the Edit menu already matched. One table (`KeyMap`) feeds the
+  menus, Help and the self-tests.
+- Moved because ProPresenter uses their keys: Search for a Song from Shift Command N to Control Command N, Show or
+  Hide Service from Option Command 1 to Option Command S, Open Design in Separate Window from Shift Command L to
+  Option Shift Command 1. The other older keys still work: Control Command 1 and 2 (Show, Edit), Command I (Import),
+  Shift Command B (Bible), Option Command 2 (Media Browser). Stream (Control Command 3) and Setup in Settings
+  (Control Command 4) keep their keys.
+- New remote words for the new commands: open live [announcement], reveal in library.
+
 ### Fixed
 - The Claude connector inside the app (Add to Claude) fell behind: `make_app.sh` packaged it only when no
   `Connector/CueScreens.mcpb` was there, so an old one rode along with every later build, and its manifest's tools

@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Edit mode's Design workspace: looks, themes, stage layouts, lower thirds and canvases in one source
 /// list, with the picked one's editor beside it. The same view can move to a window of its own for a
-/// second display (Shift Command L); the Edit tab then says where it went, and either side brings it back.
+/// second display (Option Shift Command 1); the Edit tab then says where it went, and either side brings it back.
 @MainActor
 @Observable
 final class DesignWindow {

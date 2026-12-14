@@ -204,6 +204,11 @@ final class KeyControl {
             Live.shared.perform(clear, source: "key")
             return true
         }
+        // Keys this app used before ProPresenter's layout (KeyMap.former) still do their command, unless typing.
+        if !(e.window?.firstResponder is NSText), let c = KeyMap.formerCommand(e.charactersIgnoringModifiers, e.modifierFlags) {
+            KeyMap.perform(c)
+            return true
+        }
         // While a presentation is open for editing, keys belong to the editor, never to live output.
         if UIState.shared.editing { return false }
         if e.modifierFlags.contains(.command) { return slideClipboard(e) }
@@ -364,48 +369,61 @@ struct CueScreensCommands: Commands {
                 .keyboardShortcut("q")
         }
         CommandGroup(replacing: .newItem) {
-            Button("New Playlist") { NewItems.playlist() }
-                .keyboardShortcut("n", modifiers: [.command, .option])
+            // The keys are ProPresenter 7's where it has the same command (KeyMap).
+            Button("New Presentation") { KeyMap.perform(.newPresentation) }
+                .keyboardShortcut(.newPresentation)
+            Button("New Slide") { KeyMap.perform(.newSlide) }
+                .keyboardShortcut(.newSlide)
+            Button("New Playlist") { KeyMap.perform(.newPlaylist) }
+                .keyboardShortcut(.newPlaylist)
             Button("New Message") { NewItems.presentation(.message) }
             Button("New Announcement") { NewItems.presentation(.announcement) }
-            Button("New Presentation") { NewItems.presentation(.other) }
         }
         CommandGroup(after: .newItem) {
-            Button("Search for a Song...") { NewItems.searchSong() }
-            .keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("Search for a Song...") { KeyMap.perform(.searchSong) }
+                .keyboardShortcut(.searchSong)
             Button("New Song from Lyrics...") { NewItems.pasteSong() }
-            Button("Import...") { if UIState.shared.allows(.editLibrary) { UIState.shared.showImport = true } }
-                .keyboardShortcut("i", modifiers: [.command])
+            Button("Import...") { KeyMap.perform(.importFiles) }
+                .keyboardShortcut(.importFiles)
             Button("Adjust Timing...") { UIState.shared.showTiming = true }
                 .keyboardShortcut("t", modifiers: [.command, .option])
                 .disabled(UIState.shared.presentationID == nil)
-            Button("Bible...") { if UIState.shared.allows(.editLibrary) { UIState.shared.showBible = true } }
-                .keyboardShortcut("b", modifiers: [.command, .shift])
+            Button("Bible...") { KeyMap.perform(.bible) }
+                .keyboardShortcut(.bible)
         }
         CommandGroup(after: .sidebar) {
             ShowModeMenuItem()
             Button("Customize Show Mode...") { UIState.shared.customizeShowMode() }
-            Button(DesignWindow.title) { DesignWindow.open() }
-            Button("Open Design in Separate Window") { DesignWindow.popOut() }
-                .keyboardShortcut("l", modifiers: [.command, .shift])
-            Button(UIState.shared.monitorsOff ? "Show Program and Next" : "Hide Program and Next") { UIState.shared.monitorsOff.toggle() }
-                .keyboardShortcut("p", modifiers: [.command, .option])
-            Button(UIState.shared.playlistBinOpen ? "Hide Playlists" : "Show Playlists") { UIState.shared.playlistBinOpen.toggle() }
-                .keyboardShortcut("0", modifiers: [.command, .option])
-            Button(UIState.shared.serviceOff ? "Show Service" : "Hide Service") { UIState.shared.serviceOff.toggle() }
-                .keyboardShortcut("1", modifiers: [.command, .option])
-            Button("Media Browser") { UIState.shared.toggleBrowser(.media) }
-                .keyboardShortcut("2", modifiers: [.command, .option])
-            Button("Audio Browser") { UIState.shared.toggleBrowser(.audio) }
-                .keyboardShortcut("3", modifiers: [.command, .option])
+            Divider()
+            // The tools, on ProPresenter's View keys: the operator panel's tab in Show mode, Edit's tools otherwise.
+            Button("Timers") { KeyMap.perform(.timers) }.keyboardShortcut(.timers)
+            Button("Messages") { KeyMap.perform(.messages) }.keyboardShortcut(.messages)
+            Button("Props") { KeyMap.perform(.props) }.keyboardShortcut(.props)
+            Button("Stage") { KeyMap.perform(.stage) }.keyboardShortcut(.stage)
+            Divider()
+            Button(DesignWindow.title) { KeyMap.perform(.design) }
+                .keyboardShortcut(.design)
+            Button("Open Design in Separate Window") { KeyMap.perform(.designWindow) }
+                .keyboardShortcut(.designWindow)
+            Button(UIState.shared.monitorsOff ? "Show Program and Next" : "Hide Program and Next") { KeyMap.perform(.monitors) }
+                .keyboardShortcut(.monitors)
+            Button(UIState.shared.playlistBinOpen ? "Hide Playlists" : "Show Playlists") { KeyMap.perform(.playlists) }
+                .keyboardShortcut(.playlists)
+            Button(UIState.shared.serviceOff ? "Show Service" : "Hide Service") { KeyMap.perform(.service) }
+                .keyboardShortcut(.service)
+            Button("Media Browser") { KeyMap.perform(.mediaBrowser) }
+                .keyboardShortcut(.mediaBrowser)
+            Button("Audio Browser") { KeyMap.perform(.audioBrowser) }
+                .keyboardShortcut(.audioBrowser)
             Divider()
         }
         CommandMenu("Screens") {
-            Button("Show or Hide Screens") {
-                Live.shared.showScreens.toggle()
-                OutputWindows.shared.sync()
-            }
-            .keyboardShortcut("1", modifiers: [.command])
+            Button("Show or Hide Screens") { KeyMap.perform(.outputs) }
+                .keyboardShortcut(.outputs)
+            Button("Configure Screens...") { KeyMap.perform(.screens) }
+                .keyboardShortcut(.screens)
+            Button("Edit Stage Layouts...") { KeyMap.perform(.stageLayouts) }
+                .keyboardShortcut(.stageLayouts)
             Button("Reopen Output Windows") { OutputWindows.shared.sync(force: true) }
             Button("Identify Displays") { OutputWindows.shared.identify() }
         }
@@ -416,6 +434,10 @@ struct CueScreensCommands: Commands {
             Divider()
             Button("Next Item") { Live.shared.perform(.nextItem) }.keyboardShortcut(.downArrow, modifiers: [.command])
             Button("Previous Item") { Live.shared.perform(.previousItem) }.keyboardShortcut(.upArrow, modifiers: [.command])
+            Divider()
+            Button("Show Live Presentation") { KeyMap.perform(.showLivePresentation) }.keyboardShortcut(.showLivePresentation)
+            Button("Show Live Announcement") { KeyMap.perform(.showLiveAnnouncement) }.keyboardShortcut(.showLiveAnnouncement)
+            Button("Reveal in Library") { KeyMap.perform(.revealInLibrary) }.keyboardShortcut(.revealInLibrary)
             Divider()
             Button("Clear All (F1)") { Live.shared.perform(.clearAll, source: "menu") }
                 .keyboardShortcut(.delete, modifiers: [.command, .shift])     // F1 too, from anywhere
@@ -451,11 +473,17 @@ enum AppLaunch {
 struct ShowModeMenuItem: View {
     var ui = UIState.shared
     var body: some View {
-        // The four modes, Control-Command-1 to 4 (Command-1 is Show or Hide Screens). Command-M is the Mac's
-        // Minimize, as in every other app, so the switch below has no key of its own.
+        // Show and Edit on ProPresenter's Control S and Control E (Control Command 1 and 2, the older keys, still
+        // work: KeyMap.former); Stream on Control Command 3. Command-M is the Mac's Minimize, as in every other app,
+        // so the switch below has no key of its own.
         ForEach(UIState.Mode.visible) { m in
-            Button(m.rawValue) { ui.mode = m }
-                .keyboardShortcut(KeyEquivalent(Character(String(m.number))), modifiers: [.command, .control])
+            switch m {
+            case .operate: Button(m.rawValue) { KeyMap.perform(.showMode) }.keyboardShortcut(.showMode)
+            case .program: Button(m.rawValue) { KeyMap.perform(.editMode) }.keyboardShortcut(.editMode)
+            default:
+                Button(m.rawValue) { ui.mode = m }
+                    .keyboardShortcut(KeyEquivalent(Character(String(m.number))), modifiers: [.command, .control])
+            }
         }
         // Setup's pages are in Settings now; its key still takes the operator there.
         Button("Setup in Settings") { ui.openSetup(ui.engineerPage) }
@@ -476,16 +504,16 @@ struct HelpView: View {
     ] + SectionHotkeys.helpRows + KeyControl.clearKeyMap.map { k in
         (k.key, k.action == .clearToLogo ? "Clear to logo (choose the logo in Settings, General)"
             : k.action == .clearAll ? "Clear all (the video input, such as a camera, stays up)" : k.title)
-    } + [
-        ("Command 1", "Hide or show every output"),
+    } + KeyMap.helpRows + [
+        ("Control Command 3", "Stream mode"),
+        ("Control Command 4", "Settings, on the setup page last used (screens, inputs, audio, MIDI, network)"),
         ("Command Z, Shift Command Z", "Undo and redo: in a text box, the slide editor, or the library (a deleted song, a playlist change)"),
         ("Command C, X, V, D", "Copy, cut, paste or duplicate the selected slide"),
         ("Delete", "Delete the selected slide (Command Z brings it back)"),
         ("Command F", "Search the library"),
         ("Double click the top bar", "Zoom the window, as System Settings, Desktop and Dock says"),
-        ("Control Command 1 to 3", "Show, Edit or Stream mode"),
-        ("Control Command 4", "Settings, on the setup page last used (screens, inputs, audio, MIDI, network)"),
         ("Command M", "Minimize the window"),
+        ("Older keys", "Still work: Control Command 1 and 2 (Show, Edit), Command I (Import), Shift Command B (Bible), Option Command 2 (Media Browser)"),
         ("Command Comma", "Settings"),
     ]
     /// Help's two pages: the keys an operator uses, and the commands a remote (Companion, a Stream Deck) sends.
@@ -520,6 +548,8 @@ struct HelpView: View {
                 Text("Ask Claude to do it for you: add \(AppIdentity.name) to the Claude app (Settings, Connections, Add to Claude), then ask it to build a Sunday, fix a slide or change a look.")
                     .font(Signal.sans(13)).fixedSize(horizontal: false, vertical: true)
                 Text("Keys").font(Signal.sans(13, .semibold)).foregroundStyle(Signal.inkMuted)
+                Text("The keys are ProPresenter 7's wherever \(AppIdentity.name) has the same command, so a trained operator's hands already know them.")
+                    .font(Signal.sans(12)).foregroundStyle(Signal.inkMuted).fixedSize(horizontal: false, vertical: true)
                 Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {
                     ForEach(keys, id: \.0) { k in
                         GridRow {
