@@ -94,7 +94,7 @@ enum MediaProps {
                 s.propCollections[i].items.append(p.id)
             }
         }
-        Live.shared.log("Made the overlay \(p.name) from \(m.name)")
+        Live.shared.log("Made the prop \(p.name) from \(m.name)")
         return p
     }
 }

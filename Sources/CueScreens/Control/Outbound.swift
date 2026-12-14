@@ -99,11 +99,11 @@ import Network
             switch state {
             case .ready:
                 conn.send(content: data, completion: .contentProcessed { err in
-                    if let err { controlLog("\(label) \(h):\(port): send failed, \(err.localizedDescription)") }
+                    if let err { controlLog("\(label) \(h):\(port): send failed. \(PlainNetworkError.describe(err))") }
                     conn.cancel()
                 })
             case .waiting(let err), .failed(let err):
-                controlLog("\(label) \(h):\(port): could not connect, \(err.localizedDescription)")
+                controlLog("\(label) \(h):\(port): could not connect. \(PlainNetworkError.describe(err))")
                 conn.cancel()
             case .cancelled:
                 conn.stateUpdateHandler = nil
@@ -134,11 +134,11 @@ import Network
             switch state {
             case .ready:
                 conn.send(content: data, completion: .contentProcessed { err in
-                    if let err { controlLog("\(label) \(h):\(port): send failed, \(err.localizedDescription)") }
+                    if let err { controlLog("\(label) \(h):\(port): send failed. \(PlainNetworkError.describe(err))") }
                     conn.cancel()
                 })
             case .waiting(let err), .failed(let err):
-                controlLog("\(label) \(h):\(port): \(err.localizedDescription)")
+                controlLog("\(label) \(h):\(port): \(PlainNetworkError.describe(err))")
                 conn.cancel()
             case .cancelled:
                 conn.stateUpdateHandler = nil

@@ -294,7 +294,7 @@ struct ScreenSetupView: View {
                 }
                 .buttonStyle(.plain).help("Lower thirds into a switcher")
                 .popover(isPresented: $keyHelp, arrowEdge: .bottom) {
-                    Text("Lower thirds into a switcher: give the screen a look with only the slide and overlay layers and a lower third theme, then send it as fill and key. A card with a keyer (Fill + key) puts fill on its first connector and key on its second, frame locked. Without one, send the fill to one output and the key to the next. On an ATEM, use a luma key with Pre Multiplied on.")
+                    Text("Lower thirds into a switcher: give the screen a look with only the slide and prop layers and a lower third theme, then send it as fill and key. A card with a keyer (Fill + key) puts fill on its first connector and key on its second, frame locked. Without one, send the fill to one output and the key to the next. On an ATEM, use a luma key with Pre Multiplied on.")
                         .font(Signal.bodySm).frame(width: 360).fixedSize(horizontal: false, vertical: true).padding(14)
                 }
             }

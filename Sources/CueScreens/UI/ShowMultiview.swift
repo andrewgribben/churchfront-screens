@@ -11,7 +11,8 @@ struct ShowMultiview: View {
     var deck = AudioDeck.shared
     /// Screens left out of the multiview, by id.
     @AppStorage("multiviewHidden") private var hiddenRaw = ""
-    @AppStorage("multiviewMacrosOpen") private var macrosOpen = false
+    // Open until the operator folds it: the macros and their number keys are in sight from the start.
+    @AppStorage("multiviewMacrosOpen") private var macrosOpen = true
     @AppStorage("mixerOpen") private var mixerOpen = false
     /// Classic scroll bars (a mouse plugged in) take width; overlay ones don't (as in the Outputs grid).
     @State private var scrollerStyle = NSScroller.preferredScrollerStyle
@@ -172,16 +173,13 @@ struct ShowMultiview: View {
         Button { withAnimation(.easeOut(duration: 0.18)) { macrosOpen.toggle() } } label: {
             HStack(spacing: 6) {
                 Image(systemName: "bolt.fill").font(.system(size: 10))
-                Text(withOverlays ? "Macros and overlays" : "Macros").font(Signal.sans(12, .semibold))
+                Text(withOverlays ? "Macros (1–9) · Props" : "Macros (1–9)").font(Signal.sans(12, .semibold))
                 // Overlays up stay in sight with the drawer shut, so nothing is left on by mistake.
                 let up = withOverlays ? store.show.props.filter { live.props.contains($0.id) }.count : 0
                 if up > 0 {
-                    Text("\(up) overlay\(up == 1 ? "" : "s") on").font(Signal.sans(10, .semibold)).foregroundStyle(Brand.refresh)
+                    Text("\(up) prop\(up == 1 ? "" : "s") on").font(Signal.sans(10, .semibold)).foregroundStyle(Brand.refresh)
                 }
                 Spacer()
-                Text("1–9").font(Signal.mono(10)).foregroundStyle(Signal.inkSubtle)
-                    .padding(.horizontal, 5).padding(.vertical, 1)
-                    .background(RoundedRectangle(cornerRadius: 3).fill(Signal.surfaceRaised))
                 Image(systemName: macrosOpen ? "chevron.down" : "chevron.up").font(.system(size: 10, weight: .bold))
             }
             .foregroundStyle(Signal.inkMuted)
@@ -190,7 +188,7 @@ struct ShowMultiview: View {
         }
         .buttonStyle(.plain)
         .background(Signal.surfaceHeader)
-        .help(withOverlays ? "Macros and overlays. Number keys 1 to 9 fire macros with the drawer open or closed."
+        .help(withOverlays ? "Macros and props. Number keys 1 to 9 fire macros with the drawer open or closed."
                            : "Macros. Number keys 1 to 9 fire them with the drawer open or closed.")
     }
 

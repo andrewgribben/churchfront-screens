@@ -51,9 +51,8 @@ extension BugfixSelfTest {
         check("golive.one.failedRecording", GoLiveControl.look(streaming: false, failed: true, recording: true) == L.failed(recording: true))
         // A failure left over from an earlier stream doesn't hide a new one going live.
         check("golive.one.liveAfterFailure", GoLiveControl.look(streaming: true, failed: true, recording: false) == L.live)
-        // In a top bar too narrow for everything (900, below the window's smallest, so it overflows whatever the
-        // library shows), neither end runs off the window: the broadcast button and Settings stay whole and only the
-        // middle gives way.
+        // In a top bar at the window's smallest width, in Show mode and in Edit mode (each with its own controls),
+        // neither end runs off the window: the broadcast button and Settings stay whole and only the middle gives way.
         // Draws a view off screen at a size, as the snapshot does.
         func draw<V: View>(_ v: V, _ size: CGSize) async -> NSBitmapImageRep? {
             let w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
@@ -80,16 +79,21 @@ extension BugfixSelfTest {
             return true
         }
         let buttonSize = NSHostingView(rootView: GoLiveControl()).fittingSize
-        if let button = await draw(GoLiveControl(), buttonSize),
-           let narrow = await draw(Toolbar(), CGSize(width: 900, height: 48)),
-           let wide = await draw(Toolbar(), CGSize(width: 2000, height: 48)) {
-            // The broadcast button sits whole at the left end, 12 in, centred in the bar.
-            check("golive.bar.narrow.buttonShows", same(button, 0, 0, narrow, 12, (48 - buttonSize.height) / 2, buttonSize.width, buttonSize.height))
-            // Settings, at the right end, is where it is in a wide window.
-            check("golive.bar.narrow.settingsShows", same(wide, 2000 - 40, 0, narrow, 900 - 40, 0, 40, 48))
-        } else {
-            check("golive.bar.narrow.drawn", false)
+        let smallest = MainView.minWidth, ui = UIState.shared, modeWas = ui.mode
+        for (mode, suffix) in [(UIState.Mode.operate, ""), (.program, ".edit")] {
+            ui.mode = mode
+            if let button = await draw(GoLiveControl(), buttonSize),
+               let narrow = await draw(Toolbar(), CGSize(width: smallest, height: 48)),
+               let wide = await draw(Toolbar(), CGSize(width: 2000, height: 48)) {
+                // The broadcast button sits whole at the left end, 12 in, centred in the bar.
+                check("golive.bar.narrow.buttonShows" + suffix, same(button, 0, 0, narrow, 12, (48 - buttonSize.height) / 2, buttonSize.width, buttonSize.height))
+                // Settings, at the right end, is where it is in a wide window.
+                check("golive.bar.narrow.settingsShows" + suffix, same(wide, 2000 - 40, 0, narrow, smallest - 40, 0, 40, 48))
+            } else {
+                check("golive.bar.narrow.drawn" + suffix, false)
+            }
         }
+        ui.mode = modeWas
 
         let sched = GoLiveScheduler.shared
         sched.stop()                       // the checks below tick it by hand

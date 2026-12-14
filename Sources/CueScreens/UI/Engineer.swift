@@ -176,7 +176,7 @@ struct VideoOutPage: View {
         HStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    PageHeader(eyebrow: "Setup", title: "Video out", subtitle: "Every output port and the screen that feeds it. Patches go to the room at once.") {
+                    PageHeader(eyebrow: "Setup", title: "Video out", subtitle: "Output ports. Changes apply immediately.") {
                         Button("All screen settings…") { allSettings = true }
                     }
                     HStack(spacing: 10) {
@@ -186,7 +186,11 @@ struct VideoOutPage: View {
                                  note: deckRows.filter { $0.feeds.isEmpty }.map(\.name).joined(separator: ", ").ifEmpty("None"))
                         StatTile(label: "Not patched", value: "\(unpatched.count)", unit: "screens", note: unpatched.map { $0.name + ($0.enabled ? "" : " (off)") }.joined(separator: ", ").ifEmpty("Every screen has a port"),
                                  tone: unpatched.contains(where: \.enabled) ? .warn : nil)
-                        StatTile(label: "Hardware", value: "\(cardCount)", unit: cardCount == 1 ? "card" : "cards", note: deckLink.available ? "Desktop Video ok" : (deckLink.lastError ?? "No Blackmagic card found"))
+                        // Counts the cards actually found: with none, the tile says 0, matching the notice below it.
+                        let found = Self.cardsFound(devices: deckLink.devices.count, layoutCards: cardCount)
+                        StatTile(label: "Hardware", value: "\(found)", unit: found == 1 ? "card" : "cards",
+                                 note: found == 0 ? "None found" : deckLink.available ? "Desktop Video ok" : "Driver problem",
+                                 tone: found == 0 ? .warn : nil)
                     }
                     if !deckRows.isEmpty { cards }
                     if !deckLink.available && deckLink.devices.isEmpty {
@@ -241,6 +245,9 @@ struct VideoOutPage: View {
         let f = Set(deckRows.filter { !$0.feeds.isEmpty }.map(\.format)).sorted()
         return f.isEmpty ? "Nothing sending" : (f.count == 1 ? "All at \(f[0])" : f.joined(separator: ", "))
     }
+    /// Blackmagic cards for the Hardware tile: none when no device is connected (the port layout still draws one).
+    nonisolated static func cardsFound(devices: Int, layoutCards: Int) -> Int { devices == 0 ? 0 : layoutCards }
+
     private var cardCount: Int { max(1, Int(ceil(Double((deckRows.map { portIndex($0.id) }.max() ?? 0) + 1) / 4))) }
     private func portIndex(_ p: Port) -> Int { if case .deck(let i) = p { return i }; return 0 }
 

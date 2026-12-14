@@ -93,7 +93,7 @@ final class PlaybackSync {
                 Task { @MainActor in
                     switch st {
                     case .ready: self?.status = "Listening on \(port.rawValue)"
-                    case .failed(let e): self?.status = "Can't listen on \(port.rawValue): \(e.localizedDescription)"
+                    case .failed(let e): self?.status = PlainNetworkError.describe(e, port: Int(port.rawValue))
                     default: break
                     }
                 }
@@ -103,7 +103,7 @@ final class PlaybackSync {
 
             openUDP(port: port.rawValue)
         } catch {
-            status = "Can't listen: \(error.localizedDescription)"
+            status = PlainNetworkError.describe(error, port: settings.syncPort)
         }
         browse()
         DirectorFeed.shared.start()

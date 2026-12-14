@@ -128,7 +128,7 @@ final class UIState {
         }
     }
     enum Tool: String, CaseIterable {
-        case timers = "Timers", messages = "Messages", props = "Overlays", macros = "Macros", stage = "Stage", sync = "Sync", record = "Record"
+        case timers = "Timers", messages = "Messages", props = "Props", macros = "Macros", stage = "Stage", sync = "Sync", record = "Record"
         /// The tools Show mode leaves.
         @MainActor static var visible: [Tool] { allCases.filter { UIState.shared.shows($0.gate) } }
         var gate: ShowGate {
@@ -331,7 +331,7 @@ final class UIState {
     static let monitorDefault = 236.0
     /// The operator's own choice to hide the Program and Next monitors,
     /// kept between launches. Separate from Show mode's gate, which can also hide them.
-    var monitorsOff: Bool = UserDefaults.standard.object(forKey: "monitorsOff") as? Bool ?? true {   // off by default
+    var monitorsOff: Bool = UserDefaults.standard.object(forKey: "monitorsOff") as? Bool ?? false {   // on by default: operators cue with Program and Next in view
         didSet { UserDefaults.standard.set(monitorsOff, forKey: "monitorsOff") }
     }
     var monitorsVisible: Bool { !monitorsOff && shows(.monitors) }
@@ -366,9 +366,9 @@ final class UIState {
     var tool: Tool = Mode.named(UserDefaults.standard.string(forKey: "uiMode") ?? "") == .operate || UserDefaults.standard.bool(forKey: "showMode") ? .messages : .macros
     var bottom: Bottom = .media
     /// The service is its own strip. Programmer's drawer adds the macros (drag onto slides)
-    /// and By the clock (everything timed) beside the media and audio.
+    /// and Schedule (everything timed) beside the media and audio.
     enum Bottom: String, CaseIterable {
-        case macros = "Macros", clock = "By the clock", media = "Media", audio = "Audio"
+        case macros = "Macros", clock = "Schedule", media = "Media", audio = "Audio"
         @MainActor static var visible: [Bottom] {
             UIState.shared.mode == .program ? allCases : [.media, .audio]
         }

@@ -181,6 +181,32 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   file is ordinary video for the media layer, not a source on the video input layer.
 
 ### Changed
+- The clear keys follow ProPresenter 7's layout, from Renewed Vision's public "Keyboard Shortcuts in ProPresenter"
+  article: F1 Clear all, F2 Slide, F3 Media, F4 Props, F5 Audio (fades the music, new as a key), F6 Messages, F7
+  Announcements, F12 Clear to logo. F5 used to clear messages and F6 cleared to the logo, so an operator dropping a
+  message sent every screen to the logo. Each clear button in the top bar prints its key, the Live menu lists every
+  clear with its key, and the Help window and Settings, General list the new map.
+- Clear all and Clear to logo never take the video input layer (a camera or NDI source) down, from any key, button,
+  menu, macro or command: operators keep the camera up through Clear All, as ProPresenter churches set theirs. The
+  show setting that let them (clearAllClearsVideoInput) is gone; a library saved with it on still opens, and the
+  layer's own clear (Clear video input, "clear input") still takes it down.
+- Program and Next show by default. While the outputs are off (Command 1 or the Outputs switch), a red "Outputs off"
+  banner runs across the main window, with a button to turn them back on where Show mode allows it.
+- Show mode's standard locks the Look menu and the Outputs switch in place instead of hiding them, so the top bar
+  has the same controls in every mode and the look and the outputs are always in sight.
+- Command M is the Mac's Minimize again. Control Command 1 to 4 still switch Show, Edit, Stream and Setup.
+- Settings, Looks, Themes and Stage opens that window straight away (the page that only held a button to it is
+  gone), and the window has that one name everywhere, the Look menu and Edit, Looks included.
+- Show mode's macros drawer is open by default and called "Macros (1–9)".
+- Words: Overlays are called Props everywhere on screen (the commands still take "overlay" and "overlays", so
+  Companion and Stream Deck buttons keep working); "By the clock" is Schedule (the "edit clock" and "show clock"
+  commands also take "schedule"); the sidebar's Churchfront Cues switch is labelled Cue list; shorter text in the
+  slide and macro inspectors ("Actions", "Auto-advance after", "Stays lit while active", "Run now (goes live)"),
+  the Show mode customizer banner, the Next button's tooltip, Edit, Looks, Setup, Video out and the Stream footer.
+- Test copies: any CUESCREENS_*TEST variable keeps the control services and the connector bridge off, not only the
+  ones on a fixed list.
+- The top bar check runs at the window's smallest width (1180) in both Show and Edit mode, in place of a fixed 900
+  that only Show mode ever met.
 - The section keys follow ProPresenter's default group hotkeys, so an operator trained there presses the same keys:
   A S D F G H go to Verse 1 to 6, C X Z to Chorus 1 to 3, B N M to Bridge 1 to 3, P Pre-Chorus, T Tag, I Intro,
   E Ending, O Outro. Each key finds one exact section: a plain Verse, Chorus or Bridge counts as number 1, names
@@ -211,6 +237,14 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 - Self-test runs use their own keychain entries, so they never wait on a prompt for this Mac's saved keys.
 
 ### Fixed
+- The theme editor in the Looks, Themes and Stage window was cut off on its left at the window's default size: the
+  preview picker now folds into a menu when its five segments don't fit. The Font menu names the default face
+  ("Figtree (default)") or a font this Mac lacks ("(not on this Mac)") instead of showing blank.
+- Network errors read in plain words ("Port 57134 is in use by another app. Choose another port, or quit the app
+  using it.") in place of the system's NWError text, in Settings, the Sync listener and the control log.
+- Setup, Video out said "Hardware: 1 card" above "No Blackmagic card found" with no card connected; it says 0 cards.
+- Removed views that nothing showed: EditTabsBar, MacrosWorkspace, ModesEditorSheet, ModeSummary, ThemesSettings,
+  StageSettings and LooksSettings.
 - Dragging an item from the media bin onto the service list (or any place that takes files) quit the app. The
   drag offered the item as a file URL but could only read one, never give one out, and CoreTransferable stops the
   app when asked for data a type can't export. Media items now hand out their file, and other commands decline.

@@ -3,7 +3,7 @@ import SwiftUI
 /// Picks which collection of macros or overlays a panel shows, and
 /// makes, renames and deletes them.
 struct CollectionBar: View {
-    var noun: String                                     // "macros", "overlays"
+    var noun: String                                     // "macros", "props"
     var path: WritableKeyPath<ShowConfig, [ItemCollection]>
     @Binding var selected: UUID?
     var store = Store.shared

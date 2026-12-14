@@ -212,8 +212,7 @@ struct LooksPage: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 14) {
-                PageHeader(eyebrow: "Looks", title: "What each screen shows",
-                           subtitle: "A look decides what every screen shows. Pick a cell to change one screen in one look.") {
+                PageHeader(eyebrow: "Edit", title: "Looks", subtitle: "Pick a cell to change one screen in one look.") {
                     legend
                 }
                 ScrollView([.vertical, .horizontal]) {
@@ -380,11 +379,6 @@ struct LookCellInspector: View {
                         }
                         .frame(height: 26)
                     }
-                    // For the whole show, not this look: Clear All leaves the camera up unless this is on.
-                    Toggle("Clear All clears the video input", isOn: Binding(get: { store.show.clearAllClearsVideoInput },
-                                                                               set: { v in store.editShow { $0.clearAllClearsVideoInput = v } }))
-                        .font(Signal.sans(12)).controlSize(.small)
-                        .help("Off: Clear All and Clear to logo leave the video input layer (a camera or NDI source) up on every look that shows it. This setting is for the whole show.")
                 }
                 VStack(alignment: .leading, spacing: 10) {
                     if screen.role == .stage {
@@ -421,11 +415,9 @@ struct LookCellInspector: View {
                     if look.id == store.currentLook.id { StatusChip("Live now", .live) }
                     else { Button("Take this look live") { live.perform(.setLook(look.id)) } }
                     Spacer()
-                    Button("Open in Design") { DesignWindow.open(.look(look.id)) }.buttonStyle(.borderless)
+                    Button("Open in \(DesignWindow.title)") { DesignWindow.open(.look(look.id)) }.buttonStyle(.borderless)
                 }
                 .font(Signal.sans(12))
-                Text("A look never changes which port a screen goes out on. That's patched in Setup.")
-                    .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
             } else {
                 EmptyNote(text: "Pick a cell in the grid to change one screen in one look.")
             }

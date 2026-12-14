@@ -730,7 +730,7 @@ struct Playlist: Codable, Hashable, Identifiable {
 /// The layers, bottom to top, in the order they stack.
 enum Layer: String, Codable, CaseIterable, Identifiable {
     /// A live source (a camera, an NDI source or a window) under everything else. Media covers it; Clear All
-    /// leaves it up unless the show's `clearAllClearsVideoInput` is on.
+    /// and Clear to logo always leave it up (only its own clear takes it down).
     case videoInput = "video"
     case media, slide, announcements, props, messages
     var id: String { rawValue }
@@ -740,7 +740,7 @@ enum Layer: String, Codable, CaseIterable, Identifiable {
         case .media: "Media"
         case .slide: "Slide"
         case .announcements: "Announcements"
-        case .props: "Overlays"
+        case .props: "Props"
         case .messages: "Messages"
         }
     }
@@ -1275,7 +1275,7 @@ enum Action: Codable, Hashable {
         case .setLook: "Change look"
         case .setStageLayout(_, let id): "Stage: \(Store.shared.show.stageLayouts.first { $0.id == id }?.name ?? "layout")"
         case .macro: "Run macro"
-        case .toggleProp: "Toggle overlay"
+        case .toggleProp: "Toggle prop"
         case .showMessage: "Show message"
         case .hideMessage: "Hide message"
         case .stageMessage(let s): "Stage message: \(s)"
@@ -1502,7 +1502,6 @@ struct ShowConfig: Codable {
     var actionColors: [String: RGBA] = [:]        // each kind of slide action's chip colour, by ActionCategory raw value; missing ones take the default
     var playlistFolders: [ItemCollection] = []    // folders of playlists (items are playlist ids, in order)
     var softLoops: [String] = []                  // video files that loop with a 2 s soft crossfade (`SoftLoop`)
-    var clearAllClearsVideoInput = false          // Clear All and Clear to logo also take the video input layer down
     var goLiveSchedule = GoLiveSchedule()         // the stream going live and ending by the clock (GoLiveScheduler)
     /// Looks in this show know the video input layer. A show saved before it existed has none; on loading, each
     /// of its looks shows video input wherever it showed media (where a camera used to play), and this turns true.
@@ -1542,7 +1541,6 @@ struct ShowConfig: Codable {
         directorLinks = (try? c.decode([String: UUID].self, forKey: .directorLinks)) ?? [:]
         typeThemes = try? c.decode([String: UUID].self, forKey: .typeThemes)
         showProfile = (try? c.decode(ShowProfile.self, forKey: .showProfile)) ?? ShowProfile()
-        clearAllClearsVideoInput = (try? c.decode(Bool.self, forKey: .clearAllClearsVideoInput)) ?? false
         // A show saved with the earlier recording schedule (`recordSchedule`) loses it here: those times only ever
         // recorded, and turning them into going live would put the church on air without anyone asking.
         goLiveSchedule = (try? c.decode(GoLiveSchedule.self, forKey: .goLiveSchedule)) ?? GoLiveSchedule()
@@ -1615,7 +1613,7 @@ enum MIDIMapFunction: String, Codable, CaseIterable, Identifiable {
         case .clearSlide: "Slide"
         case .clearMedia: "Background (media)"
         case .clearAnnouncements: "Announcements"
-        case .clearProps: "Overlays"
+        case .clearProps: "Props"
         case .clearMessages: "Messages"
         case .clearAudio: "Audio"
         case .clearToLogo: "To logo"
@@ -1628,14 +1626,14 @@ enum MIDIMapFunction: String, Codable, CaseIterable, Identifiable {
         case .triggerMedia: "Trigger media"
         case .selectAudioPlaylist: "Select audio playlist"
         case .triggerAudio: "Trigger audio"
-        case .selectPropCollection: "Select overlay collection"
-        case .toggleProp: "Toggle overlay"
+        case .selectPropCollection: "Select prop collection"
+        case .toggleProp: "Toggle prop"
         case .selectMacroCollection: "Select macro collection"
         case .triggerMacro: "Trigger macro"
         }
     }
 
-    enum Section: String, CaseIterable { case clear = "Clear", timers = "Timers", presentation = "Playlists and slides", media = "Media and audio", collections = "Overlays and macros" }
+    enum Section: String, CaseIterable { case clear = "Clear", timers = "Timers", presentation = "Playlists and slides", media = "Media and audio", collections = "Props and macros" }
     var section: Section {
         switch self {
         case .clearAll, .clearSlide, .clearMedia, .clearAnnouncements, .clearProps, .clearMessages, .clearAudio, .clearToLogo: .clear

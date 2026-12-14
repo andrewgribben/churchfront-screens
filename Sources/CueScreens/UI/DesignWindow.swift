@@ -22,6 +22,8 @@ final class DesignWindow {
     /// When Preview was pressed: the theme preview plays its build from then.
     var previewStart: Date? = nil
     @ObservationIgnored var opener: OpenWindowAction?
+    /// The window's one name, used for its title, the View menu, Settings and every link to it.
+    nonisolated static let title = "Looks, Themes and Stage"
 
     static func open(_ pick: Pick? = nil) {
         if let pick { shared.pick = pick.resolved }
@@ -335,15 +337,11 @@ struct ThemeEditor: View {
         // One split only (the window's): a split inside a split shared its width badly and clipped the preview.
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 10) {
-                    TextField("Name", text: $theme.name).textFieldStyle(.plain).font(Signal.sans(20, .bold))
-                        .frame(minWidth: 180).layoutPriority(1)
-                    Spacer()
-                    Picker("Preview", selection: $design.sample) {
-                        ForEach(PresentationKind.allCases, id: \.self) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented).fixedSize()
-                    .help("What the preview shows")
+                // The name and the preview picker side by side where they fit; at the window's default size
+                // the five segments don't, so the picker becomes a menu instead of pushing the pane off its left edge.
+                ViewThatFits(in: .horizontal) {
+                    header(segmented: true)
+                    header(segmented: false)
                 }
                 ThemeCanvas(theme: $theme, sample: design.sample, previewStart: design.previewStart)
                     .aspectRatio(16 / 9, contentMode: .fit)
@@ -366,6 +364,29 @@ struct ThemeEditor: View {
             }
             .frame(width: 310)
             .background(Brand.panel)
+        }
+    }
+
+    private func header(segmented: Bool) -> some View {
+        HStack(spacing: 10) {
+            TextField("Name", text: $theme.name).textFieldStyle(.plain).font(Signal.sans(20, .bold))
+                .frame(minWidth: 180).layoutPriority(1)
+            Spacer(minLength: 0)
+            Group {
+                if segmented {
+                    Picker("Preview", selection: $design.sample) {
+                        ForEach(PresentationKind.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                } else {
+                    Picker("Preview", selection: $design.sample) {
+                        ForEach(PresentationKind.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.menu)
+                }
+            }
+            .fixedSize()
+            .help("What the preview shows")
         }
     }
 
@@ -504,7 +525,7 @@ struct ThemeTextInspector: View {
         VStack(alignment: .leading, spacing: 10) {
             Caps("Text")
             Picker("Font", selection: $style.font) {
-                ForEach(TextStyleEditor.families, id: \.self) { Text($0).tag($0) }
+                ForEach(TextStyleEditor.choices(for: style.font), id: \.self) { Text(TextStyleEditor.label($0)).tag($0) }
             }
             HStack {
                 Picker("Weight", selection: $style.weight) {

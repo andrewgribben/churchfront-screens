@@ -56,7 +56,7 @@ enum ShowGate: String, Codable, CaseIterable, Identifiable {
         case .outputPreviews: "Output previews"
         case .timers: "Timers"
         case .messages: "Messages"
-        case .overlays: "Overlays"
+        case .overlays: "Props"
         case .macros: "Macros"
         case .stage: "Stage"
         case .sync: "Sync"
@@ -87,11 +87,14 @@ enum ShowGate: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// Show mode as it stood before it could be changed. Overlays are open: Show mode's operator
-    /// panel lists them under the macros, and a church that wants them out of Show mode hides them.
+    /// Show mode as a church finds it. Props are open: Show mode's operator panel lists them under
+    /// the macros, and a church that wants them out of Show mode hides them. The Look menu and the
+    /// Outputs switch are locked, not hidden, so the top bar has the same controls in every mode and an
+    /// operator can always see which look is up and whether the outputs are on.
     var standard: GateState {
         switch self {
-        case .ask, .lookMenu, .screensButton, .outputsSwitch, .bottomDock,
+        case .lookMenu, .outputsSwitch: .locked
+        case .ask, .screensButton, .bottomDock,
              .timers, .macros, .sync, .record: .hidden
         default: .open
         }

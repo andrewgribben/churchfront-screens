@@ -18,9 +18,9 @@ struct SettingsView: View {
             case .connections: "Connections"
             case .library: "Library and Backups"
             case .general: "General"
-            case .looks: "Looks and Themes"
+            case .looks: DesignWindow.title
             case .macros: "Macros"
-            case .items: "Timers, Messages, Overlays"
+            case .items: "Timers, Messages, Props"
             }
         }
         var icon: String {
@@ -45,7 +45,8 @@ struct SettingsView: View {
     /// for; the window says Settings whatever the page.
     @AppStorage("settingsPage") private var pageName = Page.video.rawValue
     private var page: Page {
-        get { Page(rawValue: pageName) ?? .video }
+        // Looks, Themes and Stage is a window of its own, not a page: a saved "looks" opens on the first page.
+        get { Page(rawValue: pageName).flatMap { $0 == .looks ? nil : $0 } ?? .video }
         nonmutating set { pageName = newValue.rawValue }
     }
 
@@ -62,7 +63,7 @@ struct SettingsView: View {
                 case .connections: ConnectionsSettings()
                 case .library: LibrarySettings()
                 case .general: GeneralSettings()
-                case .looks: DesignWindowLink()
+                case .looks: ScreenSetupView()     // never shown: its row opens the window (see `row`)
                 case .macros: MacrosSettings()
                 case .items: ItemsSettings()
                 }
@@ -92,15 +93,22 @@ struct SettingsView: View {
 
     private func row(_ p: Page) -> some View {
         let on = page == p
-        return Button { page = p } label: {
+        // Looks, Themes and Stage opens its own window straight away; Settings stays on its page.
+        return Button { if p == .looks { DesignWindow.open() } else { page = p } } label: {
             HStack(spacing: 10) {
                 Image(systemName: p.icon).font(.system(size: 13)).frame(width: 18)
                     .foregroundStyle(on ? Signal.accent : Signal.inkMuted)
-                Text(p.title).font(Signal.sans(13, on ? .semibold : .regular)).lineLimit(1)
+                // A long title ("Timers, Messages, Overlays") wraps to a second line instead of being cut off.
+                Text(p.title).font(Signal.sans(13, on ? .semibold : .regular)).lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(on ? Signal.ink : Signal.inkMuted)
                 Spacer(minLength: 0)
+                if p == .looks {
+                    Image(systemName: "arrow.up.forward.app").font(.system(size: 11)).foregroundStyle(Signal.inkSubtle)
+                        .help("Opens in its own window (Shift Command L)")
+                }
             }
-            .padding(.horizontal, 10).frame(height: 30)
+            .padding(.horizontal, 10).padding(.vertical, 6).frame(minHeight: 30)
             .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(on ? Signal.accentSoft : .clear))
             .contentShape(Rectangle())
         }
@@ -400,91 +408,30 @@ struct MasterDetail<Item: Identifiable & Hashable, Detail: View>: View {
     }
 }
 
-// MARK: - Looks
-
-struct LooksSettings: View {
-    var store = Store.shared
-    var body: some View {
-        MasterDetail(title: "a look", items: store.showBinding.looks, name: \.name, make: { Look(name: "New Look") }) { $look in
-            VStack(alignment: .leading, spacing: 14) {
-                TextField("Name", text: $look.name).textFieldStyle(.roundedBorder).frame(maxWidth: 300)
-                Text("Which layers each screen shows in this look, and the theme it draws slides with.")
-                    .foregroundStyle(.secondary)
-                Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 10) {
-                    GridRow {
-                        Text("Screen").bold()
-                        ForEach(Layer.allCases) { Text($0.title).bold() }
-                        Text("Theme").bold()
-                    }
-                    ForEach(store.show.screens.filter { $0.role == .audience }) { screen in
-                        GridRow {
-                            Text(screen.name)
-                            ForEach(Layer.allCases) { layer in
-                                Toggle("", isOn: Binding(get: { look.look(for: screen.id).layers.contains(layer) }, set: { on in
-                                    var sl = look.look(for: screen.id)
-                                    if on { sl.layers.insert(layer) } else { sl.layers.remove(layer) }
-                                    look.screens[screen.id] = sl
-                                })).labelsHidden()
-                            }
-                            Picker("", selection: Binding(get: { look.look(for: screen.id).themeID }, set: { v in
-                                var sl = look.look(for: screen.id); sl.themeID = v; look.screens[screen.id] = sl
-                            })) {
-                                Text("Presentation's own").tag(UUID?.none)
-                                ForEach(store.show.themes) { Text($0.name).tag(Optional($0.id)) }
-                            }.labelsHidden().frame(width: 180)
-                        }
-                    }
-                }
-                Divider()
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Video input layer").bold()
-                    Toggle("Clear All clears this layer", isOn: Binding(get: { store.show.clearAllClearsVideoInput },
-                                                                         set: { v in store.editShow { $0.clearAllClearsVideoInput = v } }))
-                    Text("The video input layer sits under the media and plays a camera or NDI source. Off (the usual): Clear All and Clear to logo leave it up, so the camera stays live wherever a look shows it. Its own Clear button, and the clear input command, take it down.")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 520, alignment: .leading)
-                }
-            }
-        }
-    }
-}
-
-// MARK: - Themes
-
-struct ThemesSettings: View {
-    var store = Store.shared
-    var body: some View {
-        MasterDetail(title: "a theme", items: store.showBinding.themes, name: \.name, make: { Theme(name: "New Theme") }) { $t in
-            VStack(alignment: .leading, spacing: 12) {
-                TextField("Name", text: $t.name).textFieldStyle(.roundedBorder).frame(maxWidth: 300)
-                CanvasFit(transparent: true) { SlideCanvas(slide: .text("Amazing grace how sweet the sound\nThat saved a wretch like me"), theme: t) }
-                    .aspectRatio(16 / 9, contentMode: .fit).frame(maxWidth: 520)
-                TextStyleEditor(style: $t.text)
-                Text("Text box").font(.headline)
-                BoxEditor(box: $t.textBox)
-                HStack {
-                    ColorPicker("Background", selection: Binding(get: { t.background.color }, set: { t.background = RGBA($0) }))
-                    Button("Transparent") { t.background = .clear }
-                }
-                HStack {
-                    Text("Background media: \(t.media?.name ?? "none")")
-                    Button("Choose") { if let p = pickFile(), let url = Optional(URL(fileURLWithPath: p)) { t.media = MediaRef.from(url: url) } }
-                    if t.media != nil { Button("Remove") { t.media = nil } }
-                }
-            }
-        }
-    }
-
-}
+// MARK: - Text styles
 
 struct TextStyleEditor: View {
     @Binding var style: TextStyle
     static let families = NSFontManager.shared.availableFontFamilies
+    /// The family a new text style starts with.
+    static let defaultFamily = TextStyle().font
+
+    /// The families a Font menu lists: the Mac's, plus the style's own when the Mac doesn't have it (the
+    /// default face, or a font from another Mac), so the menu always names the font in use and never shows blank.
+    static func choices(for current: String, families: [String] = families) -> [String] {
+        families.contains(current) ? families : [current] + families
+    }
+
+    /// A family's name in a Font menu: "Figtree (default)", or "(not on this Mac)" for one that isn't installed.
+    static func label(_ family: String, families: [String] = families) -> String {
+        family == defaultFamily ? "\(family) (default)" : families.contains(family) ? family : "\(family) (not on this Mac)"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Picker("Font", selection: $style.font) {
-                    ForEach(Self.families, id: \.self) { Text($0).tag($0) }
+                    ForEach(Self.choices(for: style.font), id: \.self) { Text(Self.label($0)).tag($0) }
                 }.frame(maxWidth: 260)
                 Picker("Weight", selection: $style.weight) {
                     ForEach([300, 400, 500, 600, 700, 800, 900], id: \.self) { Text("\($0)").tag($0) }
@@ -500,10 +447,10 @@ struct TextStyleEditor: View {
             HStack {
                 Picker("Across", selection: $style.hAlign) {
                     Text("Left").tag(HAlign.leading); Text("Center").tag(HAlign.center); Text("Right").tag(HAlign.trailing)
-                }.pickerStyle(.segmented).frame(width: 220)
+                }.pickerStyle(.segmented).fixedSize()   // a fixed width left the label no room, so it broke letter by letter
                 Picker("Down", selection: $style.vAlign) {
                     Text("Top").tag(VAlign.top); Text("Middle").tag(VAlign.middle); Text("Bottom").tag(VAlign.bottom)
-                }.pickerStyle(.segmented).frame(width: 220)
+                }.pickerStyle(.segmented).fixedSize()
             }
             HStack {
                 Toggle("All caps", isOn: $style.uppercase)
@@ -516,20 +463,6 @@ struct TextStyleEditor: View {
                 Text("Outline")
                 TextField("", value: $style.outline, format: .number).frame(width: 50)
                 ColorPicker("", selection: Binding(get: { style.outlineColor.color }, set: { style.outlineColor = RGBA($0) })).labelsHidden()
-            }
-        }
-    }
-}
-
-// MARK: - Stage layouts
-
-struct StageSettings: View {
-    var store = Store.shared
-    var body: some View {
-        MasterDetail(title: "a stage layout", items: store.showBinding.stageLayouts, name: \.name, make: { Defaults.stageLayout() }) { $layout in
-            VStack(alignment: .leading, spacing: 12) {
-                TextField("Name", text: $layout.name).textFieldStyle(.roundedBorder).frame(maxWidth: 300)
-                StageLayoutEditor(layout: $layout)
             }
         }
     }
@@ -638,7 +571,7 @@ struct MacrosSettings: View {
                 TextField("Name", text: m.name).textFieldStyle(.roundedBorder).font(Signal.sans(15, .semibold)).frame(maxWidth: 320)
                 ColorPicker("Color", selection: Binding(get: { m.wrappedValue.color.color }, set: { m.wrappedValue.color = RGBA($0) }))
                 Spacer()
-                Button("Run it now") { Live.shared.perform(.macro(m.wrappedValue.id)) }
+                Button("Run now (goes live)") { Live.shared.perform(.macro(m.wrappedValue.id)) }
             }
             collections(m.wrappedValue.id)
             HStack(spacing: 14) {
@@ -651,7 +584,7 @@ struct MacrosSettings: View {
                 }
                 .fixedSize()
                 .help("The icon on its button in Show mode")
-                Toggle("A moment of the service", isOn: m.moment).toggleStyle(.checkbox)
+                Toggle("Stays lit while active", isOn: m.moment).toggleStyle(.checkbox)
                     .help("Worship, Sermon, Walk-out: its button stays lit in Show mode until another moment runs.")
             }
             .font(Signal.sans(12))
@@ -666,8 +599,8 @@ struct MacrosSettings: View {
     private func editor(_ m: Binding<Macro>) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
-                Caps("Steps, in order")
-                Text(m.wrappedValue.actions.isEmpty ? "Add steps from the list on the right, or drag a timer, overlay, message or look here from the main window."
+                Caps("Actions")
+                Text(m.wrappedValue.actions.isEmpty ? "Add actions from the list on the right, or drag a timer, prop, message or look here from the main window."
                      : MacroTile.summary(m.wrappedValue))
                     .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
                 ActionListEditor(actions: m.actions)
@@ -715,13 +648,13 @@ struct MacrosSettings: View {
         let add: (Action) -> Void = { m.wrappedValue.actions.append($0) }
         let s = store.show
         return VStack(alignment: .leading, spacing: 12) {
-            Caps("Add a step")
+            Caps("Add action")
             addGroup("Looks", s.looks.map { ("Look \($0.name)", Action.setLook($0.id)) }, add)
             addGroup("Music", s.audioPlaylists.map { ("Play \($0.name)", Action.playAudioPlaylist($0.id)) }
                      + [("Next track", .nextTrack), ("Stop music", .stopAudio)], add)
             addGroup("Clear", [("Clear all", .clearAll), ("Clear to logo", .clearToLogo)] + Layer.allCases.map { ("Clear \($0.title.lowercased())", Action.clear($0)) }, add)
             addGroup("Slides", [("Next slide", .next), ("Previous slide", .previous), ("Next playlist item", .nextItem), ("Previous playlist item", .previousItem)], add)
-            addGroup("Overlays", s.props.map { ("Overlay \($0.name)", Action.toggleProp($0.id)) }, add)
+            addGroup("Props", s.props.map { ("Prop \($0.name)", Action.toggleProp($0.id)) }, add)
             addGroup("Timers", s.timers.flatMap { [("Start \($0.name)", Action.startTimer($0.id)), ("Reset \($0.name)", Action.resetTimer($0.id))] }, add)
             addGroup("Media", [("Pause media", .pauseMedia), ("Resume media", .resumeMedia), ("Hide message", .hideMessage), ("Hide stage message", .hideStageMessage), ("Wait 1 second", .wait(1))], add)
             addGroup("Other macros", s.macros.filter { $0.id != m.wrappedValue.id }.map { ($0.name, Action.macro($0.id)) }, add)
@@ -761,7 +694,7 @@ struct ItemsSettings: View {
     @State private var tab = 0
     var body: some View {
         VStack {
-            Picker("", selection: $tab) { Text("Timers").tag(0); Text("Messages").tag(1); Text("Overlays").tag(2) }
+            Picker("", selection: $tab) { Text("Timers").tag(0); Text("Messages").tag(1); Text("Props").tag(2) }
                 .pickerStyle(.segmented).labelsHidden().frame(width: 320).padding(.top, 8)
             switch tab {
             case 0:
@@ -787,7 +720,7 @@ struct ItemsSettings: View {
                         if t.kind == .countdownToTime { DatePicker("Time", selection: $t.target, displayedComponents: .hourAndMinute) }
                         Toggle("Keep counting past zero", isOn: $t.allowsOverrun)
                         Section("Cues") {
-                            if t.cues.isEmpty { Text("None. Ask Claude to add one: at 1:00 left, put up the big countdown slide.").foregroundStyle(.secondary) }
+                            if t.cues.isEmpty { Text("No cues.").foregroundStyle(.secondary) }
                             ForEach(Array(t.cues.enumerated()), id: \.offset) { i, cue in
                                 HStack {
                                     Text("At \(Live.format(seconds: cue.at))\(t.kind == .elapsed ? "" : " left")").bold()
@@ -897,7 +830,7 @@ struct GeneralSettings: View {
                 }
             }
             Section("Keys") {
-                Text("Right, down or space: next slide. Left or up: previous. F1 clear all, F2 slide, F3 media, F4 overlays, F5 messages, F6 logo. Section keys, as in ProPresenter: A S D F G H Verse 1 to 6, C X Z Chorus 1 to 3, B N M Bridge 1 to 3, P Pre-Chorus, T Tag, I Intro, E Ending, O Outro. Command up and down change playlist item. Command 1 shows or hides screens.")
+                Text("Right, down or space: next slide. Left or up: previous. Clear keys, as in ProPresenter 7: F1 all (the video input stays up), F2 slide, F3 media, F4 props, F5 audio, F6 messages, F7 announcements, F12 logo. Section keys, as in ProPresenter: A S D F G H Verse 1 to 6, C X Z Chorus 1 to 3, B N M Bridge 1 to 3, P Pre-Chorus, T Tag, I Intro, E Ending, O Outro. Command up and down change playlist item. Command 1 shows or hides screens.")
                     .foregroundStyle(.secondary)
             }
         }
@@ -1065,19 +998,4 @@ enum Notices {
         named here only to say what Churchfront Screens works with. The King James Version text is in the public domain \
         in most countries; in the United Kingdom the Crown holds rights in it.
         """
-}
-
-/// Settings points to the Looks, Themes and Stage window.
-struct DesignWindowLink: View {
-    var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "square.3.layers.3d").font(.system(size: 34)).foregroundStyle(Signal.accent)
-            Text("Looks, themes and stage layouts have their own window").font(Signal.sans(15, .semibold))
-            Text("Keep it open beside the main window: switch between them, drag a theme onto a look's screen, and drag a stage layout onto a slide.")
-                .multilineTextAlignment(.center).foregroundStyle(Signal.inkMuted).frame(maxWidth: 420)
-            PrimaryButton(title: "Open Looks, Themes and Stage", icon: "macwindow") { DesignWindow.open() }.fixedSize()
-            Text("Shift-Command-L").font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
 }

@@ -166,7 +166,7 @@ extension Action {
         case .stopTimer(let id): return "Stop " + (s.timers.first { $0.id == id }?.name ?? "timer")
         case .resetTimer(let id): return "Reset " + (s.timers.first { $0.id == id }?.name ?? "timer")
         case .macro(let id): return s.macros.first { $0.id == id }?.name ?? "Macro"
-        case .toggleProp(let id): return "Overlay " + (s.props.first { $0.id == id }?.name ?? "")
+        case .toggleProp(let id): return "Prop " + (s.props.first { $0.id == id }?.name ?? "")
         case .showMessage(let id, _): return "Message " + (s.messages.first { $0.id == id }?.name ?? "")
         case .setLook(let id): return "Look " + (s.looks.first { $0.id == id }?.name ?? "")
         case .setStageLayout(let screen, let id):
@@ -265,7 +265,7 @@ struct CommandPalette: View {
         ("Next playlist item", .nextItem), ("Previous playlist item", .previousItem),
         ("Clear all", .clearAll), ("Clear to logo", .clearToLogo),
         ("Clear slide", .clear(.slide)), ("Clear media", .clear(.media)),
-        ("Clear overlays", .clear(.props)), ("Clear announcements", .clear(.announcements)),
+        ("Clear props", .clear(.props)), ("Clear announcements", .clear(.announcements)),
         ("Hide message", .hideMessage), ("Hide stage message", .hideStageMessage),
         ("Pause media", .pauseMedia), ("Resume media", .resumeMedia),
         ("Next music track", .nextTrack), ("Stop music", .stopAudio),
@@ -303,7 +303,7 @@ enum ActionCategory: String, CaseIterable {
         case .media: "Video and media"
         case .music: "Music and audio"
         case .timer: "Timers"
-        case .overlay: "Overlays and messages"
+        case .overlay: "Props and messages"
         case .navigate: "Slides and waits"
         case .macro: "Macros"
         case .control: "MIDI and network"

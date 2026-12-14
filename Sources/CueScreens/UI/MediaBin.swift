@@ -493,7 +493,7 @@ struct MediaPane: View {
         .onTapGesture { live.perform(Self.click(m)) }
         .slideCommand(SlideCommand(title: m.name, media: m))
         .contextMenu { menu(m) }
-        .help("Click to play. Drag onto a slide to play it with that slide, or onto the Overlays panel to make it a prop.")
+        .help("Click to play. Drag onto a slide to play it with that slide, or onto the Props panel to make it a prop.")
     }
 
     private func picture(_ m: MediaRef) -> NSImage? {

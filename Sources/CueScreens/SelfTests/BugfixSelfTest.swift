@@ -63,6 +63,7 @@ enum BugfixSelfTest {
             await mediaSlides(check)
             await placedPictures(check)
             await sectionHotkeys(check)
+            quickWins(check)
             await bibleVersions(check)
             r["failed"] = r.filter { ($0.value as? Bool) == false }.map(\.key).sorted()
             Store.shared.saveNow()
@@ -1481,10 +1482,9 @@ enum BugfixSelfTest {
             check("247.setup", false); return
         }
         let beforeLook = store.show.looks[li]
-        let beforeSetting = store.show.clearAllClearsVideoInput
         live.perform(.clearAll, source: "test")
         live.perform(.clear(.videoInput), source: "test")
-        store.editShow { $0.clearAllClearsVideoInput = false; $0.looks[li].screens[screen.id] = ScreenLook(layers: [.videoInput, .media, .slide]) }
+        store.editShow { $0.looks[li].screens[screen.id] = ScreenLook(layers: [.videoInput, .media, .slide]) }
 
         // Made-up pictures: a red square on a transparent background, and a solid blue one as PNG and JPEG.
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("screens-transparent-\(UUID().uuidString)")
@@ -1573,7 +1573,7 @@ enum BugfixSelfTest {
         live.perform(.clearAll, source: "test")
         live.perform(.clear(.videoInput), source: "test")
         capture.setTestFrame(nil)
-        store.editShow { $0.looks[li] = beforeLook; $0.clearAllClearsVideoInput = beforeSetting }
+        store.editShow { $0.looks[li] = beforeLook }
     }
 
     @MainActor private static func videoInputLayer(_ check: (String, Bool) -> Void) async {
@@ -1583,11 +1583,10 @@ enum BugfixSelfTest {
             check("246.setup", false); return
         }
         let beforeLook = store.show.looks[li]
-        let beforeSetting = store.show.clearAllClearsVideoInput
         let fade = { UInt64((live.mediaOverlap + 0.6) * 1_000_000_000) }
         live.perform(.clearAll, source: "test")
         live.perform(.clear(.videoInput), source: "test")
-        store.editShow { $0.clearAllClearsVideoInput = false; $0.looks[li].screens[screen.id] = ScreenLook(layers: [.videoInput, .media, .slide]) }
+        store.editShow { $0.looks[li].screens[screen.id] = ScreenLook(layers: [.videoInput, .media, .slide]) }
 
         // The bottom of the stack, in order.
         check("246.order", Layer.allCases.first == .videoInput && Layer.allCases.dropFirst().first == .media && Layer.videoInput.title == "Video input")
@@ -1646,16 +1645,21 @@ enum BugfixSelfTest {
         try? await Task.sleep(nanoseconds: fade())
         check("246.cameraLetGo", CameraFeed.input.deviceID == nil && (CameraCaptures.existing("test:input")?.holders ?? 0) == 0)
 
-        // With the setting on, Clear All clears it too.
-        store.editShow { $0.clearAllClearsVideoInput = true }
+        // Clear all and Clear to logo never take it down, from any route (F1, the menu, a command), even for a
+        // show saved when a setting could make them: operators keep the camera up through Clear All.
         live.perform(.playVideoInput(cam), source: "test")
-        live.perform(.clearAll, source: "test")
-        check("246.settingClears", live.videoInput == nil)
-        live.perform(.playVideoInput(cam), source: "test")
+        live.perform(KeyControl.clearKeys[122] ?? .next, source: "key")
+        check("246.clearAllKeepsIt", live.videoInput?.path == cam.path)
         live.perform(.clearToLogo, source: "test")
-        check("246.settingClearsToLogo", live.videoInput == nil)
-        live.perform(.clearAll, source: "test")
-        store.editShow { $0.clearAllClearsVideoInput = false }
+        check("246.clearToLogoKeepsIt", live.videoInput?.path == cam.path)
+        for cmd in ["clear all", "clear", "logo"] {
+            for a in CommandParser.parse(cmd) { live.perform(a, source: "test") }
+        }
+        check("246.clearCommandsKeepIt", live.videoInput?.path == cam.path)
+        let oldSetting = try? JSONDecoder().decode(ShowConfig.self, from: Data(#"{"clearAllClearsVideoInput": true}"#.utf8))
+        check("246.oldSettingLoads", oldSetting != nil)
+        check("246.noKeyClearsIt", !KeyControl.clearKeyMap.contains { $0.action == .clear(.videoInput) })
+        live.perform(.clear(.videoInput), source: "test")
 
         // A file asked onto the video input goes to the media layer, its only place.
         live.perform(.playVideoInput(color), source: "test")
@@ -1698,7 +1702,69 @@ enum BugfixSelfTest {
         let action = (try? JSONEncoder().encode(Action.playVideoInput(cam))).flatMap { try? JSONDecoder().decode(Action.self, from: $0) }
         check("246.actionSaves", action == .playVideoInput(cam))
 
-        store.editShow { $0.looks[li] = beforeLook; $0.clearAllClearsVideoInput = beforeSetting }
+        store.editShow { $0.looks[li] = beforeLook }
+    }
+
+    // The UX review's quick wins: ProPresenter 7's clear keys, Show mode's locked controls, the renamed words
+    // with the old ones still working, plain errors, and test copies that never open ports.
+    private static func quickWins(_ check: (String, Bool) -> Void) {
+        // Clear keys on ProPresenter 7's layout (its public "Keyboard Shortcuts in ProPresenter" article).
+        let keys = KeyControl.clearKeys
+        check("qw.keys.f1All", keys[122] == .clearAll)
+        check("qw.keys.f2Slide", keys[120] == .clear(.slide))
+        check("qw.keys.f3Media", keys[99] == .clear(.media))
+        check("qw.keys.f4Props", keys[118] == .clear(.props))
+        check("qw.keys.f5Audio", keys[96] == .stopAudio)
+        check("qw.keys.f6Messages", keys[97] == .clear(.messages))
+        check("qw.keys.f7Announcements", keys[98] == .clear(.announcements))
+        check("qw.keys.f12Logo", keys[111] == .clearToLogo)
+        check("qw.keys.count", keys.count == 8 && KeyControl.clearKeyMap.count == 8)
+        check("qw.keys.names", KeyControl.clearKeyMap.map(\.key) == ["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F12"])
+        check("qw.keys.buttonLabels", KeyControl.key(for: .clear(.messages)) == "F6" && KeyControl.key(for: .clearToLogo) == "F12"
+              && KeyControl.key(for: .stopAudio) == "F5" && KeyControl.key(for: .clear(.videoInput)) == nil)
+        // The hard rule: no clear key, Clear all included, ever takes the video input (camera) layer down.
+        check("qw.keys.neverVideoInput", !keys.values.contains(.clear(.videoInput)))
+        check("qw.keys.menuTitle", KeyControl.clearKeyMap.last?.menuTitle == "Clear to Logo")
+
+        // Test copies: any CUESCREENS_*TEST variable skips the control services and the connector.
+        check("qw.testCopy.named", AppLaunch.isTestCopy(["CUESCREENS_BUGFIXTEST": "/tmp/x.json"]))
+        check("qw.testCopy.anyNew", AppLaunch.isTestCopy(["CUESCREENS_SOMETHINGNEWTEST": "1"]))
+        check("qw.testCopy.snapshot", AppLaunch.isTestCopy(["CUESCREENS_SNAPSHOT": "/tmp/shots"]))
+        check("qw.testCopy.notLibrary", !AppLaunch.isTestCopy(["CUESCREENS_LIBRARY": "/tmp/lib", "HOME": "/Users/x"]))
+
+        // Show mode's standard locks the Look menu and the Outputs switch in place instead of hiding them.
+        check("qw.show.lookLocked", ShowProfile().state(.lookMenu) == .locked)
+        check("qw.show.outputsLocked", ShowProfile().state(.outputsSwitch) == .locked)
+        check("qw.show.screensStillHidden", ShowProfile().state(.screensButton) == .hidden)
+
+        // Props, everywhere on screen; the old word still works in commands, so Companion buttons keep working.
+        check("qw.props.titles", Layer.props.title == "Props" && UIState.Tool.props.rawValue == "Props" && ShowGate.overlays.title == "Props")
+        check("qw.props.clearAlias", CommandParser.parse("clear overlays") == [.clear(.props)] && CommandParser.parse("clear props") == [.clear(.props)]
+              && CommandParser.parse("clear overlay") == [.clear(.props)])
+        check("qw.props.layerAlias", AssistantTools.layer(named: "props") == .props && AssistantTools.layer(named: "overlays") == .props)
+        check("qw.props.helpKeys", HelpView.keyRows.contains { $0.0 == "F4" && $0.1.contains("props") }
+              && HelpView.keyRows.contains { $0.0 == "F12" } && HelpView.keyRows.contains { $0.0 == "Command M" && $0.1.contains("Minimize") })
+        check("qw.schedule.name", UIState.Bottom.clock.rawValue == "Schedule")
+
+        // One name for the design window.
+        check("qw.design.title", DesignWindow.title == "Looks, Themes and Stage" && SettingsView.Page.looks.title == DesignWindow.title)
+
+        // Plain errors, never the system's NWError text.
+        let inUse = PlainNetworkError.describe(NWError.posix(.EADDRINUSE), port: 57134)
+        check("qw.errors.portInUse", inUse.hasPrefix("Port 57134 is in use by another app") && !inUse.contains("NWError"))
+        check("qw.errors.refused", PlainNetworkError.describe(NWError.posix(.ECONNREFUSED)).contains("refused"))
+        check("qw.errors.posix", PlainNetworkError.describe(POSIXError(.EADDRINUSE), port: 8080).hasPrefix("Port 8080"))
+
+        // Setup, Video out: no card connected reads 0 cards, matching "No Blackmagic card found".
+        check("qw.hardware.none", VideoOutPage.cardsFound(devices: 0, layoutCards: 1) == 0)
+        check("qw.hardware.some", VideoOutPage.cardsFound(devices: 2, layoutCards: 1) == 1)
+
+        // The Font menu always names the font in use, the default face included.
+        check("qw.font.listed", TextStyleEditor.choices(for: "Figtree", families: ["Helvetica"]) == ["Figtree", "Helvetica"]
+              && TextStyleEditor.choices(for: "Helvetica", families: ["Helvetica"]) == ["Helvetica"])
+        check("qw.font.label", TextStyleEditor.label("Figtree", families: []) == "Figtree (default)"
+              && TextStyleEditor.label("Gone Sans", families: ["Helvetica"]) == "Gone Sans (not on this Mac)"
+              && TextStyleEditor.label("Helvetica", families: ["Helvetica"]) == "Helvetica")
     }
 
     // Section keys follow ProPresenter's layout and find one exact section each.
