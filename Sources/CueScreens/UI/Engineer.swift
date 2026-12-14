@@ -156,8 +156,9 @@ struct VideoOutPage: View {
         store.show.screens.compactMap { s in
             switch s.output {
             case .ndi(let name, let alpha):
+                let format = s.ndiOrientation
                 return Row(id: .screen(s.id), kind: "NDI", name: name, label: alpha ? "NDI send, with alpha" : "NDI send",
-                           feeds: [(s, "")], format: "\(s.width) × \(s.height)", status: s.enabled ? ("Sending", .good) : ("Screen off", .off))
+                           feeds: [(s, "")], format: "\(format.width) × \(format.height)", status: s.enabled ? ("Sending", .good) : ("Screen off", .off))
             case .display(let d):
                 let found = DisplayInfo.find(d) != nil
                 return Row(id: .screen(s.id), kind: "HDMI", name: DisplayInfo.find(d)?.name ?? DisplayInfo.name(of: d), label: "Display",
@@ -327,7 +328,8 @@ struct VideoOutPage: View {
                 // What the port is sending, small.
                 Group {
                     if let s = r.feeds.first?.0 {
-                        ScreenComposite(screenID: s.id).aspectRatio(16 / 9, contentMode: .fit)
+                        ScreenComposite(screenID: s.id)
+                            .aspectRatio(s.role == .stage ? s.previewAspect : 16 / 9, contentMode: .fit)
                     } else { Signal.surfaceSunken }
                 }
                 .frame(width: 52, height: 29).background(Signal.surfaceSunken)
@@ -368,7 +370,7 @@ struct PortInspector: View {
                 InspectorTitle(eyebrow: row.kind + " port", title: row.name)
                 if let s = row.feeds.first?.0 {
                     ScreenComposite(screenID: s.id)
-                        .aspectRatio(CGFloat(s.width) / CGFloat(max(1, s.height)), contentMode: .fit)
+                        .aspectRatio(s.previewAspect, contentMode: .fit)
                         .background(Signal.surfaceSunken)
                         .clipShape(RoundedRectangle(cornerRadius: Signal.rMD))
                         .overlay(alignment: .bottomLeading) { Text("What \(s.name) shows now").font(Signal.sans(10, .semibold)).padding(5).background(Signal.bg.opacity(0.8)).padding(6) }

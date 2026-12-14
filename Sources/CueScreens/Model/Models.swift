@@ -656,6 +656,7 @@ struct ScreenConfig: Codable, Hashable, Identifiable {
     var width: Int = 1920
     var height: Int = 1080
     var stageLayoutID: UUID? = nil
+    var stageNDIOrientation: StageOrientation? = nil
     var enabled: Bool = true
     var shape: ScreenShape? = nil        // region, mask and edge blend
     var lightsShare: String? = nil       // "words", or "off"; nil or "full" the whole picture (every screen is shared unless turned off)
@@ -663,6 +664,15 @@ struct ScreenConfig: Codable, Hashable, Identifiable {
     var canvasPart: CanvasPart? = nil    // which part of that canvas; nil is all of it
     var slideTransition: Transition? = nil   // this screen's own words fade (slide and announcement layers); wins over the show, presentation and slide
     var mediaTransition: Transition? = nil   // this screen's own media fade; nil follows the show, presentation and slide
+
+    var ndiOrientation: StageOrientation { role == .stage ? stageNDIOrientation ?? .landscape : .landscape }
+
+    var previewSize: CGSize {
+        if case .ndi = output, role == .stage { return ndiOrientation.size }
+        return CGSize(width: width, height: height)
+    }
+
+    var previewAspect: CGFloat { previewSize.width / max(1, previewSize.height) }
 }
 
 struct ScreenLook: Codable, Hashable {
@@ -781,11 +791,55 @@ struct StageItem: Codable, Hashable, Identifiable {
     }
 }
 
+enum StageOrientation: String, Codable, CaseIterable {
+    case landscape, portrait
+
+    var width: Int { self == .portrait ? 1080 : 1920 }
+    var height: Int { self == .portrait ? 1920 : 1080 }
+    var size: CGSize { CGSize(width: width, height: height) }
+    var aspect: CGFloat { size.width / size.height }
+    var title: String { "\(rawValue.capitalized) \(width) × \(height)" }
+}
+
 struct StageLayout: Codable, Hashable, Identifiable {
     var id = UUID()
     var name: String
     var background: RGBA = .black
     var items: [StageItem] = []
+    var orientation: StageOrientation? = nil
+
+    var canvasOrientation: StageOrientation { orientation ?? .landscape }
+    var size: CGSize { canvasOrientation.size }
+
+    /// Keep each item upright and its shape unchanged. Fit the group about the canvas centre
+    /// so a centred column stays centred even when it has labels to one side.
+    mutating func convert(to orientation: StageOrientation) {
+        guard orientation != canvasOrientation else { return }
+        let old = size, new = orientation.size
+        let halfWidth = items.reduce(1.0) { max($0, abs($1.box.x - old.width / 2), abs($1.box.x + $1.box.w - old.width / 2)) }
+        let halfHeight = items.reduce(1.0) { max($0, abs($1.box.y - old.height / 2), abs($1.box.y + $1.box.h - old.height / 2)) }
+        let scale = min(max(new.width / old.width, new.height / old.height),
+                        (new.width - 24) / (2 * halfWidth), (new.height - 24) / (2 * halfHeight))
+        var spacingX = max(scale, new.width / old.width)
+        var spacingY = max(scale, new.height / old.height)
+        for item in items {
+            let b = item.box
+            let dx = abs(b.rect.midX - old.width / 2), dy = abs(b.rect.midY - old.height / 2)
+            if dx > 0 { spacingX = min(spacingX, ((new.width - b.w * scale) / 2 - 12) / dx) }
+            if dy > 0 { spacingY = min(spacingY, ((new.height - b.h * scale) / 2 - 12) / dy) }
+        }
+        for i in items.indices {
+            let b = items[i].box
+            items[i].box = Box(x: new.width / 2 + (b.rect.midX - old.width / 2) * spacingX - b.w * scale / 2,
+                               y: new.height / 2 + (b.rect.midY - old.height / 2) * spacingY - b.h * scale / 2,
+                               w: b.w * scale, h: b.h * scale)
+            items[i].size *= scale
+            items[i].padding = (items[i].padding ?? 8) * scale
+            items[i].cornerRadius = items[i].cornerRadius.map { $0 * scale }
+            items[i].borderWidth = items[i].borderWidth.map { $0 * scale }
+        }
+        self.orientation = orientation
+    }
 }
 
 // MARK: - Props, messages, timers, macros

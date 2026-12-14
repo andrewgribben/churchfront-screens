@@ -184,13 +184,13 @@ enum Defaults {
         if s.looks.isEmpty { s.looks = [Look(name: "Service")] }
         if s.look(s.lookID) == nil { s.lookID = s.looks[0].id }
         if s.stageLayouts.isEmpty { s.stageLayouts = [stageLayout()] }
-        // A stage item that runs off the canvas clips its words (a Band layout with its current slide at x 40 and
-        // 1920 wide, test report): keep every box inside the 1920 by 1080 stage.
+        // A stage item that runs off its canvas clips its words. Keep its box inside the design.
         for li in s.stageLayouts.indices {
+            let width = Double(s.stageLayouts[li].size.width), height = Double(s.stageLayouts[li].size.height)
             for ii in s.stageLayouts[li].items.indices {
                 var b = s.stageLayouts[li].items[ii].box
-                b.x = min(max(0, b.x), canvasSize.width - 40); b.y = min(max(0, b.y), canvasSize.height - 40)
-                b.w = min(b.w, canvasSize.width - b.x); b.h = min(b.h, canvasSize.height - b.y)
+                b.x = min(max(0, b.x), width - 40); b.y = min(max(0, b.y), height - 40)
+                b.w = min(b.w, width - b.x); b.h = min(b.h, height - b.y)
                 if b != s.stageLayouts[li].items[ii].box { s.stageLayouts[li].items[ii].box = b }
             }
         }

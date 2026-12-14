@@ -9,7 +9,7 @@ import AppKit
 ///   - nothing paints where nothing is showing, so the result can be keyed;
 ///   - video theme backgrounds and a video logo are drawn as a still frame,
 ///     because `ImageRenderer` cannot draw an `AVPlayerLayer`.
-/// It is drawn on the 1920 by 1080 canvas; the renderer scales it.
+/// Audience content is drawn on the slide canvas. Stage content uses its layout's canvas.
 struct CompositeOverlay: View {
     var screenID: UUID
     /// False for the video outputs, which draw the media layer themselves so
@@ -21,7 +21,7 @@ struct CompositeOverlay: View {
     var body: some View {
         let screen = store.show.screens.first { $0.id == screenID }
         if screen?.role == .stage {
-            OverlayStage(layoutID: store.stageLayoutID(for: screen))
+            OverlayStage(layout: store.effectiveStageLayout(for: screen))
         } else {
             audience
         }
@@ -303,11 +303,9 @@ final class StillFrames {
 
 /// `StageComposite` for output, on the canvas without `CanvasFit`.
 struct OverlayStage: View {
-    var layoutID: UUID?
-    @State private var store = Store.shared
+    var layout: StageLayout
 
     var body: some View {
-        let layout = store.stageLayout(layoutID) ?? store.show.stageLayouts.first ?? Defaults.stageLayout()
         ZStack(alignment: .topLeading) {
             layout.background.color
             ForEach(layout.items) { item in
@@ -316,7 +314,7 @@ struct OverlayStage: View {
                     .position(x: item.box.x + item.box.w / 2, y: item.box.y + item.box.h / 2)
             }
         }
-        .frame(width: canvasSize.width, height: canvasSize.height, alignment: .topLeading)
+        .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
         .clipped()
         .compositingGroup()          // camera tiles cut through what's under them to the frames laid beneath
     }
