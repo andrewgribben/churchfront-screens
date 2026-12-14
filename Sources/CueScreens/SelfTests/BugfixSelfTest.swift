@@ -33,6 +33,7 @@ enum BugfixSelfTest {
             libraryLocation(check)
             songsWordsOnly(check)
             canvasHold(check)
+            recordingsFolder(check)
             vocalFollower(check)
             renameInPlace(check)
             await softLoops(check)
@@ -45,6 +46,7 @@ enum BugfixSelfTest {
             await streamLifecycle(check)
             await streamEncoding(check)
             audioChannels(check)
+            await recordingControls(check)
             r["failed"] = r.filter { ($0.value as? Bool) == false }.map(\.key).sorted()
             Store.shared.saveNow()
             if let d = try? JSONSerialization.data(withJSONObject: r, options: [.prettyPrinted, .sortedKeys]) {
@@ -171,6 +173,31 @@ enum BugfixSelfTest {
         check("10.clearMedia.keepsAudio", live.audio != nil)
         live.perform(.stopAudio, source: "test")
         check("10.stopAudio.stops", live.audio == nil)
+    }
+
+    /// Recordings go to the chosen folder; one that isn't there (an unplugged drive) is never made again in its place.
+    @MainActor private static func recordingsFolder(_ check: (String, Bool) -> Void) {
+        let fm = FileManager.default
+        let was = LibraryLocation.chosenRecordings
+        check("recordingsFolder.default", was != nil || LibraryLocation.recordingsFolder == LibraryLocation.defaultRecordingsFolder)
+        let tmp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("cs-rec-\(UUID().uuidString)")
+        try? fm.createDirectory(at: tmp, withIntermediateDirectories: true)
+        LibraryLocation.setRecordings(tmp)
+        check("recordingsFolder.chosen", LibraryLocation.recordingsFolder.path == tmp.path && !LibraryLocation.recordingsFolderMissing
+              && (try? LibraryLocation.recordingsFolderForRecording(ask: false))?.path == tmp.path)
+        let gone = tmp.appendingPathComponent("Unplugged Drive/Recordings")
+        LibraryLocation.setRecordings(gone)
+        check("recordingsFolder.missing", LibraryLocation.recordingsFolderMissing)
+        var threw = false
+        do { _ = try LibraryLocation.recordingsFolderForRecording(ask: false) } catch is LibraryLocation.RecordingsMissing { threw = true } catch {}
+        check("recordingsFolder.missingThrows", threw)
+        threw = false
+        do { try Broadcast.shared.startRecording(ask: false) } catch { threw = true }
+        check("recordingsFolder.noRecording", threw && !Broadcast.shared.recording && !fm.fileExists(atPath: gone.path))
+        LibraryLocation.setRecordings(nil)
+        check("recordingsFolder.backToDefault", LibraryLocation.chosenRecordings == nil && LibraryLocation.recordingsFolder == LibraryLocation.defaultRecordingsFolder)
+        if let was { UserDefaults.standard.set(was, forKey: LibraryLocation.recordingsKey) }
+        try? fm.removeItem(at: tmp)
     }
 
     // Bug 14: lenient decoders, and lists that skip only the bad entry.

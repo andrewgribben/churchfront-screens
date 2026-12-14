@@ -9,6 +9,9 @@ struct LibrarySettings: View {
     @State private var missing: [MediaCheck.Item] = []
     @State private var temporary: [MediaCheck.Item] = []
     @State private var note: String?
+    /// Read again after a change (the choice is kept in UserDefaults, which views don't watch).
+    @State private var recordings = LibraryLocation.recordingsFolder
+    @State private var recordingsMissing = LibraryLocation.recordingsFolderMissing
     var store = Store.shared
 
     private static let when: DateFormatter = {
@@ -32,6 +35,32 @@ struct LibrarySettings: View {
                 }
                 Text("Slides and settings live here. Pictures, videos and sounds stay where they are (your media folders) and are linked, so the library stays small. A library in a OneDrive or Dropbox folder is copied off this Mac too; open it on one Mac at a time (Churchfront Screens warns if another has it open).")
                     .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section("Recordings") {
+                LabeledContent("Folder") {
+                    Button(recordings.path) {
+                        if !recordingsMissing { NSWorkspace.shared.activateFileViewerSelecting([recordings]) }
+                    }.buttonStyle(.link)
+                }
+                if recordingsMissing {
+                    Label("That folder can't be found: its drive may be unplugged. Recording asks what to do, and never saves to this Mac instead without asking.", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(Signal.warning)
+                }
+                HStack {
+                    Button("Choose Recordings Folder…") {
+                        guard let folder = pickFolder("Choose where recordings are saved") else { return }
+                        LibraryLocation.setRecordings(folder)
+                        refreshRecordings()
+                    }
+                    if LibraryLocation.chosenRecordings != nil {
+                        Button("Use \(LibraryLocation.defaultRecordingsName)") { LibraryLocation.setRecordings(nil); refreshRecordings() }
+                    }
+                }
+                .disabled(Broadcast.shared.recording)
+                Text("Where Record saves its .mov files. Kept on this Mac, so each Mac can record to its own drive. A folder on an external drive that isn't plugged in when recording starts is asked about, like the library.")
+                    .font(.caption).foregroundStyle(.secondary)
+                RecordingOptions()
             }
 
             Section {
@@ -77,7 +106,7 @@ struct LibrarySettings: View {
             } header: { Text("Media" + (missing.isEmpty ? "" : ": \(missing.count) missing")) }
         }
         .formStyle(.grouped)
-        .onAppear { backups.refresh(); check() }
+        .onAppear { backups.refresh(); check(); refreshRecordings() }
         .confirmationDialog("Restore the backup from \(restoring.map { Self.when.string(from: $0.date) } ?? "")?",
                             isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }), presenting: restoring) { e in
             Button("Restore") {
@@ -159,6 +188,11 @@ struct LibrarySettings: View {
         ScreensEngineLink.relaunch()
     }
 
+    private func refreshRecordings() {
+        recordings = LibraryLocation.recordingsFolder
+        recordingsMissing = LibraryLocation.recordingsFolderMissing
+    }
+
     private func check() {
         missing = MediaCheck.missing()
         temporary = MediaCheck.temporary()
@@ -190,5 +224,24 @@ struct LibrarySettings: View {
             note = "Couldn't move it: \(error.localizedDescription)"
         }
         check()
+    }
+}
+
+/// Record when streaming, and the recording's quality: kept on this Mac, beside its recordings folder.
+struct RecordingOptions: View {
+    var b = Broadcast.shared
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { b.recordWithStream }, set: { b.recordWithStream = $0 })) {
+            Text("Record when streaming")
+            Text("Going live starts a recording too, and ending the stream stops it. A recording already running is left alone. If the stream drops, the recording keeps going.")
+        }
+        Picker(selection: Binding(get: { b.recordQuality }, set: { b.recordQuality = $0 })) {
+            ForEach(Broadcast.RecordQuality.allCases) { q in Text("\(q.rawValue): \(q.text)").tag(q) }
+        } label: {
+            Text("Recording quality")
+            Text(b.recordQuality.about + ". The stream has its own quality, set in Stream, Setup; this one is only the file on disk.")
+        }
+        .disabled(b.recording)
     }
 }

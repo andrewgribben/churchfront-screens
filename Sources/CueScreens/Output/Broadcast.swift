@@ -9,7 +9,8 @@ import QuartzCore
 /// frames a second, with sound from an audio input (the console's USB, Dante
 /// Virtual Soundcard, a capture card).
 ///
-/// Recording is built in (H.264 and AAC in a .mov, in ~/Movies/CueScreens).
+/// Recording is built in (H.264 and AAC in a .mov, in the folder and at the quality set in Settings, Library
+/// and Backups). It can start with the stream ("Record when streaming").
 /// Streaming sends the same picture to YouTube, Facebook, Resi or any RTMP
 /// address: encoded here (the hardware H.264 encoder and AAC, StreamEncoder) and
 /// sent on by ffmpeg (Homebrew's, or one placed beside the app) without
@@ -70,6 +71,46 @@ final class Broadcast {
         if let s = d.string(forKey: "broadcastDestination"), let v = Destination(rawValue: s) { return v }
         return (d.string(forKey: "broadcastCustomServer") ?? "").trimmingCharacters(in: .whitespaces).isEmpty ? .youtube : .custom
     }
+    // MARK: Recording settings (kept on this Mac, beside the recordings folder)
+
+    /// The recording's own size and bitrate. The stream has its own (Stream setup's preset and bitrate); the
+    /// two never share a setting. Each is H.264 from the same 1920 by 1080 picture.
+    enum RecordQuality: String, CaseIterable, Identifiable {
+        case high = "High", standard = "Standard", low = "Small"
+        var id: String { rawValue }
+        var width: Int { self == .low ? 1280 : 1920 }
+        var height: Int { self == .low ? 720 : 1080 }
+        var kbps: Int { switch self { case .high: 20_000; case .standard: 12_000; case .low: 5_000 } }
+        /// Picture and sound, roughly, for the operator.
+        var gigabytesPerHour: Double { Double(kbps + 192) * 1000 / 8 * 3600 / 1_000_000_000 }
+        var text: String { "\(height)p, \(kbps / 1000) Mbps, about " + String(format: "%.0f", gigabytesPerHour.rounded()) + " GB an hour" }
+        var about: String {
+            switch self {
+            case .high: "For editing afterwards or a big screen"
+            case .standard: "Full HD at the quality of a good YouTube upload"
+            case .low: "Smaller files, for an archive or a long day"
+            }
+        }
+        static func named(_ s: String) -> RecordQuality? {
+            let l = s.lowercased()
+            return allCases.first { $0.rawValue.lowercased() == l || $0.id.lowercased() == l }
+                ?? (["medium", "normal", "1080p"].contains(l) ? .standard : ["low", "720p"].contains(l) ? .low : ["best", "1080p high"].contains(l) ? .high : nil)
+        }
+    }
+    var recordQuality: RecordQuality = RecordQuality(rawValue: UserDefaults.standard.string(forKey: "recordQuality") ?? "") ?? .standard {
+        didSet { UserDefaults.standard.set(recordQuality.rawValue, forKey: "recordQuality") }
+    }
+    /// Start a recording whenever a stream starts, and stop it when the operator ends the stream. A recording
+    /// already running when the stream starts is left alone, and goes on after the stream ends.
+    var recordWithStream: Bool = UserDefaults.standard.bool(forKey: "recordWithStream") {
+        didSet { UserDefaults.standard.set(recordWithStream, forKey: "recordWithStream") }
+    }
+
+    /// What started the recording running now, so only that stops it by itself: the stream ending stops only
+    /// a recording the stream started.
+    enum RecordingStarter: String { case operatorOrControl = "operator", stream }
+    private(set) var recordingStarter: RecordingStarter?
+
     var customServer = UserDefaults.standard.string(forKey: "broadcastCustomServer") ?? "" {
         didSet { UserDefaults.standard.set(customServer, forKey: "broadcastCustomServer") }
     }
@@ -268,22 +309,26 @@ final class Broadcast {
         inputLevels = (-80, -80)
     }
 
-    func startRecording() throws {
+    /// `ask`: the operator is there to be asked about a recordings folder that can't be found. `starter`: what
+    /// started it, so the stream ending stops only a recording the stream started.
+    func startRecording(ask: Bool = true, by starter: RecordingStarter = .operatorOrControl) throws {
         guard !recording else { return }
+        // The folder first, so a missing drive doesn't leave the pipeline running for nothing.
+        let dir = try LibraryLocation.recordingsFolderForRecording(ask: ask)
         try ensurePipeline()
-        let dir = LibraryLocation.recordingsFolder
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH.mm.ss"
         let url = dir.appendingPathComponent("\(screen?.name ?? "Program") \(f.string(from: Date())).mov")
-        let r = try Recorder(url: url, withAudio: audio != nil)
+        let r = try Recorder(url: url, withAudio: audio != nil, quality: recordQuality, fps: enabled ? preset.fps : 30)
         recorder = r
         compositor?.add(r)
         audio?.add(r)
         recording = true
         recordingURL = url
         recordStarted = Date()
+        recordingStarter = starter
         lastError = nil
-        Live.shared.log("Recording \(screen?.name ?? "the program") to \(url.lastPathComponent)")
+        Live.shared.log("Recording \(screen?.name ?? "the program") to \(url.lastPathComponent)" + (starter == .stream ? " (with the stream)" : ""))
     }
 
     func stopRecording() {
@@ -292,6 +337,7 @@ final class Broadcast {
         audio?.remove(r)
         recorder = nil
         recording = false
+        recordingStarter = nil
         r.finish { url in
             Task { @MainActor in Live.shared.log("Saved \(url.lastPathComponent)") }
         }
@@ -340,13 +386,27 @@ final class Broadcast {
         streamStarted = Date()
         streamFailure = nil
         lastError = nil
-        Live.shared.log("Streaming \(screen?.name ?? "the program") to " + (enabled ? destinations.map(\.rawValue).sorted().joined(separator: ", ") : destination.rawValue))
+        Live.shared.log("Streaming \(screen?.name ?? "the program") to " + destinationText)
+        recordAlongside()
+    }
+
+    /// Where the stream goes, for the operator: "YouTube" or "Facebook, YouTube".
+    var destinationText: String { enabled ? destinations.map(\.rawValue).sorted().joined(separator: ", ") : destination.rawValue }
+
+    /// With "Record when streaming" on, a stream that starts starts a recording too, unless one is running.
+    private func recordAlongside() {
+        guard recordWithStream, !recording else { return }
+        do { try startRecording(ask: false, by: .stream) } catch {
+            lastError = "Streaming, but the recording didn't start: " + error.localizedDescription
+            Live.shared.log(lastError!)
+        }
     }
 
     /// The stream numbered `generation` failed: stops it if it is the one running now. An earlier stream's ffmpeg
     /// ending late once stopped the stream that replaced it about ten seconds after it started.
-    func streamFailed(_ message: String, generation: Int) {
+    func streamFailed(_ ffmpegMessage: String, generation: Int) {
         guard streaming, streamGeneration == generation else { return }
+        let message = Self.readableFailure(ffmpegMessage)
         lastError = message
         Live.shared.log("Stream: \(message)")
         stopStreaming(failed: message)
@@ -359,10 +419,56 @@ final class Broadcast {
     /// The number of the stream running now (or last run).
     var currentStreamGeneration: Int { streamGeneration }
 
-    /// The operator or the connector dismissed a failed stream's message.
+    /// ffmpeg's error output as a sentence for the operator: what happened, then ffmpeg's first error line.
+    static func readableFailure(_ ffmpeg: String) -> String {
+        let lines = ffmpeg.split(whereSeparator: \.isNewline).map { line -> String in
+            var l = String(line)
+            while l.hasPrefix("["), let r = l.range(of: "] ") { l = String(l[r.upperBound...]) }    // "[rtmp @ 0x...] "
+            return l.trimmingCharacters(in: .whitespaces)
+        }.filter { !$0.isEmpty }
+        let all = lines.joined(separator: " ").lowercased()
+        let what: String? = all.contains("broken pipe") || all.contains("connection reset") || all.contains("end of file")
+            ? "The connection to the stream server dropped."
+            : all.contains("connection refused") ? "The stream server refused the connection."
+            : all.contains("timed out") || all.contains("timeout") ? "The stream server didn't answer."
+            : all.contains("not found") || all.contains("unauthorized") || all.contains("forbidden") ? "The stream server turned the stream down; check the stream key."
+            : nil
+        let first = lines.first { l in ["error", "fail", "refused", "denied", "invalid", "broken", "cannot"].contains { l.lowercased().contains($0) } } ?? lines.last ?? ""
+        let detail = String(first.prefix(160))
+        guard let what else { return detail.isEmpty ? "ffmpeg stopped." : detail }
+        return detail.isEmpty ? what : what + " (" + detail + ")"
+    }
+
+    /// The operator dismissed a failed stream's message. A recording it started keeps going until stopped.
     func clearStreamFailure() { streamFailure = nil }
 
-    /// `failed`: why the stream stopped by itself, kept in `streamFailure`.
+    /// End the stream (End stream, the connector's stream_stop): stops it, or after it failed, clears the failure
+    /// and stops the recording it started, as ending it would have.
+    func endStream() {
+        if streaming { stopStreaming(); return }
+        guard streamFailure != nil else { return }
+        streamFailure = nil
+        if recordingStarter == .stream { stopRecording() }
+    }
+
+    /// Quitting: ends the stream and finishes the recording's file, waiting for it (up to 5 s), so a recording
+    /// running at quit is a whole, playable .mov.
+    func finishForQuit() {
+        if streaming { stopStreaming() }
+        guard recording, let r = recorder else { return }
+        compositor?.remove(r)
+        audio?.remove(r)
+        recorder = nil
+        recording = false
+        recordingStarter = nil
+        let done = DispatchSemaphore(value: 0)
+        r.finish { _ in done.signal() }
+        _ = done.wait(timeout: .now() + 5)
+        teardownIfIdle()
+    }
+
+    /// `failed`: why the stream stopped by itself, kept in `streamFailure`. A recording the stream started goes on
+    /// then (the room is still worth having on disk) and stops when the operator ends the stream or the recording.
     func stopStreaming(failed: String? = nil) {
         guard streaming, let s = streamer else { return }
         compositor?.remove(s)
@@ -371,6 +477,7 @@ final class Broadcast {
         streamer = nil
         streaming = false
         streamFailure = failed
+        if failed == nil, recordingStarter == .stream { stopRecording() }
         teardownIfIdle()
     }
 
@@ -392,13 +499,15 @@ final class Recorder: FrameSink, AudioSink, @unchecked Sendable {
     private var lastTime: CMTime = .invalid
     let url: URL
 
-    init(url: URL, withAudio: Bool) throws {
+    init(url: URL, withAudio: Bool, quality: Broadcast.RecordQuality = .standard, fps: Int = 30) throws {
         self.url = url
         writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        // Frames come at 1920 by 1080; a smaller size is scaled by the writer, the whole picture kept.
         video = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 1920, AVVideoHeightKey: 1080,
-            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 12_000_000, AVVideoExpectedSourceFrameRateKey: 30,
-                                              AVVideoMaxKeyFrameIntervalKey: 60],
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: quality.width, AVVideoHeightKey: quality.height,
+            AVVideoScalingModeKey: AVVideoScalingModeResizeAspect,
+            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: quality.kbps * 1000, AVVideoExpectedSourceFrameRateKey: fps,
+                                              AVVideoMaxKeyFrameIntervalKey: fps * 2],
         ])
         video.expectsMediaDataInRealTime = true
         adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: video, sourcePixelBufferAttributes: nil)
