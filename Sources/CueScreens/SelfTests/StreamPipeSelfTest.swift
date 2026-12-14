@@ -16,7 +16,7 @@ extension BugfixSelfTest {
         // /usr/bin/true stands in for an ffmpeg that exits at once, closing its end of the pipe.
         var failed = false
         guard let streamer = try? Streamer(ffmpeg: "/usr/bin/true", targets: ["rtmp://127.0.0.1:9/test"],
-                                           audioDevice: nil, onFail: { _ in failed = true }) else {
+                                           withSound: false, onFail: { _ in failed = true }) else {
             check("streamPipe.started", false); return
         }
         try? await Task.sleep(nanoseconds: 500_000_000)       // it has exited by now

@@ -25,6 +25,9 @@ struct BroadcastTool: View {
                 Spacer(minLength: 0)
                 OpenSettingsButton(title: "Change", page: .audio)
             }
+            if let id = b.audioDeviceID {
+                AudioChannelPicker(deviceID: id)
+            }
             if b.audioDeviceID != nil && (b.recording || b.streaming) {
                 LevelMeter(levels: b.inputLevels).frame(height: 12).help("The sound going into the recording or stream")
             }
@@ -95,7 +98,12 @@ enum BroadcastTools {
             Record or stream a screen (the Stream screen unless another is named). status; record_start and record_stop \
             (a .mov in Movies/Churchfront Screens); stream_start and stream_stop (YouTube, Facebook or a custom RTMP address, \
             with the stream key saved in Settings or the Record tab). Going live ends only when stream_stop is called. \
-            Start a stream only when the operator asks to go live.
+            Start a stream only when the operator asks to go live. destination sets where going live sends (in Broadcast \
+            mode too, where it becomes the one destination on). While streaming, status gives stream_stats (frames in, \
+            encoded and dropped, out_kbps) and audio_running (rate, seconds read, failed reads, peak dB). \
+            Sound: audio picks the input; audio_channels picks which of its channels both the recording and the stream \
+            take (status lists each input's channel count): a stereo pair as "13-14" (left 13, right 14) or "1,4", or \
+            mono as "mono 3" or "mono 3,4" (mixed into the middle). Saved with that input.
             """,
         "input_schema": ["type": "object", "properties": [
             "action": ["type": "string", "enum": ["status", "record_start", "record_stop", "stream_start", "stream_stop"]],
@@ -103,6 +111,7 @@ enum BroadcastTools {
             "destination": ["type": "string", "enum": ["YouTube", "Facebook", "Custom RTMP"]],
             "server": ["type": "string", "description": "RTMP address, for Custom RTMP"],
             "audio": ["type": "string", "description": "Audio input name, or none"],
+            "audio_channels": ["type": "string", "description": "Channels of the audio input: \"13-14\" (stereo pair), \"mono 3\" or \"mono 3,4\""],
         ], "required": ["action"]],
     ]]
 
@@ -119,7 +128,18 @@ enum BroadcastTools {
         }
         if let srv = input["server"] as? String { b.customServer = srv }
         if let a = input["audio"] as? String {
-            b.audioDeviceID = a.lowercased() == "none" ? nil : Broadcast.audioDevices.first { $0.localizedName.lowercased().contains(a.lowercased()) }?.uniqueID
+            if a.lowercased() == "none" { b.audioDeviceID = nil }
+            else if let d = Broadcast.audioDevices.first(where: { $0.localizedName.caseInsensitiveCompare(a) == .orderedSame })
+                        ?? Broadcast.audioDevices.first(where: { $0.localizedName.lowercased().contains(a.lowercased()) }) { b.audioDeviceID = d.uniqueID }
+            else { throw AssistantTools.ToolError(message: "No audio input called \(a). There are: \(Broadcast.audioDevices.map(\.localizedName).joined(separator: ", ")).") }
+        }
+        if let c = input["audio_channels"] as? String {
+            guard let id = b.audioDeviceID else { throw AssistantTools.ToolError(message: "Pick the audio input first (audio).") }
+            guard !b.recording && !b.streaming else { throw AssistantTools.ToolError(message: "Stop recording and streaming before changing the channels.") }
+            guard let p = AudioChannelPick.parse(c) else { throw AssistantTools.ToolError(message: "Give channels as 13-14, 1,4, mono 3 or mono 3,4.") }
+            let n = Broadcast.channelCount(id)
+            guard p.left <= n, p.right <= n else { throw AssistantTools.ToolError(message: "That input has \(n) channels.") }
+            b.channelPicks[id] = p
         }
         switch input["action"] as? String ?? "status" {
         case "record_start": try b.startRecording()
@@ -131,10 +151,22 @@ enum BroadcastTools {
         var d: [String: Any] = ["screen": b.screen?.name ?? "none", "recording": b.recording, "streaming": b.streaming,
                                 "destination": b.destination.rawValue, "stream_key_saved": b.hasStreamKey,
                                 "ffmpeg": Broadcast.ffmpeg ?? "not installed",
-                                "audio_inputs": Broadcast.audioDevices.map(\.localizedName)]
+                                "audio_inputs": Broadcast.audioDevices.map { d -> [String: Any] in
+                                    ["name": d.localizedName, "channels": Broadcast.channelCount(d.uniqueID),
+                                     "taking": b.channels(for: d.uniqueID).text, "chosen": d.uniqueID == b.audioDeviceID]
+                                }]
         if let u = b.recordingURL { d["recording_file"] = u.path }
         if let e = b.lastError { d["error"] = e }
         if let f = b.streamFailure { d["stream_failed"] = f }
+        if b.streaming {
+            var s = b.streamStats
+            s["out_kbps"] = Int(b.outKbps)
+            d["stream_stats"] = s
+        }
+        if let a = b.audioInfo {
+            d["audio_running"] = ["rate": Int(a.rate), "channels": a.channels, "seconds_read": Double(a.frames) / max(1, a.rate),
+                                  "failed_reads": a.failedReads, "peak_db": [Int(b.inputLevels.0), Int(b.inputLevels.1)]] as [String: Any]
+        }
         return Outcome(text: AssistantTools.json(d))
     }
 }

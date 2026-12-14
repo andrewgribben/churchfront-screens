@@ -43,6 +43,8 @@ enum BugfixSelfTest {
             await compatibility(check)
             await streamPipeGone(check)
             await streamLifecycle(check)
+            await streamEncoding(check)
+            audioChannels(check)
             r["failed"] = r.filter { ($0.value as? Bool) == false }.map(\.key).sorted()
             Store.shared.saveNow()
             if let d = try? JSONSerialization.data(withJSONObject: r, options: [.prettyPrinted, .sortedKeys]) {
