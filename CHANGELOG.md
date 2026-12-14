@@ -5,6 +5,17 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 
 ## Unreleased
 
+### Fixed
+- The Claude connector inside the app (Add to Claude) fell behind: `make_app.sh` packaged it only when no
+  `Connector/CueScreens.mcpb` was there, so an old one rode along with every later build, and its manifest's tools
+  list was written by hand (21 tools, six of them since moved under setup_tools, against 39 the app serves). Every app
+  build now packages a fresh connector: the relay just built, and a manifest whose tools come from the app itself
+  (`CueScreens --connector-tools`, the first sentence of each served description) and whose version is the app's.
+  `Tools/check_mcpb.sh` fails the build if the packaged tools or version differ from the app's or the relay isn't the
+  one just built (same Mach-O UUIDs), and the self-tests check the packaged manifest too. Settings, Connections shows
+  "Out of date" with an Update in Claude button when the connector Claude installed lists other tools or another
+  version. `build_release.sh` now signs the connector's relay through `make_app.sh`.
+
 ### Added
 - Help, Remote Commands (also Help's second tab, "help remote commands", and links in Settings, Control): how to
   connect Companion's ProPresenter module and the other ways in, with this library's ports; every text command a

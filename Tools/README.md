@@ -2,9 +2,10 @@
 
 | Script | What it does |
 |---|---|
-| `make_app.sh [debug\|release]` | Builds `Release/Churchfront Screens.app` (ad hoc signed). |
+| `make_app.sh [debug\|release]` | Builds `Release/Churchfront Screens.app` (ad hoc signed), with a freshly built Claude connector inside. |
 | `build_release.sh` | Builds, signs and notarizes a release, and packages the Claude connector. |
-| `make_mcpb.sh` | Packages the Claude connector (`cuescreens-mcp`) as an `.mcpb` bundle. |
+| `make_mcpb.sh [CueScreens binary]` | Packages the Claude connector as `Connector/CueScreens.mcpb`: a fresh `cuescreens-mcp` and a manifest whose tools (`CueScreens --connector-tools`) and version come from the app. `Connector/manifest.json` is the rest of the manifest. |
+| `check_mcpb.sh <mcpb> <CueScreens> <cuescreens-mcp>` | Fails if a packaged connector's tools or version differ from the app's, or its relay isn't that build. `make_mcpb.sh` runs it. |
 | `release.entitlements` | Entitlements for the signed release. |
 | `make_icons.swift` | Draws the app icon (`Resources/AppIcon.icns`, `Design/Icon/app-icon-1024.png`). |
 | `make_logo.swift` | Draws the Screens mark in each brand colour (`Design/Logo`). |

@@ -57,7 +57,8 @@ Run the regression self-tests with `Tools/dev/run_selftests.sh`. See [CONTRIBUTI
 The connector (`cuescreens-mcp`) is a small local server that forwards Claude's requests to the running app on the
 same Mac. It never talks to other computers.
 
-- **Claude desktop:** `Tools/make_mcpb.sh` builds `Connector/CueScreens.mcpb`. Open it to install the extension.
+- **Claude desktop:** every app build packages `Connector/CueScreens.mcpb` (or run `Tools/make_mcpb.sh`) and puts it in the
+  app for Settings, Connections, Add to Claude. Open it to install the extension.
 - **Claude Code or another MCP client:** build it with `swift build -c release --product cuescreens-mcp` and add the
   binary as a stdio server named `churchfront-screens`.
 
