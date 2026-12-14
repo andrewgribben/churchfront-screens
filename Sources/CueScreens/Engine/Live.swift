@@ -230,8 +230,9 @@ final class Live {
         case .clearAll:
             runGeneration += 1                  // macros and slide actions already running stop
             mediaTransitionNow = clearFade
+            // Never the video input layer: a camera stays up through Clear All, as ProPresenter operators set theirs.
+            // Its own clear (clear input) takes it down.
             clearSlide(); clearAnnouncement(); stopMedia(); stopAudio()
-            if store.show.clearAllClearsVideoInput { stopVideoInput() }
             props = []; message = nil; logo = false; canvasMedia = [:]
             TestPatterns.shared.clear()
         case .clear(let layer):
@@ -247,9 +248,8 @@ final class Live {
             runGeneration += 1
             mediaTransitionNow = clearFade
             clearSlide(); clearAnnouncement(); stopMedia(); props = []; message = nil
-            // The logo is on the media layer, over the video input: it stays running under the logo (and shows
-            // when the logo is cleared) unless the show has Clear All take it down too.
-            if store.show.clearAllClearsVideoInput { stopVideoInput() }
+            // The logo is on the media layer, over the video input: the camera keeps running under the logo
+            // and shows again when the logo is cleared.
             logo = store.show.logo != nil
         case .setLook(let id):
             // A look sets the stage layouts again: a slide's stage layout lasts until the next look.

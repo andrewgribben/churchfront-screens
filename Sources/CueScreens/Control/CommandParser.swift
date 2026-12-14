@@ -11,7 +11,7 @@ import Foundation
 ///     camera [name] | ndi [source]           (a live source on the video input layer; add "on media" for the media layer)
 ///     window <app>                           (another app's window on the media layer; add "on input" for the video input layer)
 ///     clear input                            (the video input layer; also "clear video input", "clear camera")
-///     look <name> (or mode)   macro <name>   overlay <name> (or prop, toggles)
+///     look <name> (or mode)   macro <name>   prop <name> (or overlay, the old word; toggles)
 ///     message <name> key=value;key=value     (one token: message <name> <value>)
 ///     hide message | hide stage
 ///     stage <text>
@@ -215,13 +215,13 @@ enum CommandParser {
                     switch mode {
                     case .operate:
                         ui.mode = .operate
-                        if page == "clock" { ui.clockPanel = true }
+                        if page == "clock" || page == "schedule" { ui.clockPanel = true }
                     case .program:
                         ui.mode = .program
                         switch page {
                         case "slides": ui.sidebar = .playlists; ui.inspector = .slide
                         case "macros": ui.sidebar = .playlists; ui.bottom = .macros; ui.browserOff = false; ui.inspector = .macro
-                        case "clock": ui.sidebar = .playlists; ui.bottom = .clock; ui.browserOff = false
+                        case "clock", "schedule": ui.sidebar = .playlists; ui.bottom = .clock; ui.browserOff = false
                         case "tools", "screens": ui.sidebar = .playlists; ui.inspector = .tools
                         default:
                             if let m = UIState.SidebarMode.allCases.first(where: { $0.rawValue.lowercased() == page }) { ui.sidebar = m }

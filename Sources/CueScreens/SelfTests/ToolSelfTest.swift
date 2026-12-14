@@ -219,10 +219,9 @@ enum ToolSelfTest {
             var views: [(String, AnyView)] = only == "screens" ? [("screens", AnyView(ScreenSetupView()))]
                 : only == "library" ? [("library-settings", AnyView(LibrarySettings())), ("settings-all", AnyView(SettingsView()))] : [
                 ("library-settings", AnyView(LibrarySettings())),
-                ("connections-settings", AnyView(ConnectionsSettings())), ("modes-settings", AnyView(LooksSettings())),
-                ("themes", AnyView(ThemesSettings())), ("stage", AnyView(StageSettings())), ("macros-settings", AnyView(MacrosSettings())),
+                ("connections-settings", AnyView(ConnectionsSettings())), ("macros-settings", AnyView(MacrosSettings())),
                 ("items", AnyView(ItemsSettings())), ("general", AnyView(GeneralSettings())), ("screens", AnyView(ScreenSetupView())),
-                ("modes-sheet", AnyView(ModesEditorSheet())), ("new-song", AnyView(NewSongSheet())), ("new-song-words", AnyView(NewSongSheet(startOnWords: true))), ("macros-tool", AnyView(ScrollView { MacrosTool() })),
+                ("new-song", AnyView(NewSongSheet())), ("new-song-words", AnyView(NewSongSheet(startOnWords: true))), ("macros-tool", AnyView(ScrollView { MacrosTool() })),
                 ("settings-all", AnyView(SettingsView())), ("main", AnyView(MainView())),
             ]
             if let m = store.show.macros.first { views.append(("macro-sheet", AnyView(MacroEditorSheet(macroID: m.id)))) }

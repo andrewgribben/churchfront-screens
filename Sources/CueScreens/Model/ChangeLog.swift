@@ -33,7 +33,7 @@ struct ChangeEntry: Identifiable {
         case "playlists", "playlistFolders": "the service order"
         case "timers": "timers"
         case "messages": "messages"
-        case "props", "propCollections": "overlays"
+        case "props", "propCollections": "props"
         case "stageLayouts": "stage layouts"
         case "screens", "canvases": "screens"
         case "audioPlaylists": "music playlists"

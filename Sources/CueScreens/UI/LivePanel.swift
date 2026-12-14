@@ -91,10 +91,10 @@ struct PropsTool: View {
     @State private var dropping = false
     var body: some View {
         let current = store.show.propCollections.first { $0.id == collection }
-        CollectionBar(noun: "overlays", path: \.propCollections, selected: $collection).padding(.bottom, 6)
+        CollectionBar(noun: "props", path: \.propCollections, selected: $collection).padding(.bottom, 6)
         PropGrid(collection: current)
         if !store.show.props.isEmpty { dragHint.padding(.top, 6) }
-        Text("Drop a picture or video here to make it an overlay.")
+        Text("Drop a picture or video here to make it a prop.")
             .font(Signal.sans(11)).foregroundStyle(dropping ? Signal.ink : Signal.inkSubtle)
             .frame(maxWidth: .infinity, minHeight: 36)
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(dropping ? Brand.refresh : Signal.line, style: StrokeStyle(lineWidth: dropping ? 2 : 1, dash: [4])))
@@ -149,7 +149,7 @@ struct PropGrid: View {
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(on ? Brand.refresh : .clear, lineWidth: 2))
                 }
                 .buttonStyle(.plain)
-                .help(on ? "Showing now. Click to take this overlay off the screens" : "Show this overlay on the screens")
+                .help(on ? "Showing now. Click to take this prop off the screens" : "Show this prop on the screens")
                 .contextMenu { CollectionMembership(path: \.propCollections, itemID: p.id) }
                 .slideCommand(SlideCommand(title: p.name, actions: [.toggleProp(p.id)]))
             }
@@ -350,7 +350,7 @@ struct ClearPanel: View {
             clearButton("Media", "film", .clear(.media), on: live.media != nil)
             clearButton("Announce", "megaphone", .clear(.announcements), on: live.announcement != nil)
             clearButton("Input", "video", .clear(.videoInput), on: live.videoInput != nil)
-            clearButton("Overlays", "square.on.square", .clear(.props), on: !live.props.isEmpty)
+            clearButton("Props", "square.on.square", .clear(.props), on: !live.props.isEmpty)
             clearButton("Messages", "text.bubble", .clear(.messages), on: live.message != nil)
             clearButton("To logo", "seal", .clearToLogo, on: live.logo)
             clearButton("Audio", "speaker.wave.2", .stopAudio, on: AudioDeck.shared.playing != nil)   // fades the music out
@@ -379,13 +379,12 @@ struct ClearPanel: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(Store.shared.show.clearAllClearsVideoInput ? "Clear every layer on every screen" : "Clear every layer on every screen except the video input (Settings can change that)")
+        .help("Clear every layer on every screen except the video input (F1)")
         .slideCommand(SlideCommand(title: "Clear all", actions: [.clearAll]))
     }
 
     private var anythingLive: Bool {
         live.slide != nil || live.media != nil || live.announcement != nil || !live.props.isEmpty || live.message != nil
-            || (Store.shared.show.clearAllClearsVideoInput && live.videoInput != nil)
     }
 
     private func clearButton(_ title: String, _ icon: String, _ action: Action, on: Bool) -> some View {
@@ -526,7 +525,7 @@ struct OperatorPanel: View {
             VStack(alignment: .leading, spacing: 6) {
                 Button { toggleFold(Self.overlaysFold) } label: {
                     HStack(spacing: 6) {
-                        Caps("Overlays")
+                        Caps("Props")
                         if up > 0 {
                             Text("\(up) on").font(Signal.sans(10, .semibold)).foregroundStyle(Brand.refresh)
                         }
@@ -537,14 +536,14 @@ struct OperatorPanel: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).help(isFolded ? "Show the overlays" : "Fold the overlays away")
+                .buttonStyle(.plain).help(isFolded ? "Show the props" : "Fold the props away")
                 if !isFolded {
                     if props.isEmpty {
-                        Text("No overlays yet. Make them in Edit mode's Overlays tab.")
+                        Text("No props yet. Make them in Edit mode's Props tab.")
                             .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle)
                     } else {
                         if !store.show.propCollections.isEmpty {
-                            CollectionBar(noun: "overlays", path: \.propCollections, selected: $propCollection)
+                            CollectionBar(noun: "props", path: \.propCollections, selected: $propCollection)
                         }
                         PropGrid(collection: current, minimum: width < 250 ? 180 : 110)
                     }
@@ -717,35 +716,6 @@ struct MacroTile: View {
 
 struct IDBox: Identifiable { var id: UUID }
 
-/// In words, what each screen shows in a look.
-struct ModeSummary: View {
-    var look: Look
-    var store = Store.shared
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            ForEach(store.show.screens.filter { $0.role == .audience && $0.enabled }) { screen in
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(screen.name).font(Signal.sans(11, .semibold)).frame(width: 96, alignment: .leading).lineLimit(1)
-                    Text(Self.describe(look.look(for: screen.id))).font(Signal.sans(11)).foregroundStyle(Signal.inkMuted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-        .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 6).stroke(Brand.line))
-    }
-
-    @MainActor static func describe(_ sl: ScreenLook) -> String {
-        var parts: [String]
-        if sl.layers.count == Layer.allCases.count { parts = ["Everything"] }
-        else if sl.layers.isEmpty { parts = ["Nothing (black)"] }
-        else { parts = Layer.allCases.filter { sl.layers.contains($0) }.map(\.title) }
-        if let t = Store.shared.theme(sl.themeID) { parts.append("words as \(t.name)") }
-        return parts.joined(separator: ", ")
-    }
-}
-
 /// Edit one macro: its name, color and commands. Commands drag in from the
 /// panels the same way they drag onto slides.
 struct MacroEditorSheet: View {
@@ -767,9 +737,9 @@ struct MacroEditorSheet: View {
                     TextField("Name", text: m.name).textFieldStyle(.roundedBorder).font(Signal.sans(15, .semibold)).frame(maxWidth: 320)
                     ColorPicker("Color", selection: Binding(get: { m.wrappedValue.color.color }, set: { m.wrappedValue.color = RGBA($0) }))
                     Spacer()
-                    Button("Run it now") { Live.shared.perform(.macro(macroID)) }
+                    Button("Run now (goes live)") { Live.shared.perform(.macro(macroID)) }
                 }
-                Text("It runs these in order. Add one with Add action, or drag a timer, overlay, message, look or command here from the panel.")
+                Text("It runs these in order. Add one with Add action, or drag a timer, prop, message, look or command here from the panel.")
                     .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
                 ScrollView {
                     ActionListEditor(actions: m.actions).padding(.vertical, 4)
@@ -793,23 +763,6 @@ struct MacroEditorSheet: View {
             }
         }
         .padding(20).frame(width: 640, height: 520)
-    }
-}
-
-/// Looks, explained where they're edited.
-struct ModesEditorSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Looks").font(Signal.sans(18, .bold))
-            Text("A look is one switch for every screen at once. For each screen it says which layers show and, if you like, a theme that redraws the words (a lower third on the stream). Typical: Pre-service shows announcements and walk-in media; Service shows everything in the room and only the words on the stream; Lyrics only hides the media.")
-                .font(Signal.sans(12)).foregroundStyle(Signal.inkMuted).fixedSize(horizontal: false, vertical: true)
-            Text("Layers, bottom to top: Media (backgrounds, video, cameras), Slide (the words), Announcements, Overlays (logos, bugs), Messages (nursery calls and the like).")
-                .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
-            LooksSettings()
-            HStack { Spacer(); Button("Done") { dismiss() }.keyboardShortcut(.defaultAction) }
-        }
-        .padding(20).frame(width: 940, height: 600)
     }
 }
 

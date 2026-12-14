@@ -23,7 +23,7 @@ struct CueScreensApp: App {
             MainView()
                 .connectorConfirmations()   // claude asks before deleting
                 .preferredColorScheme(.dark)
-                .frame(minWidth: 1180, minHeight: 720)
+                .frame(minWidth: MainView.minWidth, minHeight: 720)
         }
         .defaultSize(width: 1680, height: 930)
         .windowStyle(.hiddenTitleBar)
@@ -37,7 +37,7 @@ struct CueScreensApp: App {
         .defaultSize(width: 1040, height: 820)
 
         // Looks, Themes and Stage, side by side in their own window.
-        Window("Looks, Themes and Stage", id: "design") {
+        Window(DesignWindow.title, id: "design") {
             DesignView()
                 .preferredColorScheme(.dark)
                 .frame(minWidth: 980, minHeight: 620)
@@ -123,7 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if live.videoInput != nil { showing.append("a video input") }
             if live.media != nil { showing.append("media") }
             if live.audio != nil { showing.append("music") }
-            if !live.props.isEmpty { showing.append("overlays") }
+            if !live.props.isEmpty { showing.append("props") }
             if live.message != nil { showing.append("a message") }
             let b = Broadcast.shared
             let broadcast = b.streaming && b.recording ? " The stream ends, and the recording stops and is saved."
@@ -297,15 +297,37 @@ final class KeyControl {
         }
     }
 
-    /// F1 to F6, handled before anything else in `handle`.
-    static let clearKeys: [UInt16: Action] = [
-        122: .clearAll,             // F1
-        120: .clear(.slide),        // F2
-        99: .clear(.media),         // F3
-        118: .clear(.props),        // F4
-        96: .clear(.messages),      // F5
-        97: .clearToLogo,           // F6
+    /// One clear key: the key's name as printed on the keyboard, its key code, and what it clears.
+    struct ClearKey {
+        let key: String
+        let code: UInt16
+        let action: Action
+        let title: String
+        /// The title in the menu bar's title case: "Clear to Logo".
+        var menuTitle: String {
+            title.split(separator: " ").map { $0 == "to" ? String($0) : $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
+        }
+    }
+
+    /// The clear keys, on the layout ProPresenter 7 documents in its public "Keyboard Shortcuts in ProPresenter"
+    /// article (support.renewedvision.com/hc/en-us/articles/360042123293), so a trained operator's hands already
+    /// know them. None of them touches the video input layer: a camera stays up through Clear all.
+    nonisolated static let clearKeyMap: [ClearKey] = [
+        ClearKey(key: "F1", code: 122, action: .clearAll, title: "Clear all"),
+        ClearKey(key: "F2", code: 120, action: .clear(.slide), title: "Clear slide"),
+        ClearKey(key: "F3", code: 99, action: .clear(.media), title: "Clear media"),
+        ClearKey(key: "F4", code: 118, action: .clear(.props), title: "Clear props"),
+        ClearKey(key: "F5", code: 96, action: .stopAudio, title: "Clear audio"),
+        ClearKey(key: "F6", code: 97, action: .clear(.messages), title: "Clear messages"),
+        ClearKey(key: "F7", code: 98, action: .clear(.announcements), title: "Clear announcements"),
+        ClearKey(key: "F12", code: 111, action: .clearToLogo, title: "Clear to logo"),
     ]
+
+    /// The clear keys by key code, handled before anything else in `handle`.
+    nonisolated static let clearKeys: [UInt16: Action] = Dictionary(uniqueKeysWithValues: clearKeyMap.map { ($0.code, $0.action) })
+
+    /// The key that does this clear, for printing on its button: "F6".
+    nonisolated static func key(for action: Action) -> String? { clearKeyMap.first { $0.action == action }?.key }
 }
 
 struct CueScreensCommands: Commands {
@@ -356,7 +378,7 @@ struct CueScreensCommands: Commands {
         CommandGroup(after: .sidebar) {
             ShowModeMenuItem()
             Button("Customize Show Mode...") { UIState.shared.customizeShowMode() }
-            Button("Looks, Themes and Stage...") { DesignWindow.open() }
+            Button(DesignWindow.title + "...") { DesignWindow.open() }
                 .keyboardShortcut("l", modifiers: [.command, .shift])
             Button(UIState.shared.monitorsOff ? "Show Program and Next" : "Hide Program and Next") { UIState.shared.monitorsOff.toggle() }
                 .keyboardShortcut("p", modifiers: [.command, .option])
@@ -387,9 +409,13 @@ struct CueScreensCommands: Commands {
             Button("Next Item") { Live.shared.perform(.nextItem) }.keyboardShortcut(.downArrow, modifiers: [.command])
             Button("Previous Item") { Live.shared.perform(.previousItem) }.keyboardShortcut(.upArrow, modifiers: [.command])
             Divider()
-            Button("Clear All") { Live.shared.perform(.clearAll) }
+            Button("Clear All (F1)") { Live.shared.perform(.clearAll, source: "menu") }
                 .keyboardShortcut(.delete, modifiers: [.command, .shift])     // F1 too, from anywhere
-            Button("Clear to Logo") { Live.shared.perform(.clearToLogo) }
+            // The other clears, each named with its F-key (the menu can't take an F-key as its shortcut and
+            // still let KeyControl handle it first, so the key is in the title).
+            ForEach(KeyControl.clearKeyMap.dropFirst(), id: \.code) { k in
+                Button("\(k.menuTitle) (\(k.key))") { Live.shared.perform(k.action, source: "menu") }
+            }
         }
     }
 }
@@ -399,15 +425,17 @@ struct CueScreensCommands: Commands {
 @MainActor
 enum AppLaunch {
     static func startServices() {
-        // The engine test is a second copy of the app: no ports, no connector. So are the library
-        // test and CUESCREENS_GUITEST, a copy to drive by hand beside the operator's own.
-        let env = ProcessInfo.processInfo.environment
-        guard env["CUESCREENS_ENGINETEST"] == nil, env["CUESCREENS_MACKEYSTEST"] == nil, env["CUESCREENS_BUILDSTEST"] == nil,
-              env["CUESCREENS_LIBRARYTEST"] == nil, env["CUESCREENS_GUITEST"] == nil,
-              env["CUESCREENS_BUNDLETEST"] == nil,
-              env["CUESCREENS_FULLSCREENTEST"] == nil else { return }
+        // Any test copy (CUESCREENS_ENGINETEST, CUESCREENS_GUITEST and every other CUESCREENS_*TEST) is a
+        // second copy of the app beside the operator's own: no ports, no connector.
+        guard !isTestCopy(ProcessInfo.processInfo.environment) else { return }
         ControlServicesHook.start()
         MCPBridge.shared.start()
+    }
+
+    /// True when the environment names any CUESCREENS_*TEST variable, or CUESCREENS_SNAPSHOT (the same rule as
+    /// `TestCopy` uses for the keychain).
+    nonisolated static func isTestCopy(_ env: [String: String]) -> Bool {
+        env.keys.contains { ($0.hasPrefix("CUESCREENS_") && $0.hasSuffix("TEST")) || $0 == "CUESCREENS_SNAPSHOT" }
     }
 }
 
@@ -415,7 +443,8 @@ enum AppLaunch {
 struct ShowModeMenuItem: View {
     var ui = UIState.shared
     var body: some View {
-        // The four modes, Control-Command-1 to 4 (Command-1 is Show or Hide Screens). Command-M still flips Show and Edit.
+        // The four modes, Control-Command-1 to 4 (Command-1 is Show or Hide Screens). Command-M is the Mac's
+        // Minimize, as in every other app, so the switch below has no key of its own.
         ForEach(UIState.Mode.visible) { m in
             Button(m.rawValue) { ui.mode = m }
                 .keyboardShortcut(KeyEquivalent(Character(String(m.number))), modifiers: [.command, .control])
@@ -423,27 +452,28 @@ struct ShowModeMenuItem: View {
         Button(ui.showMode ? "Switch to Edit" : "Switch to Show") {
             Live.shared.perform(.showMode(!ui.showMode), source: "menu")
         }
-        .keyboardShortcut("m")
     }
 }
 
 /// Help > CueScreens Help: the keys an operator uses and where to ask.
 struct HelpView: View {
-    private let keys: [(String, String)] = [
+    private var keys: [(String, String)] { Self.keyRows }
+    @MainActor static let keyRows: [(String, String)] = [
         ("Right Arrow, Down Arrow, Space", "Next slide"),
         ("Left Arrow, Up Arrow", "Previous slide"),
         ("Command Down Arrow, Command Up Arrow", "Next or previous playlist item"),
-    ] + SectionHotkeys.helpRows + [
-        ("F1", "Clear all"),
-        ("F2 to F5", "Clear slide, media, overlays, messages"),
-        ("F6", "Clear to logo (choose the logo in Settings, General)"),
+    ] + SectionHotkeys.helpRows + KeyControl.clearKeyMap.map { k in
+        (k.key, k.action == .clearToLogo ? "Clear to logo (choose the logo in Settings, General)"
+            : k.action == .clearAll ? "Clear all (the video input, such as a camera, stays up)" : k.title)
+    } + [
         ("Command 1", "Hide or show every output"),
         ("Command Z, Shift Command Z", "Undo and redo: in a text box, the slide editor, or the library (a deleted song, a playlist change)"),
         ("Command C, X, V, D", "Copy, cut, paste or duplicate the selected slide"),
         ("Delete", "Delete the selected slide (Command Z brings it back)"),
         ("Command F", "Search the library"),
         ("Double click the top bar", "Zoom the window, as System Settings, Desktop and Dock says"),
-        ("Command M", "Switch between Show mode and Edit mode"),
+        ("Control Command 1 to 4", "Show, Edit, Stream or Setup mode"),
+        ("Command M", "Minimize the window"),
         ("Command Comma", "Settings"),
     ]
     var body: some View {

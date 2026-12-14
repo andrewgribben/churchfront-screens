@@ -12,7 +12,7 @@ struct BroadcastWorkspace: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            PageNav(title: "Stream", footnote: b.enabled ? nil : "Stream is off on this Mac. Turn it on in Setup, Video in.") {
+            PageNav(title: "Stream", footnote: b.enabled ? nil : "Streaming is off.") {
                 NavRow(icon: "dot.radiowaves.left.and.right", title: "Live", selected: ui.broadcastPage == .live) { ui.broadcastPage = .live }
                 NavRow(icon: "slider.horizontal.3", title: "Setup", selected: ui.broadcastPage == .setup) { ui.broadcastPage = .setup }
                 NavRow(icon: "film", title: "Recordings", selected: false) { revealRecordings() }
@@ -155,7 +155,7 @@ struct BroadcastLivePage: View {
                 .toggleStyle(.switch).controlSize(.small).font(Signal.sans(12))
             }
             if store.show.props.isEmpty {
-                Text("No overlays yet. Make lower thirds and a logo bug as overlays in Edit.").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
+                Text("No props yet. Make lower thirds and a logo bug as props in Edit.").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
             }
             ForEach(store.show.props) { p in
                 let up = live.props.contains(p.id)
@@ -228,7 +228,7 @@ struct BroadcastSetupPage: View {
         HStack(spacing: 8) {
             flowCard("1 · In", b.input?.name ?? "No input yet", b.input == nil ? "Pick a camera, capture card or NDI source." : "Under the graphics on the stream screen.")
             arrow
-            flowCard("2 · Graphics", b.streamScreen.map { "\($0.name), look \(store.currentLook.name)" } ?? "No stream screen", "Lower thirds and overlays come from the screen's look, set in Edit.")
+            flowCard("2 · Graphics", b.streamScreen.map { "\($0.name), look \(store.currentLook.name)" } ?? "No stream screen", "Lower thirds and props come from the screen's look, set in Edit.")
             arrow
             flowCard("3 · Encode", "\(b.preset.rawValue) · \(b.bitrateKbps / 1000) Mbps", "H.264 on the Mac's hardware encoder.")
             arrow

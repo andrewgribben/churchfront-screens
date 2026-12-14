@@ -214,9 +214,9 @@ struct ClockStrip: View {
         Button { ui.clockPanel.toggle() } label: {
             HStack(spacing: 12) {
                 Image(systemName: "clock").font(.system(size: 12)).foregroundStyle(Signal.accent)
-                Text("BY THE CLOCK").font(Signal.sans(10, .bold)).tracking(1.2).foregroundStyle(Signal.accent)
+                Text("SCHEDULE").font(Signal.sans(10, .bold)).tracking(1.2).foregroundStyle(Signal.accent)
                 if running.isEmpty && next == nil {
-                    Text("Nothing runs by itself right now").font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle)
+                    Text("Nothing scheduled").font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle)
                 }
                 ForEach(Array(running.prefix(2).enumerated()), id: \.element.id) { i, item in
                     if i > 0 { Rectangle().fill(Signal.line).frame(width: 1, height: 16) }
@@ -270,7 +270,7 @@ struct ClockPanel: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if items.isEmpty {
-                        EmptyNote(text: "Nothing runs by the clock yet. Countdowns with cues (at 1:00 left, put up the final minute), slides that move on by themselves, music and Playback-timed songs show here.")
+                        EmptyNote(text: "Nothing scheduled yet. Countdowns with cues (at 1:00 left, put up the final minute), slides that move on by themselves, music and Playback-timed songs show here.")
                     }
                     ForEach(ClockItem.Group.allCases, id: \.self) { g in
                         let rows = items.filter { $0.group == g }

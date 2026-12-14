@@ -8,6 +8,8 @@ import SwiftUI
 ///   bottom:    the service order, and the media bin
 ///   right:     the inspector: outputs, layers, timers, messages, props, macros, stage
 struct MainView: View {
+    /// The operator window's smallest width: the top bar keeps both ends whole down to here, in every mode.
+    static let minWidth: CGFloat = 1180
     @Bindable var ui = UIState.shared
     var store = Store.shared
     @Environment(\.openWindow) private var openWindow
@@ -18,6 +20,8 @@ struct MainView: View {
             Hairline()
             // A scheduled go-live counting down (or one that couldn't happen), in every mode.
             GoLiveWarning()
+            // Outputs off (Command 1 or the Outputs switch) blanks every screen: say so across the window.
+            OutputsOffBanner()
             // What runs by itself, in reach everywhere but Engineer (which is only the I/O).
             if ui.mode != .engineer && !ui.customizingShow { ClockStrip() }
             CustomizeShowBanner()
@@ -154,7 +158,7 @@ struct Toolbar: View {
                 Button(l.name) { live.perform(.setLook(l.id)) }
             }
             Divider()
-            Button("Edit looks, themes and stage…") { DesignWindow.open(.look(nil)) }
+            Button(DesignWindow.title + "…") { DesignWindow.open(.look(nil)) }
         } label: {
             HStack(spacing: 5) {
                 Caps("Look")
@@ -172,7 +176,7 @@ struct Toolbar: View {
             paneButton("list.bullet.rectangle", on: ui.serviceVisible, help: ui.serviceOff ? "Show the service (Command Option 1)" : "Hide the service (Command Option 1)") { ui.serviceOff.toggle() }
             if ui.mode == .program {
                 paneButton("square.grid.2x2", on: ui.browserVisible && ui.bottom == .macros, help: "Macros: drag one onto a slide") { ui.toggleBrowser(.macros) }
-                paneButton("clock", on: ui.browserVisible && ui.bottom == .clock, help: "By the clock: everything that runs by itself") { ui.toggleBrowser(.clock) }
+                paneButton("clock", on: ui.browserVisible && ui.bottom == .clock, help: "Schedule: everything that runs by itself") { ui.toggleBrowser(.clock) }
             }
             if ui.shows(.bottomDock) {
                 paneButton("photo.on.rectangle", on: ui.browserVisible && ui.bottom == .media, help: "Media browser (Command Option 2)") { ui.toggleBrowser(.media) }
@@ -231,7 +235,7 @@ struct Toolbar: View {
             transportButton("backward.end.fill", "Previous slide") { live.perform(.previous) }
             PrimaryButton(title: "Next", icon: "play.fill", height: Signal.controlSM) { live.perform(.next) }
                 // Says that announcement loops are stepped over, which surprised a tester.
-                .help("Next slide (space). From the end of an item, the next song, message or reading: announcement loops are skipped, so fire them by clicking.")
+                .help("Next slide (Space)")
                 .accessibilityLabel("Next slide")
             transportButton("forward.end.fill", "Next playlist item") { live.perform(.nextItem) }
             Hairline(vertical: true).frame(height: 16).padding(.horizontal, 8)
@@ -254,6 +258,36 @@ struct Toolbar: View {
             OutputWindows.shared.sync()
         }))
         .help("Show or hide every output (Command 1)")
+    }
+}
+
+/// A red strip across the operator window while every output is hidden, so blank screens are never a mystery.
+/// Its button turns them back on, unless Show mode locks the Outputs switch.
+struct OutputsOffBanner: View {
+    var live = Live.shared
+    var ui = UIState.shared
+
+    var body: some View {
+        if !live.showScreens {
+            HStack(spacing: 10) {
+                Image(systemName: "eye.slash.fill").font(.system(size: 13, weight: .bold))
+                Text("Outputs off").font(Signal.sans(13, .bold))
+                Text("No screen shows anything. Command 1 turns them back on.").font(Signal.sans(12))
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                if ui.gate(.outputsSwitch) == .open {
+                    PillButton(title: "Turn outputs on", prominent: true) {
+                        live.showScreens = true
+                        OutputWindows.shared.sync()
+                    }
+                }
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 16).frame(height: 34)
+            .background(Signal.program)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Outputs off. No screen shows anything.")
+        }
     }
 }
 
@@ -633,19 +667,21 @@ struct ClearBar: View {
 
     struct Item: Identifiable {
         var id: String { title }
-        var title: String, icon: String, key: String?, action: Action, on: Bool
+        var title: String, icon: String, action: Action, on: Bool
+        var key: String? { KeyControl.key(for: action) }
     }
 
     private var items: [Item] {
         [
-            Item(title: "Slide", icon: "text.alignleft", key: "F2", action: .clear(.slide), on: live.currentSlide != nil),
-            Item(title: "Media", icon: "film", key: "F3", action: .clear(.media), on: live.media != nil),
-            Item(title: "Audio", icon: "speaker.wave.2", key: nil, action: .stopAudio, on: live.audio != nil),
-            Item(title: "Video input", icon: "video", key: nil, action: .clear(.videoInput), on: live.videoInput != nil),
-            Item(title: "Overlays", icon: "square.on.square", key: "F4", action: .clear(.props), on: !live.props.isEmpty),
-            Item(title: "Messages", icon: "text.bubble", key: "F5", action: .clear(.messages), on: live.message != nil),
-            Item(title: "Announcements", icon: "megaphone", key: nil, action: .clear(.announcements), on: live.announcement != nil),
-            Item(title: "To logo", icon: "seal", key: "F6", action: .clearToLogo, on: live.logo),
+            // In ProPresenter 7's order, each with its F-key (KeyControl.clearKeyMap); the video input has no key.
+            Item(title: "Slide", icon: "text.alignleft", action: .clear(.slide), on: live.currentSlide != nil),
+            Item(title: "Media", icon: "film", action: .clear(.media), on: live.media != nil),
+            Item(title: "Props", icon: "square.on.square", action: .clear(.props), on: !live.props.isEmpty),
+            Item(title: "Audio", icon: "speaker.wave.2", action: .stopAudio, on: live.audio != nil),
+            Item(title: "Messages", icon: "text.bubble", action: .clear(.messages), on: live.message != nil),
+            Item(title: "Announcements", icon: "megaphone", action: .clear(.announcements), on: live.announcement != nil),
+            Item(title: "Video input", icon: "video", action: .clear(.videoInput), on: live.videoInput != nil),
+            Item(title: "To logo", icon: "seal", action: .clearToLogo, on: live.logo),
         ]
     }
 
@@ -657,7 +693,10 @@ struct ClearBar: View {
         HStack(spacing: 6) {
             // Clear all glows red while anything is up.
             Button { live.perform(.clearAll) } label: {
-                Text("Clear all").font(Signal.sans(11, .bold)).textCase(.uppercase).tracking(0.6)
+                HStack(spacing: 5) {
+                    Text("Clear all").font(Signal.sans(11, .bold)).textCase(.uppercase).tracking(0.6)
+                    KeyCap("F1")
+                }
                     .lineLimit(1).fixedSize()
                     .foregroundStyle(anythingLive ? Signal.ink : Signal.inkMuted)
                     .padding(.horizontal, 12).frame(height: 28)
@@ -666,7 +705,7 @@ struct ClearBar: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Clear every layer (F1). Drag onto a slide to clear everything there.")
+            .help("Clear every layer except the video input (F1). Drag onto a slide to clear everything there.")
                 .slideCommand(SlideCommand(title: "Clear all", actions: [.clearAll]))
             Group {
                 switch fit {
@@ -689,7 +728,8 @@ struct ClearBar: View {
                     live.perform(item.action)
                     if item.action == .clearToLogo, Store.shared.show.logo == nil { noLogo = true }
                 } label: {
-                    Label((item.title == "To logo" ? "Clear to logo" : "Clear \(item.title.lowercased())") + (item.on ? " (showing)" : ""),
+                    Label((item.title == "To logo" ? "Clear to logo" : "Clear \(item.title.lowercased())") + (item.key.map { " (\($0))" } ?? "")
+                          + (item.on ? " (showing)" : ""),
                           systemImage: item.icon)
                 }
             }
@@ -718,6 +758,8 @@ struct ClearBar: View {
                     HStack(spacing: 5) {
                         Image(systemName: item.icon).font(.system(size: 10))
                         if labels { Text(item.title).font(Signal.sans(11, .semibold)).lineLimit(1).fixedSize() }
+                        // The key is printed even when the label gives way to the icon.
+                        if let key = item.key { KeyCap(key) }
                     }
                     // A layer that's showing glows red; click it to clear it. To logo isn't a layer, so it keeps the accent underline.
                     .foregroundStyle(item.on ? Signal.ink : Signal.inkSubtle)
@@ -746,8 +788,21 @@ struct ClearBar: View {
     }
 }
 
+/// A key's name printed small on a button, as on a keycap: "F2".
+struct KeyCap: View {
+    let key: String
+    init(_ key: String) { self.key = key }
+    var body: some View {
+        Text(key).font(Signal.mono(9)).foregroundStyle(Signal.inkSubtle)
+            .padding(.horizontal, 3).frame(height: 14)
+            .overlay(RoundedRectangle(cornerRadius: 3).stroke(Signal.line))
+            .fixedSize()
+            .accessibilityHidden(true)
+    }
+}
+
 /// Show mode or Edit mode, as in CueStack, always in the toolbar; click to
-/// switch (Command-M). Show mode hides what CueStack runs.
+/// switch (Control Command 1 and 2). Show mode hides what CueStack runs.
 struct ShowModeButton: View {
     var ui = UIState.shared
     @State private var hovering = false
@@ -766,8 +821,8 @@ struct ShowModeButton: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help(ui.showMode
-              ? "Show mode: slides, messages, stage messages and clears; Churchfront Cues runs the rest. Click for Edit mode (Command-M)."
-              : "Edit mode: everything. Click for Show mode, for services run from Churchfront Cues (Command-M).")
+              ? "Show mode: slides, messages, stage messages and clears. Click for Edit mode (Control Command 2)."
+              : "Edit mode: everything. Click for Show mode (Control Command 1).")
     }
 }
 

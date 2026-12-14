@@ -100,7 +100,7 @@ enum AssistantTools {
                  ["presentation": str, "media": str,
                   "slides": ["type": "array", "items": int, "description": "1 based, play order; omit for every slide"]],
                  ["presentation", "media"]),
-            tool("live", "Control the screens right now. One command per call, in plain words the app understands: next, previous, next item, previous item, clear all (leaves the video input layer up unless the show's clearAllClearsVideoInput setting is on), clear slide, clear media, clear input (the video input layer), clear props, clear messages, logo, look <name>, macro <name>, prop <name>, message <name> key=value;key=value, hide message, stage <text>, hide stage, timer start|stop|pause|reset|restart [<name>], timer add|subtract <minutes> [<name>] (more or less time on a running countdown), stage layout <name> [on <screen>], outputs on|off|toggle, show mode on|off, edit mode, group <name>, go to <group>, slide <n>, item <n> [slide <m>], playlist <name> item <n> [slide <m>], presentation <name> [<n>], next item, previous item, media <bin item>, music <audio playlist>|next|stop|fade, stop music, clear audio, clear announcements, bible <reference>, camera [name] and ndi [source] (on the video input layer, the bottom layer under the media: it stays live through clear all and shows wherever the look includes video and nothing on the media layer covers it; add \"on media\" to put the source on the media layer instead), window <app> (on the media layer; add \"on input\" for the video input layer), pause, play, canvas <canvas> <media name> (media across the screens on a canvas, or one screen's own), canvas <canvas> clear, record on|off|toggle (recording to disk), stream start|stop|toggle (going live; the operator is asked first). Which screens show a message, prop or the stage text is set by the look (set_look, or set_object look) and the stage layouts (set_object stage_layout).",
+            tool("live", "Control the screens right now. One command per call, in plain words the app understands: next, previous, next item, previous item, clear all (always leaves the video input layer up), clear slide, clear media, clear input (the video input layer), clear props, clear messages, logo, look <name>, macro <name>, prop <name>, message <name> key=value;key=value, hide message, stage <text>, hide stage, timer start|stop|pause|reset|restart [<name>], timer add|subtract <minutes> [<name>] (more or less time on a running countdown), stage layout <name> [on <screen>], outputs on|off|toggle, show mode on|off, edit mode, group <name>, go to <group>, slide <n>, item <n> [slide <m>], playlist <name> item <n> [slide <m>], presentation <name> [<n>], next item, previous item, media <bin item>, music <audio playlist>|next|stop|fade, stop music, clear audio, clear announcements, bible <reference>, camera [name] and ndi [source] (on the video input layer, the bottom layer under the media: it stays live through clear all and shows wherever the look includes video and nothing on the media layer covers it; add \"on media\" to put the source on the media layer instead), window <app> (on the media layer; add \"on input\" for the video input layer), pause, play, canvas <canvas> <media name> (media across the screens on a canvas, or one screen's own), canvas <canvas> clear, record on|off|toggle (recording to disk), stream start|stop|toggle (going live; the operator is asked first). Which screens show a message, prop or the stage text is set by the look (set_look, or set_object look) and the stage layouts (set_object stage_layout).",
                  ["command": str], ["command"]),
             tool("open", "Show a presentation or playlist on the operator's screen (does not change what is live).",
                  ["presentation": str, "playlist": str]),
@@ -1048,7 +1048,7 @@ enum AssistantTools {
     static func layer(named s: String) -> Layer? {
         let k = s.lowercased().replacingOccurrences(of: " ", with: "_")
         if ["video", "video_input", "videoinput", "input", "camera", "cameras"].contains(k) { return .videoInput }
-        if ["overlays", "overlay", "prop"].contains(k) { return .props }
+        if ["overlays", "overlay", "prop", "props"].contains(k) { return .props }
         return Layer(rawValue: k) ?? Layer.allCases.first { $0.rawValue.lowercased() == k }
     }
 
@@ -1129,7 +1129,7 @@ enum AssistantTools {
                 sc.role == .audience && sc.enabled && live.bottomLayers(forScreen: sc.id).input != nil
             }.map(\.name)
             d["video_input"] = ["source": v.name, "kind": v.kind.rawValue, "showing_on": showing,
-                                "clear_all_clears_it": Store.shared.show.clearAllClearsVideoInput] as [String: Any]
+                                "clear_all_clears_it": false] as [String: Any]
         }
         if let a = AudioDeck.shared.playing {
             d["music"] = a.name

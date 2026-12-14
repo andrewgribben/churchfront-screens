@@ -8,7 +8,8 @@ struct CueStackBar: View {
     var body: some View {
         HStack(spacing: 8) {
             Circle().fill(dot).frame(width: 6, height: 6)
-            Caps("Churchfront Cues", color: Signal.inkMuted)
+            // Named for what it opens: Churchfront Cues' cue list, beside the slides.
+            Caps("Cue list", color: Signal.inkMuted)
             if ui.cueStackPanel, !link.show.isEmpty {
                 Text(link.show).font(Signal.sans(12, .semibold)).foregroundStyle(Signal.ink).lineLimit(1).truncationMode(.middle)
             }
@@ -21,7 +22,7 @@ struct CueStackBar: View {
                 Button { link.quit() } label: { Image(systemName: "power").font(.system(size: 11, weight: .semibold)).foregroundStyle(Signal.inkMuted) }
                     .buttonStyle(.plain).help("Quit Churchfront Cues (it asks first, and offers to save)")
             }
-            SignalSwitch(label: "", isOn: $ui.cueStackPanel).help(ui.cueStackPanel ? "Hide the Churchfront Cues panel" : "Show Churchfront Cues' cue lists here")
+            SignalSwitch(label: "", isOn: $ui.cueStackPanel).help(ui.cueStackPanel ? "Hide the cue list from Churchfront Cues" : "Show a cue list from Churchfront Cues here")
         }
         .padding(.horizontal, 16).frame(height: 36)
         .background(Signal.surfaceHeader)

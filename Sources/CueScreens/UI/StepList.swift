@@ -18,7 +18,7 @@ extension Action {
         case .pauseMedia, .resumeMedia: return "Media"
         case .playAudioPlaylist, .nextTrack, .stopAudio: return "Music"
         case .startTimer, .stopTimer, .resetTimer: return "Timer"
-        case .toggleProp: return "Overlay"
+        case .toggleProp: return "Prop"
         case .showMessage, .hideMessage: return "Message"
         case .clearAll, .clear, .clearToLogo: return "Clear"
         case .wait: return "Wait"
@@ -226,8 +226,8 @@ struct AddStepMenu: View {
                 } }
             }
             if !s.props.isEmpty || !s.messages.isEmpty {
-                Menu("Overlay or message") {
-                    ForEach(s.props) { p in Button("Overlay \(p.name)") { add(.toggleProp(p.id)) } }
+                Menu("Prop or message") {
+                    ForEach(s.props) { p in Button("Prop \(p.name)") { add(.toggleProp(p.id)) } }
                     ForEach(s.messages) { m in Button("Message \(m.name)") { add(.showMessage(m.id, [:])) } }
                     Button("Hide the message") { add(.hideMessage) }
                 }
@@ -243,7 +243,7 @@ struct AddStepMenu: View {
             Divider()
             AddActionMenu(add: add)
         } label: {
-            Label("Add a step", systemImage: "plus").font(Signal.sans(12, .semibold))
+            Label("Add action", systemImage: "plus").font(Signal.sans(12, .semibold))
         }
         .menuStyle(.button).fixedSize()
         .help("Add something that happens here, by kind")

@@ -62,7 +62,7 @@ class NetServer: @unchecked Sendable {
         do {
             l = try NWListener(using: params, on: p)
         } catch {
-            failed(error.localizedDescription, attempt: attempt, generation: gen)
+            failed(PlainNetworkError.describe(error, port: Int(port)), attempt: attempt, generation: gen)
             return
         }
         let port = self.port
@@ -74,9 +74,9 @@ class NetServer: @unchecked Sendable {
                 controlLog("\(self.name) listening on port \(port)")
             case .failed(let err):
                 l.cancel()
-                self.failed(err.localizedDescription, attempt: attempt, generation: gen)
+                self.failed(PlainNetworkError.describe(err, port: Int(port)), attempt: attempt, generation: gen)
             case .waiting(let err):
-                self.report("Waiting for the network: \(err.localizedDescription)")
+                self.report("Waiting for the network: \(PlainNetworkError.describe(err, port: Int(port)))")
             default:
                 break
             }
@@ -96,7 +96,7 @@ class NetServer: @unchecked Sendable {
                 self.open(attempt: attempt + 1, generation: gen)
             }
         } else {
-            report("Could not listen on \(port): \(message)")
+            report(message)
             controlLog("\(name) could not listen on port \(port): \(message)")
         }
     }

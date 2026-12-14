@@ -34,7 +34,6 @@ enum ObjectTools {
     nonisolated static let settings: [(key: String, what: String)] = [
         ("control", "MIDI, network control, Churchfront Tracks sync, guide track (the remote password is never shown or set here)"),
         ("logo", "the media shown by Clear to logo"),
-        ("clearAllClearsVideoInput", "true: Clear All and Clear to logo also take the video input layer (a camera or NDI source) down. false (the default): they leave it up, and clear input takes it down"),
         ("slideTransition", "the show's text transition"),
         ("mediaTransition", "the show's media transition"),
         ("typeThemes", "each presentation kind's default theme id"),

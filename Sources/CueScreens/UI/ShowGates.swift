@@ -139,7 +139,7 @@ struct CustomizeShowBanner: View {
         if ui.customizingShow {
             HStack(spacing: 10) {
                 Image(systemName: "slider.horizontal.below.square.filled.and.square").foregroundStyle(Signal.warning)
-                Text("Customizing Show mode. Click any part to switch it: open, locked or hidden. Next, Previous and Clear all always work.")
+                Text("Customize Show mode: click a part to cycle Open, Locked, Hidden.")
                     .font(Signal.sans(12, .semibold)).foregroundStyle(Signal.warning).lineLimit(2)
                 Spacer(minLength: 8)
                 Button("Reset to standard") { Store.shared.editShow { $0.showProfile = ShowProfile() } }
