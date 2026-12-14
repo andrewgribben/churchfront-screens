@@ -59,7 +59,7 @@ struct LowerThirdEditor: View {
                 .padding(16)
             }
             .frame(width: 330)
-            .background(Brand.panel)
+            .background(Signal.surface)
         }
     }
 

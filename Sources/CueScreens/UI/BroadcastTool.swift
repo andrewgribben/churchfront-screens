@@ -50,7 +50,7 @@ struct BroadcastTool: View {
                 OpenSettingsButton(title: "Change", page: .library)
             }
             if let u = b.recordingURL, !b.recording {
-                Button("Show the last recording") { NSWorkspace.shared.activateFileViewerSelecting([u]) }.buttonStyle(.link).font(Signal.sans(11))
+                Button("Show the last recording") { NSWorkspace.shared.activateFileViewerSelecting([u]) }.buttonStyle(.signalLink).font(Signal.sans(11))
             }
 
             Hairline()
@@ -79,7 +79,7 @@ struct BroadcastTool: View {
                     PillButton(title: "Go live") { confirmLive = true }
                 }
                 Spacer()
-                if let t = b.streamStarted, b.streaming { Text("LIVE " + elapsed(t)).font(Signal.mono(13)).foregroundStyle(Signal.program) }
+                if let t = b.streamStarted, b.streaming { (Text("Live ").font(Signal.sans(13, .semibold)) + Text(elapsed(t)).font(Signal.mono(13))).foregroundStyle(Signal.program) }
             }
             scheduleRow
             if Broadcast.ffmpeg == nil {

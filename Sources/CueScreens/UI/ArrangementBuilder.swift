@@ -60,19 +60,19 @@ struct ArrangementBuilder: View {
                         .textFieldStyle(.roundedBorder).frame(width: 180)
                         .onSubmit { renaming = false }
                 }
-                Button(renaming ? "Done" : "Rename") { renaming.toggle() }.buttonStyle(.link)
+                Button(renaming ? "Done" : "Rename") { renaming.toggle() }.buttonStyle(.signalLink)
                 Button("Duplicate") {
                     var a = presentation.arrangements[ai]
                     a.id = UUID(); a.name += " copy"
                     presentation.arrangements.append(a)
                     presentation.arrangementID = a.id
                 }
-                .buttonStyle(.link)
+                .buttonStyle(.signalLink)
                 Button("Delete", role: .destructive) {
                     presentation.arrangements.remove(at: ai)
                     presentation.arrangementID = nil
                 }
-                .buttonStyle(.link)
+                .buttonStyle(.signalLink)
             }
             Spacer()
             Menu("New arrangement") {
@@ -148,7 +148,7 @@ struct ArrangementBuilder: View {
                             .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).padding(.horizontal, 10)
                     }
                     .frame(minWidth: 220, minHeight: 34, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 6).stroke(Brand.line, style: StrokeStyle(lineWidth: 1, dash: [4])))
+                    .background(RoundedRectangle(cornerRadius: 6).stroke(Signal.line, style: StrokeStyle(lineWidth: 1, dash: [4])))
                     .dropDestination(for: SectionDrag.self) { items, _ in drop(items, at: ids.count, ai) } isTargeted: { on in
                         if on { dropAt = ids.count } else if dropAt == ids.count { dropAt = nil }
                     }
@@ -220,7 +220,7 @@ struct ArrangementSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(store.presentation(presentationID)?.name ?? "").font(Signal.sans(18, .bold))
             ArrangementBuilder(presentation: store.binding(presentationID))
-            HStack { Spacer(); Button("Done") { dismiss() }.keyboardShortcut(.defaultAction) }
+            HStack { Spacer(); Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.signalPrimary) }
         }
         .padding(20).frame(width: 920)
     }

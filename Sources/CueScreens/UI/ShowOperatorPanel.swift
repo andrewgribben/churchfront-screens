@@ -53,7 +53,7 @@ struct ShowOperatorPanel: View {
             }
             .frame(maxHeight: .infinity, alignment: .top)
         }
-        .background(Brand.panel)
+        .background(Signal.surface)
     }
 
     /// True while something from this tab is on the screens: its tab carries a red dot.
@@ -132,7 +132,7 @@ struct OutputStrip: View {
                 .overlay(ScreenComposite(screenID: s.id).aspectRatio(s.previewAspect, contentMode: .fit))
                 .frame(height: 60)
                 .clipShape(RoundedRectangle(cornerRadius: 3))
-                .overlay(RoundedRectangle(cornerRadius: 3).stroke(onAir ? Signal.program : Brand.line, lineWidth: onAir ? 1.5 : 1))
+                .overlay(RoundedRectangle(cornerRadius: 3).stroke(onAir ? Signal.program : Signal.line, lineWidth: onAir ? 1.5 : 1))
             HStack(spacing: 4) {
                 Text(s.name).font(Signal.sans(11, .semibold)).lineLimit(1)
                 Spacer(minLength: 2)

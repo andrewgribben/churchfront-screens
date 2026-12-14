@@ -127,7 +127,7 @@ struct Toolbar: View {
                 Hairline(vertical: true).frame(height: 16)
                 HStack(spacing: 7) {
                     CueScreensLogo().frame(width: 18, height: 19)
-                    Text("SCREENS").font(Signal.sans(13, .bold)).tracking(13 * 0.09)   // the logo says Churchfront
+                    Text("Screens").font(Signal.sans(13, .semibold))   // the logo says Churchfront
                 }
                 if TestCopy.isMarked { TestCopyBadge() }
                 Hairline(vertical: true).frame(height: 16)
@@ -151,10 +151,10 @@ struct Toolbar: View {
                 screensButton.showGate(.screensButton, compact: true)
                 outputs(label: !compact).showGate(.outputsSwitch, compact: true)
                 if !compact {
-                    Text(StageItemView.clock("h:mm:ss").string(from: live.now)).font(Brand.mono(13, .semibold))
-                        .foregroundStyle(Brand.dim).frame(width: 74, alignment: .trailing)
+                    Text(StageItemView.clock("h:mm:ss").string(from: live.now)).font(Signal.mono(13, .semibold))
+                        .foregroundStyle(Signal.inkMuted).frame(width: 74, alignment: .trailing)
                 }
-                SettingsLink { Image(systemName: "slider.horizontal.3").foregroundStyle(Brand.dim) }
+                SettingsLink { Image(systemName: "slider.horizontal.3").foregroundStyle(Signal.inkMuted) }
                     .buttonStyle(.plain).help("Settings").padding(.trailing, 14)
             }
             .fixedSize()
@@ -172,7 +172,7 @@ struct Toolbar: View {
             HStack(spacing: 5) {
                 if caption { Caps("Look") }
                 Text(store.currentLook.name).font(Signal.sans(13, .semibold))
-                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(Brand.dim)
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(Signal.inkMuted)
             }
         }
         .menuStyle(.button).buttonStyle(.plain).fixedSize()
@@ -291,7 +291,7 @@ struct OutputsOffBanner: View {
                     }
                 }
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(Signal.onProgram)
             .padding(.horizontal, 16).frame(height: 34)
             .background(Signal.program)
             .accessibilityElement(children: .combine)
@@ -341,7 +341,7 @@ struct ClearKeysList: View {
             Text("Clear keys, as in ProPresenter 7").font(Signal.sans(13, .semibold))
             ForEach(KeyControl.clearKeyMap, id: \.code) { k in
                 HStack(spacing: 8) {
-                    Text(k.key).font(Signal.mono(12, .semibold)).frame(width: 34, alignment: .leading)
+                    Text(k.key).font(Signal.sans(12, .semibold)).frame(width: 34, alignment: .leading)
                     Text(k.title + (k.action == .clearAll ? " (the video input stays up)" : "")).font(Signal.sans(12))
                 }
             }
@@ -381,7 +381,7 @@ struct EditWorkspaceBar: View {
                     Button { DesignWindow.popOut() } label: {
                         HStack(spacing: 6) {
                             Text("Open in separate window").font(Signal.sans(12))
-                            Text("⌥⇧⌘1").font(Signal.mono(10)).foregroundStyle(Signal.inkSubtle)
+                            Text("⌥⇧⌘1").font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle)
                         }
                         .foregroundStyle(Signal.inkMuted)
                     }
@@ -429,14 +429,14 @@ struct Monitors: View {
                 if let main = store.show.screens.first(where: { $0.role == .audience && $0.enabled }) {
                     ScreenComposite(screenID: main.id)
                 } else {
-                    Brand.well
+                    Signal.surfaceSunken
                 }
             }
             monitor(title: "Next", detail: nextDetail, isProgram: false) {
                 if let ps = live.slide == nil ? firstFocused : live.nextSlide, let p = presentationForNext {
                     CanvasFit(transparent: true) { SlideCanvas(slide: ps.slide, theme: store.theme(for: p)) }
                 } else {
-                    Brand.well
+                    Signal.surfaceSunken
                 }
             }
         }
@@ -500,8 +500,8 @@ struct ResizeHandle: View {
 
     var body: some View {
         ZStack {
-            Rectangle().fill(hovering || start != nil ? Signal.accent.opacity(0.5) : Brand.line).frame(height: hovering || start != nil ? 2 : 1)
-            Capsule().fill(hovering || start != nil ? Signal.accent : Brand.line).frame(width: 36, height: 4)
+            Rectangle().fill(hovering || start != nil ? Signal.accent.opacity(0.5) : Signal.line).frame(height: hovering || start != nil ? 2 : 1)
+            Capsule().fill(hovering || start != nil ? Signal.accent : Signal.line).frame(width: 36, height: 4)
         }
         .frame(height: 9)
         .frame(maxWidth: .infinity)
@@ -536,7 +536,7 @@ struct BottomDock: View {
             MediaBrowser()
                 .frame(maxHeight: .infinity, alignment: .top)
         }
-        .background(Brand.panel)
+        .background(Signal.surface)
     }
 }
 
@@ -576,7 +576,7 @@ struct ServiceStrip: View {
             }
         }
         .frame(height: 40)
-        .background(Brand.panel)
+        .background(Signal.surface)
     }
 
     private func liveIndex(_ pl: Playlist) -> Int? { live.slide?.playlistID == pl.id ? live.slide?.itemIndex : nil }
@@ -595,7 +595,7 @@ struct ServiceStrip: View {
             HStack(spacing: 6) {
                 if i > 0 { Rectangle().fill(Signal.line).frame(width: 1, height: 18).padding(.trailing, 4) }
                 if let c = item.color { Circle().fill(c.color).frame(width: 6, height: 6) }
-                Text(name.uppercased()).font(Signal.sans(10, .bold)).tracking(0.8).foregroundStyle(Signal.inkSubtle).lineLimit(1)
+                Text(name).font(Signal.sans(11, .medium)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
             }
             .padding(.leading, i > 0 ? 4 : 0)
         case .presentation(let pid):
@@ -684,7 +684,7 @@ struct ServiceTimeline: View {
             }
         } else {
             Text("No playlist yet. Ask for this Sunday's service, or make one under Service.")
-                .font(Brand.font(12)).foregroundStyle(Brand.dim).frame(maxWidth: .infinity, maxHeight: .infinity)
+                .font(Signal.sans(12)).foregroundStyle(Signal.inkMuted).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -692,8 +692,8 @@ struct ServiceTimeline: View {
         switch item.kind {
         case .header(let name):
             VStack(alignment: .leading, spacing: 4) {
-                Caps(name, color: item.color?.color ?? Brand.dim)
-                Rectangle().fill(item.color?.color ?? Brand.faint).frame(width: item.color == nil ? 1 : 2, height: 34)
+                Caps(name, color: item.color?.color ?? Signal.inkMuted)
+                Rectangle().fill(item.color?.color ?? Signal.inkSubtle).frame(width: item.color == nil ? 1 : 2, height: 34)
             }
             .frame(minWidth: 70, alignment: .leading)
             .padding(.leading, i == 0 ? 0 : 10)
@@ -711,9 +711,9 @@ struct ServiceTimeline: View {
             .help("A placeholder. Fill it under Service by dropping a presentation on it.")
         case .media(let m):
             VStack(alignment: .leading, spacing: 4) {
-                Text(m.name).font(Brand.font(11, .semibold)).lineLimit(1)
-                RoundedRectangle(cornerRadius: 3).fill(Brand.raised).frame(height: 22)
-                    .overlay(Image(systemName: m.kind == .audio ? "waveform" : "film").font(.system(size: 10)).foregroundStyle(Brand.dim))
+                Text(m.name).font(Signal.sans(11, .semibold)).lineLimit(1)
+                RoundedRectangle(cornerRadius: 3).fill(Signal.surfaceRaised).frame(height: 22)
+                    .overlay(Image(systemName: m.kind == .audio ? "waveform" : "film").font(.system(size: 10)).foregroundStyle(Signal.inkMuted))
             }
             .frame(width: 110)
             .onTapGesture { live.perform(.playMedia(m)) }
@@ -730,10 +730,10 @@ struct ServiceTimeline: View {
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 5) {
                 if isLiveItem { Circle().fill(Signal.program).frame(width: 6, height: 6) }
-                Text(p.name).font(Brand.font(11.5, .semibold)).lineLimit(1)
-                    .foregroundStyle(selected || isLiveItem ? Brand.grey : Brand.dim)
+                Text(p.name).font(Signal.sans(11.5, .semibold)).lineLimit(1)
+                    .foregroundStyle(selected || isLiveItem ? Signal.ink : Signal.inkMuted)
                 Spacer(minLength: 0)
-                Text("\(slides.count)").font(Brand.mono(10)).foregroundStyle(Brand.faint)
+                Text("\(slides.count)").font(Signal.mono(10, .medium)).foregroundStyle(Signal.inkSubtle)
             }
             ZStack(alignment: .leading) {
                 HStack(spacing: 1) {
@@ -807,7 +807,7 @@ struct ClearBar: View {
             // Clear all glows red while anything is up.
             Button { live.perform(.clearAll) } label: {
                 HStack(spacing: 5) {
-                    Text("Clear all").font(Signal.sans(11, .bold)).textCase(.uppercase).tracking(0.6)
+                    Text("Clear all").font(Signal.sans(12, .semibold))
                     KeyCap("F1")
                 }
                     .lineLimit(1).fixedSize()
@@ -879,7 +879,7 @@ struct ClearBar: View {
                             // Narrower: the key sits under the icon, so it stays printed without taking width.
                             VStack(spacing: 1) {
                                 Image(systemName: item.icon).font(.system(size: 10))
-                                Text(item.key ?? " ").font(Signal.mono(8)).foregroundStyle(Signal.inkSubtle).fixedSize()
+                                Text(item.key ?? " ").font(Signal.sans(8)).foregroundStyle(Signal.inkSubtle).fixedSize()
                             }
                         }
                     }
@@ -915,7 +915,7 @@ struct KeyCap: View {
     let key: String
     init(_ key: String) { self.key = key }
     var body: some View {
-        Text(key).font(Signal.mono(9)).foregroundStyle(Signal.inkSubtle)
+        Text(key).font(Signal.sans(9)).foregroundStyle(Signal.inkSubtle)
             .padding(.horizontal, 3).frame(height: 14)
             .overlay(RoundedRectangle(cornerRadius: 3).stroke(Signal.line))
             .fixedSize()
@@ -1014,7 +1014,7 @@ struct TestCopyBadge: View {
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: "flask.fill").font(.system(size: 10))
-            Text("TEST COPY · STREAMS ONLY TO THIS MAC").font(Signal.sans(11, .bold)).tracking(11 * 0.06)
+            Text("Test copy · streams only to this Mac").font(Signal.sans(11, .semibold))
         }
         .foregroundStyle(Color.black.opacity(0.85))       // dark on amber, as the warning colour needs
         .padding(.horizontal, 9).frame(height: 22)

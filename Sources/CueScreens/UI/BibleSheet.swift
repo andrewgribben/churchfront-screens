@@ -54,7 +54,7 @@ struct BibleSheet: View {
                 Spacer()
                 Button("Show now") { make(addToService: false, show: true) }.disabled(!ok)
                 Button("Add to service") { make(addToService: true, show: false) }.disabled(!ok)
-                Button("Make slides") { make(addToService: false, show: false) }.keyboardShortcut(.defaultAction).disabled(!ok)
+                Button("Make slides") { make(addToService: false, show: false) }.keyboardShortcut(.defaultAction).buttonStyle(.signalPrimary).disabled(!ok)
             }
         }
         .padding(20)
@@ -216,7 +216,7 @@ struct BibleVersionsSheet: View {
                 Button("Import a file…") { importFile() }
                     .help("A Bible as JSON: the app's own format, or book, chapter and verse")
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.signalPrimary)
             }
         }
         .padding(20)

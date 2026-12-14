@@ -314,8 +314,8 @@ struct IdentifyCard: View {
         VStack(spacing: 10) {
             Text("\(number)").font(Signal.sans(160, .bold)).foregroundStyle(Signal.accent)
             Text(name).font(Signal.heading).foregroundStyle(Signal.ink)
-            Text(role.isEmpty ? (isOperator ? "Operator screen" : "Not used") : role.uppercased())
-                .font(Signal.sans(14, .bold)).tracking(14 * 0.14)
+            Text(role.isEmpty ? (isOperator ? "Operator screen" : "Not used") : role)
+                .font(Signal.sans(15, .semibold))
                 .foregroundStyle(role.isEmpty ? Signal.inkSubtle : Signal.success)
         }
         .padding(48)

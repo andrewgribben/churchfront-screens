@@ -16,14 +16,14 @@ struct SettingsView: View {
         var title: String {
             switch self {
             case .video: "Screens"
-            case .cameras: "Video Inputs"
+            case .cameras: "Video inputs"
             case .audio: "Audio"
             case .automation: "Control"
-            case .sync: "Sync and Timecode"
+            case .sync: "Sync and timecode"
             case .connections: "Connections"
-            case .library: "Library and Backups"
+            case .library: "Library and backups"
             case .general: "General"
-            case .items: "Timers, Messages, Props"
+            case .items: "Timers, messages and props"
             }
         }
         var icon: String {
@@ -61,7 +61,7 @@ struct SettingsView: View {
             case "connections", "accounts": return (.connections, nil)
             case "library", "library and backups", "backups", "recordings": return (.library, nil)
             case "general": return (.general, nil)
-            case "items", "timers", "messages", "props", "timers, messages, props": return (.items, nil)
+            case "items", "timers", "messages", "props", "timers, messages, props", "timers, messages and props": return (.items, nil)
             default: return nil
             }
         }
@@ -119,7 +119,7 @@ struct SettingsView: View {
             .clipped()
             .layoutPriority(1)
         }
-        .font(Brand.font(13))
+        .font(Signal.sans(13))
         .background(Signal.bg)
         .background(WindowTitle(title: "\(AppIdentity.name) Settings", tick: page.rawValue))
     }
@@ -142,7 +142,7 @@ struct SettingsView: View {
             }
             Spacer()
             if page == .automation {
-                Button("Remote commands…") { UIState.shared.openHelp(.remote) }.buttonStyle(.link).font(Signal.sans(12))
+                Button("Remote commands…") { UIState.shared.openHelp(.remote) }.buttonStyle(.signalLink).font(Signal.sans(12))
                     .help("Every command Companion, a Stream Deck or a script can send, and how to connect")
             }
         }
@@ -181,7 +181,7 @@ struct SettingsView: View {
             HStack(spacing: 10) {
                 Image(systemName: p.icon).font(.system(size: 13)).frame(width: 18)
                     .foregroundStyle(on ? Signal.accent : Signal.inkMuted)
-                // A long title ("Timers, Messages, Props") wraps to a second line instead of being cut off.
+                // A long title ("Timers, messages and props") wraps to a second line instead of being cut off.
                 Text(p.title).font(Signal.sans(13, on ? .semibold : .regular)).lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(on ? Signal.ink : Signal.inkMuted)
@@ -202,7 +202,7 @@ struct OpenSettingsButton: View {
     var tab: String? = nil
     var body: some View {
         Button(title) { UIState.shared.openSettings(page, tab: tab) }
-        .buttonStyle(.link).font(Signal.sans(11))
+        .buttonStyle(.signalLink).font(Signal.sans(11))
     }
 }
 
@@ -230,13 +230,13 @@ struct AudioSettings: View {
         // Side by side where there's room, stacked in Setup's narrower inspector.
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 10) {
-                Text(label.uppercased()).font(Signal.label).tracking(12 * 0.09).foregroundStyle(Signal.inkMuted)
+                Text(label).font(Signal.label).foregroundStyle(Signal.inkMuted)
                     .frame(width: 110, alignment: .leading)
                 c
                 Spacer(minLength: 0)
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text(label.uppercased()).font(Signal.label).tracking(12 * 0.09).foregroundStyle(Signal.inkMuted)
+                Text(label).font(Signal.label).foregroundStyle(Signal.inkMuted)
                 HStack(spacing: 8) { c }
             }
         }
@@ -307,7 +307,7 @@ struct AudioSettings: View {
                 }.labelsHidden().fixedSize()
             }
             if c.guideEnabled {
-                Text(guide.status).font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle)
+                Text(guide.status).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
             }
         }
         .padding(16)
@@ -380,13 +380,13 @@ struct AudioSettings: View {
                 }.labelsHidden().fixedSize()
             }
             if c.vocalEnabled {
-                Text(vocal.status).font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle)
-                if !vocal.state.isEmpty { Text(vocal.state).font(Signal.mono(11)).foregroundStyle(Signal.ink) }
+                Text(vocal.status).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
+                if !vocal.state.isEmpty { Text(vocal.state).font(Signal.sans(11)).foregroundStyle(Signal.ink) }
                 if !vocal.heardWords.isEmpty {
-                    Text("Heard: " + vocal.heardWords.joined(separator: " ")).font(Signal.mono(11)).foregroundStyle(Signal.inkMuted)
+                    Text("Heard: " + vocal.heardWords.joined(separator: " ")).font(Signal.sans(11)).foregroundStyle(Signal.inkMuted)
                         .lineLimit(2).truncationMode(.head)
                 }
-                if !vocal.lastMove.isEmpty { Text(vocal.lastMove).font(Signal.mono(11)).foregroundStyle(Signal.accent) }
+                if !vocal.lastMove.isEmpty { Text(vocal.lastMove).font(Signal.sans(11)).foregroundStyle(Signal.accent) }
             }
         }
         .padding(16)
@@ -418,7 +418,7 @@ struct AudioSettings: View {
                 if !embedded {
                     VStack(alignment: .leading, spacing: 4) {
                         Caps("System", color: Signal.accent)
-                        Text("AUDIO").font(Signal.title).tracking(-0.28)
+                        Text("Audio").font(Signal.title)
                     }
                 }
                 outputCard
@@ -468,7 +468,7 @@ struct MasterDetail<Item: Identifiable & Hashable, Detail: View>: View {
                     } label: { Image(systemName: "minus") }.disabled(selection == nil)
                     Spacer()
                 }
-                .buttonStyle(.borderless).padding(8)
+                .buttonStyle(.signalQuiet).padding(8)
             }
             .frame(minWidth: 180, idealWidth: 200, maxWidth: 260)
             Group {
@@ -608,7 +608,7 @@ struct ItemsSettings: View {
                                     Text("At \(Live.format(seconds: cue.at))\(t.kind == .elapsed ? "" : " left")").bold()
                                     Text(cue.actions.map(\.named).joined(separator: " · ")).foregroundStyle(.secondary).lineLimit(2)
                                     Spacer()
-                                    Button(role: .destructive) { t.cues.remove(at: i) } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless)
+                                    Button(role: .destructive) { t.cues.remove(at: i) } label: { Image(systemName: "minus.circle") }.buttonStyle(.signalQuiet)
                                 }
                             }
                         }
@@ -688,7 +688,7 @@ struct GeneralSettings: View {
             Section("Transitions") {
                 // One home: Design, Transitions. This line says what is set and links there.
                 LabeledContent("Words \(store.show.slideTransition.summary), media \(store.show.mediaTransition.summary)") {
-                    Button("Edit in Design…") { DesignWindow.open(.transitions) }.buttonStyle(.link)
+                    Button("Edit in Design…") { DesignWindow.open(.transitions) }.buttonStyle(.signalLink)
                         .help("Transitions live in Edit mode's Design area, with each screen's own and presentations with their own")
                 }
             }
@@ -698,7 +698,7 @@ struct GeneralSettings: View {
                 if store.show.logo != nil { Button("Remove") { store.editShow { $0.logo = nil } } }
             }
             LabeledContent("Library folder") {
-                Button(store.root.path) { NSWorkspace.shared.activateFileViewerSelecting([store.root]) }.buttonStyle(.link)
+                Button(store.root.path) { NSWorkspace.shared.activateFileViewerSelecting([store.root]) }.buttonStyle(.signalLink)
             }
             Text("Backups and missing media: Library and Backups.").font(.caption).foregroundStyle(.secondary)
             PlanningCenterSettings()
@@ -710,7 +710,7 @@ struct GeneralSettings: View {
                 HStack(spacing: 16) {
                     ForEach(["LICENSE", "NOTICE"], id: \.self) { f in
                         if let url = Bundle.main.url(forResource: f, withExtension: "txt") {
-                            Button(f == "LICENSE" ? "License (Apache 2.0)" : "Notices") { NSWorkspace.shared.open(url) }.buttonStyle(.link)
+                            Button(f == "LICENSE" ? "License (Apache 2.0)" : "Notices") { NSWorkspace.shared.open(url) }.buttonStyle(.signalLink)
                         }
                     }
                 }
@@ -740,7 +740,7 @@ struct ServiceTimesEditor: View {
                 }), displayedComponents: .hourAndMinute).labelsHidden()
                 Spacer()
                 Button(role: .destructive) { store.editShow { $0.serviceTimes.removeAll { $0.id == t.id } } } label: { Image(systemName: "minus.circle") }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.signalQuiet)
             }
         }
         Button("Add a service time") { store.editShow { $0.serviceTimes.append(ServiceTime()) } }

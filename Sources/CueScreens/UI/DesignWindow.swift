@@ -190,7 +190,7 @@ struct DesignView: View {
                     Button { DesignWindow.goBack() } label: {
                         Label("Back to \(back.name)", systemImage: "chevron.left").font(Signal.sans(12))
                     }
-                    .buttonStyle(.plain).foregroundStyle(Signal.accent)
+                    .buttonStyle(.signalLink)
                     .help("Back to the slides of \(back.name)")
                 }
                 Spacer()
@@ -377,7 +377,7 @@ struct DesignSidebar: View {
         }
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
-        .background(Brand.panel)
+        .background(Signal.surface)
         .confirmationDialog("Delete \(deletingName)?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             Button("Delete", role: .destructive) { delete() }
         } message: { Text(deletingNote) }
@@ -551,7 +551,7 @@ struct ThemeEditor: View {
                 .padding(16)
             }
             .frame(width: 310)
-            .background(Brand.panel)
+            .background(Signal.surface)
         }
     }
 

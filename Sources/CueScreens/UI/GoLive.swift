@@ -17,7 +17,8 @@ struct GoLiveControl: View {
     @State private var recordProblem: String?
     @State private var hovering = false
 
-    static let liveGreen = Signal.hex("#3DBE63")
+    /// The fill while the stream is live.
+    static let liveFill = Signal.live
 
     /// What the button shows. The failed stream wins over a running recording, which then shows as a badge.
     enum Look: Equatable { case idle, live, recording, liveRecording, failed(recording: Bool), countdown(recording: Bool) }
@@ -57,30 +58,30 @@ struct GoLiveControl: View {
             switch look {
             case .live, .liveRecording:
                 Circle().fill(Signal.onAction).frame(width: 6, height: 6)
-                Text("LIVE").font(Signal.sans(11, .bold)).tracking(11 * 0.1)
+                Text("Live").font(Signal.sans(11, .semibold))
                 if let t = b.streamStarted { Text(Self.elapsed(t, now: live.now)).font(Signal.mono(11, .semibold)) }
                 if look == .liveRecording { recBadge }
             case .recording:
                 Circle().fill(Signal.program).frame(width: 8, height: 8)
-                Text("REC").font(Signal.sans(11, .bold)).tracking(11 * 0.1)
+                Text("Rec").font(Signal.sans(11, .semibold))
                 if let t = b.recordStarted { Text(Self.elapsed(t, now: live.now)).font(Signal.mono(11, .semibold)) }
             case .failed(let recording):
                 Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10))
-                Text("STREAM FAILED").font(Signal.sans(11, .bold)).tracking(11 * 0.08)
+                Text("Stream failed").font(Signal.sans(11, .semibold))
                 if recording { recBadge }
             case .countdown(let recording):
                 if scheduler.pendingProblem != nil {
                     Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10))
-                    Text("CAN'T GO LIVE").font(Signal.sans(11, .bold)).tracking(11 * 0.08)
+                    Text("Can't go live").font(Signal.sans(11, .semibold))
                 } else {
                     Image(systemName: "clock.fill").font(.system(size: 10))
-                    Text("LIVE IN").font(Signal.sans(11, .bold)).tracking(11 * 0.1)
+                    Text("Live in").font(Signal.sans(11, .semibold))
                 }
                 if let p = scheduler.pending { Text(Self.countdown(to: p.goLiveAt, now: live.now)).font(Signal.mono(11, .semibold)) }
                 if recording { recBadge }
             case .idle:
                 Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 10))
-                Text("GO LIVE").font(Signal.sans(11, .bold)).tracking(11 * 0.1)
+                Text("Go live").font(Signal.sans(11, .semibold))
             }
         }
         .foregroundStyle(foreground)
@@ -96,7 +97,7 @@ struct GoLiveControl: View {
     private var recBadge: some View {
         HStack(spacing: 4) {
             Circle().fill(Signal.program).frame(width: 6, height: 6)
-            Text("REC").font(Signal.sans(10, .bold)).tracking(10 * 0.1)
+            Text("Rec").font(Signal.sans(11, .semibold))
         }
         .foregroundStyle(Signal.program)
         .padding(.horizontal, 7).frame(height: 18)
@@ -116,7 +117,7 @@ struct GoLiveControl: View {
 
     private var fill: Color {
         switch look {
-        case .live, .liveRecording: Self.liveGreen
+        case .live, .liveRecording: Self.liveFill
         case .recording, .failed: Signal.dangerSoft
         case .countdown: scheduler.pendingProblem != nil ? Signal.danger : Signal.warning
         case .idle: hovering ? Signal.surfaceRaised : .clear

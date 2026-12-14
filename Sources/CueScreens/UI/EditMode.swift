@@ -41,12 +41,12 @@ struct SlidePanel: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("SLIDE \(ps.index + 1) · \(ps.group.name.uppercased())").font(Signal.eyebrow).tracking(1.4).foregroundStyle(Signal.accent)
+                        Text("Slide \(ps.index + 1) · \(ps.group.name)").font(Signal.sans(12, .semibold)).foregroundStyle(Signal.accent)
                         Text(p.name).font(Signal.sans(13)).foregroundStyle(Signal.inkMuted).lineLimit(1)
                     }
                     Spacer()
                     if live.slide?.presentationID == p.id && live.slide?.index == ps.index {
-                        Text("ON AIR").font(Signal.sans(10, .bold)).tracking(1.2).foregroundStyle(Signal.program)
+                        Text("On air").font(Signal.sans(11, .semibold)).foregroundStyle(Signal.program)
                     }
                 }
                 words(p, ps)
@@ -80,7 +80,7 @@ struct SlidePanel: View {
             Spacer()
             Text(theme.name).font(Signal.sans(12)).lineLimit(1)
             Button("Edit theme") { DesignWindow.open(.themes(theme.id), from: p.id) }
-                .buttonStyle(.plain).font(Signal.sans(12)).foregroundStyle(Signal.accent)
+                .buttonStyle(.signalLink).font(Signal.sans(12))
                 .help("Open the \(theme.name) theme in Design")
         }
     }
@@ -147,8 +147,8 @@ struct MacroDetail: View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("MACRO").font(Signal.eyebrow).tracking(1.4).foregroundStyle(Signal.accent)
-                    TextField("Name", text: $macro.name).textFieldStyle(.plain).font(Signal.sans(22, .bold))
+                    Text("Macro").font(Signal.sans(12, .semibold)).foregroundStyle(Signal.accent)
+                    TextField("Name", text: $macro.name).textFieldStyle(.plain).font(Signal.title)
                     Text(MacroTile.summary(macro)).font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).lineLimit(2)
                 }
                 Spacer()
@@ -192,7 +192,7 @@ struct MacroDetail: View {
                 Spacer(minLength: 0)
             }
             Button("Delete this macro…", role: .destructive) { confirmDelete = true }
-                .buttonStyle(.borderless).font(Signal.sans(12))
+                .buttonStyle(.signalQuiet).font(Signal.sans(12))
                 .confirmationDialog("Delete \(macro.name)?", isPresented: $confirmDelete) {
                     Button("Delete", role: .destructive) {
                         let id = macro.id
@@ -314,7 +314,7 @@ struct ChangesPanel: View {
 
     private func row(_ e: ChangeEntry) -> some View {
         HStack(alignment: .top, spacing: 8) {
-            Text(e.who.rawValue.uppercased()).font(Signal.sans(9, .bold)).tracking(0.8)
+            Text(e.who.rawValue).font(Signal.sans(10, .medium))
                 .foregroundStyle(e.who == .ai ? Signal.accent : Signal.inkMuted)
                 .frame(width: 30, height: 18)
                 .background(RoundedRectangle(cornerRadius: Signal.rXS).fill(e.who == .ai ? Signal.accentSoft : Signal.surfaceRaised))
@@ -330,7 +330,7 @@ struct ChangesPanel: View {
                     let c = store.laterChanges(over: e)
                     if c.isEmpty { store.revert(e) } else { conflicts = c; confirm = e }
                 }
-                .buttonStyle(.borderless).font(Signal.sans(11, .semibold))
+                .buttonStyle(.signalQuiet).font(Signal.sans(11, .semibold))
                 .help("Take back just this change. The rest stays as it is.")
             }
         }

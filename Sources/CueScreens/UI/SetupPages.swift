@@ -17,7 +17,7 @@ struct StatTile: View {
     var tone: StatusChip.Tone? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(label.uppercased()).font(Signal.sans(10, .bold)).tracking(1.4).foregroundStyle(tone == .warn ? Signal.warning : Signal.inkSubtle)
+            Text(label).font(Signal.caption).foregroundStyle(tone == .warn ? Signal.warning : Signal.inkSubtle)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(value).font(Signal.mono(20)).foregroundStyle(tone == .good ? Signal.success : Signal.ink).lineLimit(1)
                 if !unit.isEmpty { Text(unit).font(Signal.sans(12)).foregroundStyle(Signal.inkMuted) }
@@ -283,7 +283,7 @@ struct AudioPage: View {
                             ForEach(out.devices) { d in Text(d.channels == 2 ? d.name : "\(d.name) (\(d.channels) channels)").tag(d.uid) }
                         }.labelsHidden()
                     }
-                    FieldRow("Channels") { Text("1 left · 2 right").font(Signal.mono(12)) }
+                    FieldRow("Channels") { Text("1 left · 2 right").font(Signal.sans(12)) }
                     FieldRow("If it drops") { Text("Reconnects by itself") }
                 }
                 if out.missing {
@@ -317,7 +317,7 @@ struct AudioPage: View {
             HStack(spacing: 10) { VMeter(levels: levels, width: 6); SetupFader(value: value) }.frame(height: 140)
             Text(value.wrappedValue <= 0.001 ? "-∞" : String(format: "%.0f%%", value.wrappedValue * 100)).font(Signal.mono(10)).foregroundStyle(Signal.inkMuted)
             Button(muted.wrappedValue ? "Muted" : "Mute") { muted.wrappedValue.toggle() }
-                .buttonStyle(.plain).font(Signal.sans(10, .bold)).textCase(.uppercase)
+                .buttonStyle(.plain).font(Signal.sans(11, .semibold))
                 .foregroundStyle(muted.wrappedValue ? Signal.onDanger : Signal.inkSubtle)
                 .padding(.horizontal, 8).frame(height: 20)
                 .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(muted.wrappedValue ? Signal.danger : Signal.surfaceRaised))
@@ -329,7 +329,7 @@ struct AudioPage: View {
 
     private func channelRow(_ ch: String, _ what: String, _ db: Float) -> some View {
         HStack(spacing: 12) {
-            Text(ch).font(Signal.mono(12)).lineLimit(1).fixedSize()
+            Text(ch).font(Signal.sans(12)).lineLimit(1).fixedSize()
             Text(what).font(Signal.sans(12)).foregroundStyle(Signal.inkMuted).lineLimit(1).fixedSize()
             Spacer(minLength: 8)
             // The meter gives up width first, so the page fits the Settings window at its narrowest.
@@ -443,7 +443,7 @@ struct MIDIPage: View {
                                listens: "any source", does: m.action.named)
                     }
                     HStack {
-                        Button("Add or edit triggers") { pick = .triggers }.buttonStyle(.borderless).font(Signal.sans(12))
+                        Button("Add or edit triggers") { pick = .triggers }.buttonStyle(.signalQuiet).font(Signal.sans(12))
                         Spacer()
                     }
                     .padding(.horizontal, 14).frame(height: 36)
@@ -453,7 +453,7 @@ struct MIDIPage: View {
                 VStack(alignment: .leading, spacing: 0) {
                     if midi.recent.isEmpty { EmptyNote(text: "Nothing heard yet. Press a controller key or play a Playback cue and it shows here.") }
                     ForEach(Array(midi.recent.suffix(12).reversed().enumerated()), id: \.offset) { _, line in
-                        Text(line).font(Signal.mono(11)).foregroundStyle(Signal.inkMuted)
+                        Text(line).font(Signal.sans(11)).foregroundStyle(Signal.inkMuted)
                             .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
                             .overlay(alignment: .bottom) { Hairline() }
                     }
@@ -504,7 +504,7 @@ struct MIDIPage: View {
                     Text(sub).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Text(listens).font(Signal.mono(11)).foregroundStyle(Signal.inkMuted).frame(width: 170, alignment: .leading)
+                Text(listens).font(Signal.sans(11)).foregroundStyle(Signal.inkMuted).frame(width: 170, alignment: .leading)
                 Text(does).font(Signal.sans(12)).foregroundStyle(Signal.inkMuted).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             }
             .listRow(selected: pick == p)
@@ -603,7 +603,7 @@ struct NetworkPage: View {
                         Text("LAST COMMAND").frame(width: 170, alignment: .leading)
                         Text("STATUS").frame(width: 100, alignment: .leading)
                     }
-                    .font(Signal.sans(10, .bold)).tracking(1).foregroundStyle(Signal.inkSubtle)
+                    .font(Signal.sans(12, .semibold)).foregroundStyle(Signal.inkSubtle)
                     .padding(.horizontal, 14).frame(height: 32)
                     .overlay(alignment: .bottom) { Hairline() }
                     ForEach(Self.list, id: \.key) { s in row(s) }
@@ -611,7 +611,7 @@ struct NetworkPage: View {
                         Text("Every service takes the same words: next, clear all, look Service, macro Walk-in, props Corner Bug, stage message Two minutes. OSC uses addresses: /next, /look/Service.")
                             .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
-                        Button("Remote commands…") { UIState.shared.openHelp(.remote) }.buttonStyle(.link).font(Signal.sans(12))
+                        Button("Remote commands…") { UIState.shared.openHelp(.remote) }.buttonStyle(.signalLink).font(Signal.sans(12))
                     }
                     .padding(14).frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -625,7 +625,7 @@ struct NetworkPage: View {
                     FieldRow("Used by") { Text(s.usedBy) }
                     if let p = problem(s) { FieldRow("Problem") { Text(p).foregroundStyle(Signal.warning) } }
                 }
-                if s.key == "HTTP", let url = services.remoteURL { FieldRow("Address") { Text(url).font(Signal.mono(11)).textSelection(.enabled) } }
+                if s.key == "HTTP", let url = services.remoteURL { FieldRow("Address") { Text(url).font(Signal.sans(11)).textSelection(.enabled) } }
                 VStack(alignment: .leading, spacing: 6) {
                     SectionLabel("Try a command")
                     HStack {
@@ -641,7 +641,7 @@ struct NetworkPage: View {
                     ForEach(Array(recent)) { r in
                         HStack(spacing: 10) {
                             Text(r.at.formatted(date: .omitted, time: .standard)).font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle).frame(width: 82, alignment: .leading)
-                            Text(r.text).font(Signal.mono(11)).lineLimit(1)
+                            Text(r.text).font(Signal.sans(11)).lineLimit(1)
                             Spacer()
                             Text(r.result).font(Signal.sans(11)).foregroundStyle(r.ok ? Signal.success : Signal.warning)
                         }
@@ -671,7 +671,7 @@ struct NetworkPage: View {
                 HStack(spacing: 8) { KindTag(s.kind); Text(s.name).font(Signal.sans(13, .semibold)) }.frame(maxWidth: .infinity, alignment: .leading)
                 Text(String(store.show.control[keyPath: s.port])).font(Signal.mono(12)).frame(width: 70, alignment: .leading)
                 Text(s.usedBy).font(Signal.sans(12)).foregroundStyle(Signal.inkMuted).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                Text(last.map { "\($0.text) · \($0.at.formatted(date: .omitted, time: .shortened))" } ?? "–").font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle).lineLimit(1).frame(width: 170, alignment: .leading)
+                Text(last.map { "\($0.text) · \($0.at.formatted(date: .omitted, time: .shortened))" } ?? "–").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).lineLimit(1).frame(width: 170, alignment: .leading)
                 Group {
                     if problem(s) != nil { StatusChip("Problem", .warn) } else { StatusChip(live ? "Listening" : "Off", live ? .good : .off) }
                 }
@@ -708,7 +708,7 @@ struct SyncPage: View {
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text("SLIDES COME UP").font(Signal.sans(10, .bold)).tracking(1.4).foregroundStyle(Signal.inkSubtle)
+                    Text("Slides come up").font(Signal.sans(12, .semibold)).foregroundStyle(Signal.inkSubtle)
                     Stepper(value: Binding(get: { c.slideLead }, set: { v in store.editShow { $0.control.slideLead = (v * 10).rounded() / 10 } }), in: 0...3, step: 0.1) {
                         Text(String(format: "%.1f s early", c.slideLead)).font(Signal.mono(13))
                     }
@@ -762,8 +762,8 @@ struct SyncPage: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("LISTENS TO").font(Signal.sans(9, .bold)).tracking(1.2).foregroundStyle(Signal.inkSubtle)
-                    Button(from) { UIState.shared.openSetup(page) }.buttonStyle(.link).font(Signal.sans(12)).lineLimit(1)
+                    Text("Listens to").font(Signal.caption).foregroundStyle(Signal.inkSubtle)
+                    Button(from) { UIState.shared.openSetup(page) }.buttonStyle(.signalLink).font(Signal.sans(12)).lineLimit(1)
                 }
                 .frame(width: 230, alignment: .leading)
                 StatusChip(on.wrappedValue ? (state.count > 16 ? "On" : state) : "Off", on.wrappedValue ? .good : .off)

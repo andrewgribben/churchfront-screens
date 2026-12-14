@@ -87,7 +87,7 @@ struct BroadcastLivePage: View {
                 HStack(spacing: 8) {
                     if b.streaming {
                         Button { confirmEnd = true } label: {
-                            Text("END BROADCAST").font(Signal.sans(12, .bold)).tracking(1).frame(maxWidth: .infinity).frame(height: 40)
+                            Text("End broadcast").font(Signal.sans(13, .semibold)).frame(maxWidth: .infinity).frame(height: 40)
                                 .foregroundStyle(Signal.danger)
                                 .overlay(RoundedRectangle(cornerRadius: Signal.rSM).stroke(Signal.danger))
                                 .contentShape(Rectangle())
@@ -173,7 +173,7 @@ struct BroadcastLivePage: View {
 
     private func stat(_ label: String, _ value: String, note: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(label.uppercased()).font(Signal.sans(9, .bold)).tracking(1.2).foregroundStyle(Signal.inkSubtle)
+            Text(label).font(Signal.caption).foregroundStyle(Signal.inkSubtle)
             Text(value).font(Signal.mono(16)).lineLimit(1).minimumScaleFactor(0.7)
             Text(note).font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
         }
@@ -239,7 +239,7 @@ struct BroadcastSetupPage: View {
 
     private func flowCard(_ step: String, _ title: String, _ sub: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(step.uppercased()).font(Signal.sans(10, .bold)).tracking(1.4).foregroundStyle(Signal.accent)
+            Text(step).font(Signal.sans(11, .semibold)).foregroundStyle(Signal.accent)
             Text(title).font(Signal.sans(13, .bold)).lineLimit(2)
             Text(sub).font(Signal.sans(11)).foregroundStyle(Signal.inkMuted).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -259,7 +259,7 @@ struct BroadcastSetupPage: View {
                             ForEach(store.show.screens.filter { $0.role == .audience }) { Text($0.name).tag(Optional($0.id)) }
                         }.labelsHidden()
                         if !store.show.screens.contains(where: { $0.name.lowercased() == "stream" }) {
-                            Button("Make a Stream screen") { b.makeStreamScreen() }.buttonStyle(.borderless)
+                            Button("Make a Stream screen") { b.makeStreamScreen() }.buttonStyle(.signalQuiet)
                         }
                     }
                 }
@@ -289,7 +289,7 @@ struct BroadcastSetupPage: View {
                                 .toggleStyle(.switch).controlSize(.small).labelsHidden()
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(d.rawValue).font(Signal.sans(13, .semibold))
-                                Text(d == .custom ? (b.customServer.isEmpty ? "No address yet" : b.customServer) : d.server).font(Signal.mono(10)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
+                                Text(d == .custom ? (b.customServer.isEmpty ? "No address yet" : b.customServer) : d.server).font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
                             }
                             Spacer()
                             StatusChip(b.hasKey(d) ? (d == .custom ? "Address saved" : "Key saved") : "Needs a key", b.hasKey(d) ? .good : .off)
@@ -329,7 +329,7 @@ struct BroadcastSetupPage: View {
                         Text("kbps").foregroundStyle(Signal.inkSubtle)
                     }
                 }
-                FieldRow("Keyframes") { Text("every 2 s").font(Signal.mono(12)) }
+                FieldRow("Keyframes") { Text("every 2 s").font(Signal.sans(12)) }
                 FieldRow("Audio") { Text("AAC, 160 kbps, stereo") }
                 FieldRow("Upload needed") { Text(uploadNeeded).font(Signal.mono(12)) }
                 if Broadcast.ffmpeg == nil {

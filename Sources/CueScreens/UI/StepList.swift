@@ -84,7 +84,7 @@ struct ByBadge: View {
             let ai = by == "ai"
             HStack(spacing: 4) {
                 Image(systemName: ai ? "sparkles" : "person.fill").font(.system(size: 9, weight: .semibold))
-                Text(ai ? "Set up by AI" : "Set up by you").font(Signal.sans(10, .bold)).tracking(0.6).textCase(.uppercase)
+                Text(ai ? "Set up by AI" : "Set up by you").font(Signal.sans(10, .medium))
             }
             .foregroundStyle(ai ? Signal.accent : Signal.inkMuted)
             .padding(.horizontal, 6).frame(height: 18)
@@ -99,8 +99,8 @@ struct ByBadge: View {
 struct StepTag: View {
     var action: Action
     var body: some View {
-        Text(action.stepTag.uppercased())
-            .font(Signal.mono(9, .bold)).tracking(0.6)
+        Text(action.stepTag)
+            .font(Signal.sans(10, .medium))
             .foregroundStyle(CommandChip.tint(for: action))
             .frame(width: 58, height: 18)
             .background(RoundedRectangle(cornerRadius: Signal.rXS).fill(CommandChip.tint(for: action).opacity(0.16)))
@@ -261,7 +261,7 @@ struct StepsPreview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Text(title.uppercased()).font(Signal.sans(11, .bold)).tracking(1.2).foregroundStyle(Signal.accent).lineLimit(1)
+                Text(title).font(Signal.sans(12, .semibold)).foregroundStyle(Signal.accent).lineLimit(1)
                 Spacer(minLength: 8)
                 ByBadge(by: by)
             }

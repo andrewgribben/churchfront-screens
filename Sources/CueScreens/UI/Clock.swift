@@ -214,7 +214,7 @@ struct ClockStrip: View {
         Button { ui.clockPanel.toggle() } label: {
             HStack(spacing: 12) {
                 Image(systemName: "clock").font(.system(size: 12)).foregroundStyle(Signal.accent)
-                Text("SCHEDULE").font(Signal.sans(10, .bold)).tracking(1.2).foregroundStyle(Signal.accent)
+                Text("Schedule").font(Signal.sans(11, .semibold)).foregroundStyle(Signal.accent)
                 if running.isEmpty && next == nil {
                     Text("Nothing scheduled").font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle)
                 }
@@ -277,7 +277,7 @@ struct ClockPanel: View {
                         if !rows.isEmpty {
                             HStack(spacing: 8) {
                                 Circle().fill(ClockItem.tint(g)).frame(width: 8, height: 8)
-                                Text(g.rawValue.uppercased()).font(Signal.sans(10, .bold)).tracking(1.4)
+                                Text(g.rawValue).font(Signal.sans(12, .semibold))
                                 Text(ClockItem.note(g)).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
                             }
                             .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 6)
@@ -326,7 +326,7 @@ struct ClockRow: View {
                     if item.opensTimers { ui.inspector = .tools; ui.tool = .timers }
                     ui.clockPanel = false
                 }
-                .buttonStyle(.borderless).font(Signal.sans(12))
+                .buttonStyle(.signalQuiet).font(Signal.sans(12))
             }
             ForEach(Array(item.controls.enumerated()), id: \.offset) { _, c in
                 Button(c.0) { ClockModel.run(c.1) }.controlSize(.small)

@@ -43,7 +43,7 @@ struct EditorView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider().overlay(Brand.line)
+            Divider().overlay(Signal.line)
             if asText {
                 textMode
             } else if !full {
@@ -51,7 +51,7 @@ struct EditorView: View {
             } else {
                 ArrangementBuilder(presentation: p)
                     .padding(.horizontal, 14).padding(.vertical, 10)
-                Divider().overlay(Brand.line)
+                Divider().overlay(Signal.line)
                 HSplitView {
                     groupList.frame(minWidth: 220, idealWidth: 250, maxWidth: 320)
                     slideDetail.frame(minWidth: 380)
@@ -180,12 +180,12 @@ struct EditorView: View {
                 HStack(spacing: 10) { middle; Spacer() }
             }
         }
-        .font(Brand.font(12))
+        .font(Signal.sans(12))
         .padding(.horizontal, 14).padding(.vertical, 10)
     }
 
     @ViewBuilder private var headerIdentity: some View {
-        TextField("Name", text: p.name).textFieldStyle(.plain).font(Brand.font(18, .bold)).frame(minWidth: 180, maxWidth: 280)
+        TextField("Name", text: p.name).textFieldStyle(.plain).font(Signal.sans(18, .bold)).frame(minWidth: 180, maxWidth: 280)
         if !full && !asText { summaryMenu } else { headerPickers }
         ThemeLink(presentation: p.wrappedValue)
     }
@@ -352,11 +352,11 @@ struct EditorView: View {
     private var textMode: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Section names in brackets, like [Chorus], start a group. A blank line starts a new slide.")
-                .font(Brand.font(12)).foregroundStyle(Brand.dim)
+                .font(Signal.sans(12)).foregroundStyle(Signal.inkMuted)
             TextEditor(text: $draftText)
                 .font(.custom("Figtree", size: 15))
                 .scrollContentBackground(.hidden)
-                .padding(8).background(RoundedRectangle(cornerRadius: 8).fill(Brand.raised))
+                .padding(8).background(RoundedRectangle(cornerRadius: 8).fill(Signal.surfaceRaised))
             HStack {
                 Picker("Lines per slide", selection: $linesPerSlide) {
                     Text("As written").tag(0)
@@ -442,10 +442,10 @@ struct EditorView: View {
                     Section {
                         ForEach(Array(g.slides.enumerated()), id: \.element.id) { i, s in
                             HStack {
-                                Text("\(i + 1)").font(Brand.font(11, .bold)).foregroundStyle(Brand.dim).frame(width: 18)
+                                Text("\(i + 1)").font(Signal.sans(11, .bold)).foregroundStyle(Signal.inkMuted).frame(width: 18)
                                 Text(s.plainText.isEmpty ? "(empty)" : s.plainText.replacingOccurrences(of: "\n", with: " / "))
-                                    .lineLimit(1).font(Brand.font(12))
-                                    .foregroundStyle(s.enabled ? Brand.grey : Brand.dim)
+                                    .lineLimit(1).font(Signal.sans(12))
+                                    .foregroundStyle(s.enabled ? Signal.ink : Signal.inkMuted)
                                 if hasBuild(s) {
                                     Spacer(minLength: 4)
                                     Image(systemName: "sparkles").font(.system(size: 10)).foregroundStyle(Signal.accent)
@@ -453,7 +453,7 @@ struct EditorView: View {
                                 }
                             }
                             .padding(.vertical, 2)
-                            .listRowBackground(slideID == s.id ? Brand.refresh.opacity(0.18) : Color.clear)
+                            .listRowBackground(slideID == s.id ? Signal.accent.opacity(0.18) : Color.clear)
                             .dropDestination(for: SlideCommand.self) { items, _ in
                                 groupID = g.id; slideID = s.id
                                 return store.drop(items, onSlide: s.id, in: presentationID)
@@ -467,14 +467,14 @@ struct EditorView: View {
                         }
                         .onMove { g.slides.move(fromOffsets: $0, toOffset: $1) }
                         Button { let s = Slide.text(""); g.slides.append(s); groupID = g.id; slideID = s.id } label: {
-                            Label("Slide", systemImage: "plus").font(Brand.font(11))
-                        }.buttonStyle(.borderless).help("Add a slide to \(g.name)")
+                            Label("Slide", systemImage: "plus").font(Signal.sans(11))
+                        }.buttonStyle(.signalQuiet).help("Add a slide to \(g.name)")
                     } header: {
                         HStack(spacing: 6) {
                             ColorPicker("", selection: Binding(get: { g.color.color }, set: { g.color = RGBA($0) }))
                                 .labelsHidden().fixedSize()     // its own width; a fixed 24 let it cover the name
                                 .help("Group colour")
-                            TextField("Group", text: $g.name).textFieldStyle(.plain).font(Brand.font(12, .bold))
+                            TextField("Group", text: $g.name).textFieldStyle(.plain).font(Signal.sans(12, .bold))
                             Menu {
                                 Button("Move up") { moveGroup(g.id, -1) }
                                 Button("Move down") { moveGroup(g.id, 1) }
@@ -497,7 +497,7 @@ struct EditorView: View {
             }
             .padding(10)
         }
-        .background(Brand.panel)
+        .background(Signal.surface)
     }
 
     private func addGroup(_ base: String) {
@@ -560,7 +560,7 @@ struct EditorView: View {
             // Always there. With nothing picked it formats every text box on the slide.
             FormatBar(slide: s, presentation: p, selection: $selection, theme: theme)
                 .frame(minHeight: 40)
-            Divider().overlay(Brand.line)
+            Divider().overlay(Signal.line)
             GeometryReader { geo in
                 let pad: CGFloat = 12, stripH: CGFloat = 128, panelsMin: CGFloat = 110
                 let slideW = max(320, geo.size.width - pad * 2)
@@ -572,19 +572,19 @@ struct EditorView: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: slideH)
                         .padding(pad)
-                    Divider().overlay(Brand.line)
+                    Divider().overlay(Signal.line)
                     HStack(spacing: 0) {
                         stripArrow("chevron.left", help: "Previous slide") { step(-1) }
                         SlideThumbRail(presentation: p, groupID: $groupID, slideID: $slideID, theme: theme, horizontal: true)
                         stripArrow("chevron.right", help: "Next slide") { step(1) }
                     }
                     .frame(height: stripH)
-                    .background(Brand.panel)
-                    Divider().overlay(Brand.line)
+                    .background(Signal.surface)
+                    Divider().overlay(Signal.line)
                     HStack(spacing: pad) {
                         LayersPanel(slide: s, selection: $selection)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(Brand.panel))
+                            .background(RoundedRectangle(cornerRadius: 6).fill(Signal.surface))
                         noteBox("Notes · stage display", text: s.notes, mono: false)
                         noteBox("Chords" + (p.wrappedValue.key.map { " · key \($0)" } ?? ""),
                                 text: Binding(get: { s.wrappedValue.chords ?? "" },
@@ -595,7 +595,7 @@ struct EditorView: View {
                 }
             }
         } else {
-            Text("Choose a slide").foregroundStyle(Brand.dim).frame(maxWidth: .infinity, maxHeight: .infinity)
+            Text("Choose a slide").foregroundStyle(Signal.inkMuted).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -611,12 +611,12 @@ struct EditorView: View {
         VStack(alignment: .leading, spacing: 4) {
             Caps(title)
             TextEditor(text: text)
-                .font(mono ? .system(size: 12, design: .monospaced) : Signal.sans(12))
+                .font(mono ? Signal.mono(12) : Signal.sans(12))   // chords line up over the words only in fixed-width type
                 .scrollContentBackground(.hidden)
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Brand.panel))
+        .background(RoundedRectangle(cornerRadius: 6).fill(Signal.surface))
     }
 
     @ViewBuilder private var slideDetail: some View {
@@ -720,7 +720,7 @@ struct EditorView: View {
                         ChordEditor(slide: s, presentation: p.wrappedValue)
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("WHEN THIS SLIDE GOES LIVE").font(Brand.font(11, .bold)).tracking(1).foregroundStyle(Brand.dim)
+                        Text("When this slide goes live").font(Signal.sans(12, .semibold)).foregroundStyle(Signal.inkMuted)
                         ActionListEditor(actions: s.actions)
                     }
                     .frame(maxWidth: 720)
@@ -730,7 +730,7 @@ struct EditorView: View {
             .onChange(of: buildScroll) { withAnimation { proxy.scrollTo("buildCard", anchor: .top) } }
             }
         } else {
-            Text("Choose a slide").foregroundStyle(Brand.dim).frame(maxWidth: .infinity, maxHeight: .infinity)
+            Text("Choose a slide").foregroundStyle(Signal.inkMuted).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }
@@ -745,27 +745,27 @@ struct ElementEditor: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(element.kind == .text ? "TEXT" : element.kind == .media ? (element.media.map { FillFeeds.isFeed($0) } == true ? "LIVE" : element.media?.kind == .video ? "VIDEO" : "PICTURE") : "IMAGE")
-                    .font(Brand.font(11, .bold)).tracking(1).foregroundStyle(Brand.dim)
+                    .font(Signal.sans(12, .semibold)).foregroundStyle(Signal.inkMuted)
                 if element.kind == .media, let m = element.media {
-                    Text(m.name).font(Brand.font(11)).foregroundStyle(Brand.dim).lineLimit(1)
+                    Text(m.name).font(Signal.sans(11)).foregroundStyle(Signal.inkMuted).lineLimit(1)
                 }
                 Spacer()
                 if element.kind == .media {
-                    Button("Edit media…", action: onEditMedia).buttonStyle(.link).font(Brand.font(11))
-                    Button("Full screen") { element.box = Box(x: 0, y: 0, w: canvasSize.width, h: canvasSize.height) }.buttonStyle(.link).font(Brand.font(11))
+                    Button("Edit media…", action: onEditMedia).buttonStyle(.signalLink).font(Signal.sans(11))
+                    Button("Full screen") { element.box = Box(x: 0, y: 0, w: canvasSize.width, h: canvasSize.height) }.buttonStyle(.signalLink).font(Signal.sans(11))
                     if let m = element.media, element.media?.kind == .video {
                         Toggle("Loop", isOn: Binding(get: { m.endBehavior == .loop }, set: { v in
                             var a = m.adjust ?? MediaAdjust(); a.end = v ? .loop : .hold; element.media?.adjust = a; element.media?.loop = v
-                        })).toggleStyle(.checkbox).font(Brand.font(11))
+                        })).toggleStyle(.checkbox).font(Signal.sans(11))
                     }
                 }
                 if element.kind == .text {
                     Toggle("Own style", isOn: Binding(get: { element.style != nil },
                                                       set: { element.style = $0 ? store.defaultTheme.text : nil }))
-                        .toggleStyle(.checkbox).font(Brand.font(11))
+                        .toggleStyle(.checkbox).font(Signal.sans(11))
                         .help("Give this text its own style instead of the theme's")
                 }
-                Button(role: .destructive, action: onDelete) { Image(systemName: "trash") }.buttonStyle(.borderless)
+                Button(role: .destructive, action: onDelete) { Image(systemName: "trash") }.buttonStyle(.signalQuiet)
                     .help("Delete this object")
             }
             if element.kind == .text {
@@ -773,7 +773,7 @@ struct ElementEditor: View {
                     .font(.custom("Figtree", size: 16))
                     .frame(minHeight: 90)
                     .scrollContentBackground(.hidden)
-                    .padding(6).background(RoundedRectangle(cornerRadius: 6).fill(Brand.raised))
+                    .padding(6).background(RoundedRectangle(cornerRadius: 6).fill(Signal.surfaceRaised))
                 if element.style != nil {
                     TextStyleEditor(style: Binding(get: { element.style ?? TextStyle() }, set: { element.style = $0 }))
                 }
@@ -781,7 +781,7 @@ struct ElementEditor: View {
             if element.box != .safe || element.kind != .text {
                 BoxEditor(box: $element.box)
             } else {
-                Button("Position it myself") { element.box = Box(x: 120, y: 90, w: 1680, h: 899) }.buttonStyle(.link).font(Brand.font(11))
+                Button("Position it myself") { element.box = Box(x: 120, y: 90, w: 1680, h: 899) }.buttonStyle(.signalLink).font(Signal.sans(11))
             }
         }
         .frame(maxWidth: 720)
@@ -794,11 +794,11 @@ struct BoxEditor: View {
         HStack(spacing: 8) {
             field("X", $box.x); field("Y", $box.y); field("W", $box.w); field("H", $box.h)
         }
-        .font(Brand.font(11))
+        .font(Signal.sans(11))
     }
     private func field(_ l: String, _ v: Binding<Double>) -> some View {
         HStack(spacing: 3) {
-            Text(l).foregroundStyle(Brand.dim)
+            Text(l).foregroundStyle(Signal.inkMuted)
             // No grouping: in many locales 1920 would read "1.920", which looks like a decimal.
             TextField("", value: v, format: .number.precision(.fractionLength(0)).grouping(.never)).frame(width: 58)
         }
@@ -811,13 +811,13 @@ struct ArrangementEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("ARRANGEMENT").font(Brand.font(11, .bold)).tracking(1).foregroundStyle(Brand.dim)
+                Text("ARRANGEMENT").font(Signal.sans(12, .semibold)).foregroundStyle(Signal.inkMuted)
                 Spacer()
                 Button("New") {
                     let a = Arrangement(name: "Arrangement \(presentation.arrangements.count + 1)", groupIDs: presentation.groups.map(\.id))
                     presentation.arrangements.append(a)
                     presentation.arrangementID = a.id
-                }.buttonStyle(.link).font(Brand.font(11))
+                }.buttonStyle(.signalLink).font(Signal.sans(11))
             }
             Picker("", selection: $presentation.arrangementID) {
                 Text("Groups as written").tag(UUID?.none)
@@ -833,7 +833,7 @@ struct ArrangementEditor: View {
                 }.fixedSize()
                 Button("Delete arrangement", role: .destructive) {
                     presentation.arrangements.remove(at: ai); presentation.arrangementID = nil
-                }.buttonStyle(.link).font(Brand.font(11))
+                }.buttonStyle(.signalLink).font(Signal.sans(11))
             }
         }
     }
@@ -847,7 +847,7 @@ struct FlowChips: View {
             ForEach(Array(ids.enumerated()), id: \.offset) { i, id in
                 if let g = groups.first(where: { $0.id == id }) {
                     HStack(spacing: 2) {
-                        Text(g.name).font(Brand.font(10, .bold)).lineLimit(1)
+                        Text(g.name).font(Signal.sans(10, .bold)).lineLimit(1)
                         Button { ids.remove(at: i) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }
                             .buttonStyle(.plain).help("Take this section out of the arrangement")
                     }
@@ -973,7 +973,7 @@ struct PresentationTransitionsButton: View {
                                               inherited: store.show.mediaTransition, inheritedFrom: "the show's")
                     Text("Each slide can also have its own, below its notes.").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
                     Button("The show's and each screen's: Design, Transitions…") { open = false; DesignWindow.open(.transitions) }
-                        .buttonStyle(.link).font(Signal.sans(11))
+                        .buttonStyle(.signalLink).font(Signal.sans(11))
                 }
                 .padding(14).frame(width: 360)
             }

@@ -27,7 +27,7 @@ struct Sidebar: View {
                 CueStackBar()
             }
         }
-        .background(Brand.panel)
+        .background(Signal.surface)
         .alert("Rename playlist", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $renameText)
             Button("Rename") {
@@ -116,7 +116,7 @@ struct Sidebar: View {
     private var library: some View {
         VStack(spacing: 0) {
             HStack {
-                Image(systemName: "magnifyingglass").foregroundStyle(Brand.dim)
+                Image(systemName: "magnifyingglass").foregroundStyle(Signal.inkMuted)
                 TextField("Search playlists, songs and text", text: $ui.search).textFieldStyle(.plain)
                     .focused($searchFocused)
                     .onChange(of: ui.focusSearch) { searchFocused = true }
@@ -223,9 +223,9 @@ struct Sidebar: View {
                     .disabled(picks.isEmpty)
                     .help("Export the selected playlists and presentations, with their media, to open in \(AppIdentity.name) on another Mac")
                 Spacer()
-                Text("\(store.presentations.count)").font(Brand.font(11)).foregroundStyle(Brand.dim)
+                Text("\(store.presentations.count)").font(Signal.sans(11)).foregroundStyle(Signal.inkMuted)
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.signalQuiet)
             .padding(10)
         }
     }
@@ -260,11 +260,11 @@ struct Sidebar: View {
 
     private func row(_ p: Presentation) -> some View {
         HStack(spacing: 8) {
-            Circle().fill(live.slide?.presentationID == p.id || live.announcement?.presentationID == p.id ? Brand.refresh : .clear).frame(width: 6, height: 6)
+            Circle().fill(live.slide?.presentationID == p.id || live.announcement?.presentationID == p.id ? Signal.accent : .clear).frame(width: 6, height: 6)
             // Double-click the name (or right-click, Rename) to rename it.
             // A single click selects the row, the name included. The list's double-click (primaryAction) opens the
             // name for editing. No tap gesture on the name: it swallowed the click, so text couldn't select a song.
-            RenamableName(id: p.id, name: p.name, font: Brand.font(13, .medium),
+            RenamableName(id: p.id, name: p.name, font: Signal.sans(13, .medium),
                           editing: Binding(get: { renamingPresentation == p.id },
                                            set: { renamingPresentation = $0 ? p.id : nil }))
             Spacer()
@@ -284,7 +284,7 @@ struct Sidebar: View {
                 .frame(minWidth: 14, alignment: .trailing)
                 .help("Playlist \(store.playlistNumber(pl.id) ?? 0) for MIDI and remote control: the newest playlist is always 1")
             Image(systemName: "list.bullet.rectangle").font(.system(size: 11)).foregroundStyle(running ? Signal.accent : Signal.inkSubtle)
-            Text(pl.name).font(Brand.font(13, running ? .semibold : .medium)).lineLimit(1)
+            Text(pl.name).font(Signal.sans(13, running ? .semibold : .medium)).lineLimit(1)
                 .foregroundStyle(running ? Signal.accent : Signal.ink)
             Spacer()
             if let d = pl.date { Text(d, format: .dateTime.month(.abbreviated).day()).font(Signal.mono(10)).foregroundStyle(Signal.inkSubtle) }
@@ -566,7 +566,7 @@ struct Sidebar: View {
                     return store.drop(items, into: pl.id, at: nil)
                 }
                 if pl.items.isEmpty {
-                    Text("Drag songs here from the Library").font(Brand.font(11)).foregroundStyle(Brand.dim).padding(8)
+                    Text("Drag songs here from the Library").font(Signal.sans(11)).foregroundStyle(Signal.inkMuted).padding(8)
                 }
             } else {
                 Spacer()
@@ -628,7 +628,7 @@ struct Sidebar: View {
                 if on, let p, let cue = live.slide {
                     Text("\(cue.index + 1)/\(p.ordered().count)").font(Signal.mono(10, .semibold)).foregroundStyle(Signal.program)
                 } else if next {
-                    Text("Next").font(Signal.sans(10, .semibold)).foregroundStyle(Signal.success)
+                    Text("Next").font(Signal.sans(11, .semibold)).foregroundStyle(Signal.success)
                 }
             }
             .padding(.vertical, 2)
@@ -853,7 +853,7 @@ struct HeaderBand: View {
                 Text(name.isEmpty ? "Header" : name).lineLimit(1)
             }
         }
-        .font(Signal.sans(10, .bold)).tracking(0.8).textCase(.uppercase).foregroundStyle(Signal.inkMuted)
+        .font(Signal.sans(12, .semibold)).foregroundStyle(Signal.inkMuted)
         .padding(.leading, 14).padding(.vertical, 3)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .leading) { Circle().fill(color?.color ?? Signal.inkSubtle).frame(width: 6, height: 6) }   // a dot, not a band

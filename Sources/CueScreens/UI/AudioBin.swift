@@ -50,7 +50,7 @@ struct AudioBin: View {
                 Hairline()
                 content
             }
-            .background(targeted ? Signal.accentSoft.opacity(0.3) : .clear)
+            .background(targeted ? Signal.accentSoft : .clear)
             .dropDestination(for: URL.self) { urls, _ in add(urls) } isTargeted: { targeted = $0 }
         }
         .onAppear { if case .folder(let p) = source { library.refresh(p) } }
@@ -233,7 +233,7 @@ struct AudioBin: View {
                     .help("Seconds each track fades into the next")
                 Text("\(pl.tracks.count) tracks" + total(pl.tracks)).foregroundStyle(Signal.inkSubtle)
                 Spacer()
-                Button("Add music…") { pick(pl.id) }.buttonStyle(.link)
+                Button("Add music…") { pick(pl.id) }.buttonStyle(.signalLink)
                 PillButton(title: deck.playlistID == pl.id ? "Playing" : "Play", active: deck.playlistID == pl.id, height: 22) {
                     Live.shared.perform(.playAudioPlaylist(pl.id))
                 }

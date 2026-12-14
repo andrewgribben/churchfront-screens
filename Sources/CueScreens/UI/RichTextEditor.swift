@@ -222,7 +222,7 @@ struct RichFormatBar: View {
             } label: { Text(now.font ?? "Font") }
             .fixedSize()
             Spacer()
-            Button("Clear") { change { $0 = RunLook() } }.buttonStyle(.link).help("Back to the box's own look")
+            Button("Clear") { change { $0 = RunLook() } }.buttonStyle(.signalLink).help("Back to the box's own look")
         }
         .controlSize(.small)
         .font(Signal.sans(12))

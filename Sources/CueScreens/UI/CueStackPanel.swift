@@ -173,7 +173,7 @@ struct CueStackPanel: View {
     }
 }
 
-/// CueStack's CURRENT and NEXT tags and colors, as in its show mode.
+/// The Current and Next tags of a Churchfront Cues list.
 struct CueStackTag: View {
     static let next = Signal.hex("#EF4136")        // CueStack T.next
     static let current = Signal.hex("#6CCB6A")     // CueStack T.current, and the GO flash
@@ -182,7 +182,7 @@ struct CueStackTag: View {
     var clear: (() -> Void)? = nil
     var body: some View {
         HStack(spacing: 4) {
-            Text(text.uppercased()).font(Signal.sans(10, .bold)).tracking(10 * 0.14).foregroundStyle(Signal.onAction)
+            Text(text).font(Signal.sans(11, .semibold)).foregroundStyle(Signal.onAction)
             if let clear {
                 Button(action: clear) { Image(systemName: "xmark").font(.system(size: 7, weight: .bold)).foregroundStyle(Signal.onAction) }
                     .buttonStyle(.plain).help("Clear current")
@@ -202,7 +202,7 @@ struct CueStackGoButton: View {
     @State private var hovering = false
     var body: some View {
         Button(action: action) {
-            Text("GO").font(Signal.sans(18, .bold)).tracking(18 * 0.09)
+            Text("Go").font(Signal.sans(20, .semibold))
                 .foregroundStyle(Signal.onAction)
                 .frame(width: 92, height: 44)
                 .background(Capsule().fill(flashing ? CueStackTag.current : (hovering ? Signal.actionHover : Signal.action)))

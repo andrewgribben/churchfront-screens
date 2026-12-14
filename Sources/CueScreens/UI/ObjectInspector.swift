@@ -165,11 +165,11 @@ struct ObjectList: View {
                         .help("\(a.sentence) Click to change it.")
                     }
                     Button { slide.elements[i].locked.toggle() } label: { Image(systemName: e.locked ? "lock.fill" : "lock.open") }
-                        .buttonStyle(.borderless).help(e.locked ? "Unlock" : "Lock: it can't be moved or sized on the canvas")
+                        .buttonStyle(.signalQuiet).help(e.locked ? "Unlock" : "Lock: it can't be moved or sized on the canvas")
                     Button { if i + 1 < slide.elements.count { slide.elements.swapAt(i, i + 1) } } label: { Image(systemName: "chevron.up") }
-                        .buttonStyle(.borderless).disabled(i + 1 >= slide.elements.count).help("Bring forward")
+                        .buttonStyle(.signalQuiet).disabled(i + 1 >= slide.elements.count).help("Bring forward")
                     Button { if i > 0 { slide.elements.swapAt(i, i - 1) } } label: { Image(systemName: "chevron.down") }
-                        .buttonStyle(.borderless).disabled(i == 0).help("Send backward")
+                        .buttonStyle(.signalQuiet).disabled(i == 0).help("Send backward")
                 }
                 .padding(.horizontal, 8).frame(height: 26)
                 .background(RoundedRectangle(cornerRadius: 5).fill(selection.contains(e.id) ? Signal.accentSoft : Color.clear))
@@ -219,7 +219,7 @@ struct ObjectInspector: View {
                 .fixedSize()
                 .help("Copy this object's look (font, effects, build, fill, outline, corners, opacity) to paste onto another")
                 Toggle("Locked", isOn: $element.locked).toggleStyle(.checkbox)
-                Button(role: .destructive, action: onDelete) { Image(systemName: "trash") }.buttonStyle(.borderless)
+                Button(role: .destructive, action: onDelete) { Image(systemName: "trash") }.buttonStyle(.signalQuiet)
             }
             // Side by side when there is room, one above the other when not, so nothing is cut off.
             ViewThatFits(in: .horizontal) {
@@ -228,7 +228,7 @@ struct ObjectInspector: View {
             }
         }
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Brand.panel))
+        .background(RoundedRectangle(cornerRadius: 8).fill(Signal.surface))
     }
 
     @ViewBuilder private var mainColumn: some View {
@@ -277,7 +277,7 @@ struct ObjectInspector: View {
         RichFormatBar(text: $element.text, spans: $element.spans, selection: wordSelection)
         RichTextEditor(text: $element.text, spans: $element.spans, selection: $wordSelection)
             .frame(minHeight: 80, maxHeight: 160)
-            .padding(4).background(RoundedRectangle(cornerRadius: 6).fill(Brand.raised))
+            .padding(4).background(RoundedRectangle(cornerRadius: 6).fill(Signal.surfaceRaised))
         Text("Select words to change only them; with nothing selected the bar changes the whole box. Command-B, I and U work as you type.")
             .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
         Picker("Style", selection: Binding(get: { element.style != nil }, set: { element.style = $0 ? (element.style ?? theme.text) : nil })) {
@@ -291,7 +291,7 @@ struct ObjectInspector: View {
         } else {
             Text("Font and effects come from the theme. Choose Its own to change them for this box only. The build has its own card, marked Build.")
                 .font(Signal.bodySm).foregroundStyle(Signal.inkMuted)
-            Button("Edit the \(theme.name) theme…") { DesignWindow.open(.themes(theme.id), from: UIState.shared.presentationID) }.buttonStyle(.link)
+            Button("Edit the \(theme.name) theme…") { DesignWindow.open(.themes(theme.id), from: UIState.shared.presentationID) }.buttonStyle(.signalLink)
         }
         Caps("Box behind the words")
         fillRow
@@ -413,7 +413,7 @@ struct ObjectInspector: View {
         if element.kind == .text && element.box == .safe {
             HStack {
                 Text("In the theme's text box.").font(Signal.bodySm).foregroundStyle(Signal.inkMuted)
-                Button("Place it myself") { element.box = theme.textBox == .safe ? Box(x: 120, y: 90, w: 1680, h: 899) : theme.textBox }.buttonStyle(.link)
+                Button("Place it myself") { element.box = theme.textBox == .safe ? Box(x: 120, y: 90, w: 1680, h: 899) : theme.textBox }.buttonStyle(.signalLink)
             }
         } else {
             HStack {
@@ -422,14 +422,14 @@ struct ObjectInspector: View {
                     .toggleStyle(.button).help("Keep the shape: width and height change together")
             }
             if element.kind == .text {
-                Button("Back to the theme's text box") { element.box = .safe }.buttonStyle(.link).font(Signal.sans(11))
+                Button("Back to the theme's text box") { element.box = .safe }.buttonStyle(.signalLink).font(Signal.sans(11))
             }
         }
         HStack {
             Text("Rotation").foregroundStyle(Signal.inkMuted).frame(width: 70, alignment: .leading)
             Slider(value: $element.rotation, in: -180...180)
             Text("\(Int(element.rotation))°").font(Signal.mono(11)).frame(width: 40, alignment: .trailing)
-            Button("0") { element.rotation = 0 }.buttonStyle(.link)
+            Button("0") { element.rotation = 0 }.buttonStyle(.signalLink)
         }
         HStack {
             Text("Flip").foregroundStyle(Signal.inkMuted).frame(width: 70, alignment: .leading)
@@ -541,7 +541,7 @@ struct ElementBuildCard: View {
                 Text("No build: these words appear with the slide.").font(Signal.bodySm).foregroundStyle(Signal.inkMuted)
                 if let whole {
                     Button("Use no build on every slide of this \(whole.name)") { whole.useEverywhere(nil) }
-                        .buttonStyle(.link).font(Signal.sans(11))
+                        .buttonStyle(.signalLink).font(Signal.sans(11))
                 }
             case .own:
                 TextBuildInspector(animation: own, preview: preview, embedded: true)
@@ -565,19 +565,19 @@ struct ElementBuildCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Button { preview() } label: { Label("Preview", systemImage: "play.fill") }
-                    Button("Change it for the whole \(whole.name)…") { whole.edit() }.buttonStyle(.link)
+                    Button("Change it for the whole \(whole.name)…") { whole.edit() }.buttonStyle(.signalLink)
                 }.font(Signal.sans(11))
             } else {
                 Text("The whole \(whole.name) has no build, so these words appear with the slide.").font(Signal.bodySm)
                     .foregroundStyle(Signal.inkMuted).fixedSize(horizontal: false, vertical: true)
-                Button("Give the whole \(whole.name) a build…") { whole.edit() }.buttonStyle(.link).font(Signal.sans(11))
+                Button("Give the whole \(whole.name) a build…") { whole.edit() }.buttonStyle(.signalLink).font(Signal.sans(11))
             }
         } else if let a = theme.text.animation {
             Text("Uses the \(theme.name) theme's build. \(a.sentence)").font(Signal.bodySm)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button { preview() } label: { Label("Preview", systemImage: "play.fill") }
-                Button("Edit the theme's build…") { DesignWindow.open(.themes(theme.id), from: UIState.shared.presentationID) }.buttonStyle(.link)
+                Button("Edit the theme's build…") { DesignWindow.open(.themes(theme.id), from: UIState.shared.presentationID) }.buttonStyle(.signalLink)
             }.font(Signal.sans(11))
         } else {
             Text("The \(theme.name) theme has no build, so these words appear with the slide. Choose Its own to give them one.")

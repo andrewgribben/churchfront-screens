@@ -166,9 +166,9 @@ struct TransitionQuickPicker: View {
             HStack(spacing: 6) {
                 Image(systemName: "rectangle.righthalf.inset.filled.arrow.right").font(.system(size: 11))
                 Text("Words").foregroundStyle(Signal.inkSubtle)
-                Text(store.show.slideTransition.summary).font(Signal.mono(11))
+                Text(store.show.slideTransition.summary).font(Signal.sans(11).monospacedDigit())
                 Text("Media").foregroundStyle(Signal.inkSubtle)
-                Text(store.show.mediaTransition.summary).font(Signal.mono(11))
+                Text(store.show.mediaTransition.summary).font(Signal.sans(11).monospacedDigit())
                 if !TransitionOverrides.screens(store.show).isEmpty {
                     Circle().fill(Signal.accent).frame(width: 5, height: 5)
                         .help("A screen has its own transitions")
@@ -226,7 +226,7 @@ struct TransitionQuickControls: View {
                 Text(note + ", and theirs win.").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
             }
             Button("All transitions in Design…") { done(); DesignWindow.open(.transitions) }
-                .buttonStyle(.link).font(Signal.sans(11))
+                .buttonStyle(.signalLink).font(Signal.sans(11))
                 .help("Push, wipe and the other kinds, each screen's own, and presentations with their own")
         }
         .fixedSize()

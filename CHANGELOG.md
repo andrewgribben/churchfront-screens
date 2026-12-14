@@ -31,6 +31,23 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   Transitions popover links to the Design page. Nothing in the library changed: older show files and presentations
   load with the same transitions. "edit transitions" (and "edit design transitions") opens the page from a remote or
   the connector; set_transition takes report to list every level without changing any.
+- One component system, from the UX review's visual-consistency findings (item 8). Every colour, type size,
+  radius and control height the app's own screens use is in `Signal` (`UI/Style.swift`); the older `Brand` names
+  are gone and every view uses `Signal`. Slide themes, stage layouts and graphics are untouched.
+  - Colour stays as it was: Refresh blue for the selection, the current tab, links and the one primary fill (Next
+    included), teal for next up, red for on air, outputs off, recording and a timer over time, and the Go live
+    button green while the stream is live, its colour now one named token (`Signal.live`).
+  - Buttons: one primary per view, one outlined secondary (also the look of every plain button in the app's
+    windows and sheets), a quiet text button and a link. The slanted uppercase primary is gone, and a sheet's
+    default button is the primary.
+  - Type: one scale of six sizes (10, 11, 12, 13, 15, 20), sentence case, no letter spacing; bold comes out
+    semibold. Monospaced type is kept for numbers and timecode; statuses, addresses, key names and hints are in
+    the sans.
+  - Settings page names are in sentence case ("Video inputs", "Timers, messages and props"); the old names still
+    open them.
+  - Self-tests: the bugfix suite checks the type scale, that the selection and primary fill stay blue and that
+    Go live is green while live. `CUESCREENS_VISUALTEST=<dir>` draws Show, Edit, Design, each Settings page and
+    Stream to PNGs.
 
 ### Fixed
 - Canvas videos honour the media's adjust (fit, fill, stretch, zoom, offsets, flips, colour), as canvas pictures

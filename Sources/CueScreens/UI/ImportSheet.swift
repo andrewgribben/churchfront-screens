@@ -116,9 +116,9 @@ struct ImportSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Import").font(Brand.font(18, .bold))
+            Text("Import").font(Signal.sans(18, .bold))
             Text("ProPresenter 7 and 6 files and libraries, Keynote, plain text or SongSelect lyrics, ChordPro and OpenLyrics, or search PraiseCharts. Pictures become slides: drop a batch of images, a folder or zip of them (a Canva download), or a PDF, and they come in as one presentation in name order. Playlists exported from \(AppIdentity.name) come in with their songs and media. Songs already in your library are skipped.")
-                .font(Brand.font(12)).foregroundStyle(Brand.dim)
+                .font(Signal.sans(12)).foregroundStyle(Signal.inkMuted)
             HStack {
                 Button("Choose files") { pick(folders: false) }
                 Button("Import a ProPresenter library") { pick(folders: true) }
@@ -135,27 +135,27 @@ struct ImportSheet: View {
             .disabled(working)
             PraiseChartsSearch()
             RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(targeted ? Brand.refresh : Brand.line, style: StrokeStyle(lineWidth: 2, dash: [6]))
-                .overlay(Text(working ? "Importing" : "Or drop files and folders here").font(Brand.font(13)).foregroundStyle(Brand.dim))
+                .strokeBorder(targeted ? Signal.accent : Signal.line, style: StrokeStyle(lineWidth: 2, dash: [6]))
+                .overlay(Text(working ? "Importing" : "Or drop files and folders here").font(Signal.sans(13)).foregroundStyle(Signal.inkMuted))
                 .frame(height: 110)
                 .dropDestination(for: URL.self) { urls, _ in go(urls); return true } isTargeted: { targeted = $0 }
             if let r = result {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(Importer.summary(r))
-                        .font(Brand.font(13, .semibold))
+                        .font(Signal.sans(13, .semibold))
                     ScrollView {
                         VStack(alignment: .leading, spacing: 2) {
-                            ForEach(r.failed, id: \.self) { Text($0).font(Brand.font(11)).foregroundStyle(Brand.dim) }
-                            ForEach(r.notes, id: \.self) { Text($0).font(Brand.font(11)).foregroundStyle(Brand.grey) }
-                            ForEach(r.added, id: \.self) { Text($0).font(Brand.font(11)) }
+                            ForEach(r.failed, id: \.self) { Text($0).font(Signal.sans(11)).foregroundStyle(Signal.inkMuted) }
+                            ForEach(r.notes, id: \.self) { Text($0).font(Signal.sans(11)).foregroundStyle(Signal.ink) }
+                            ForEach(r.added, id: \.self) { Text($0).font(Signal.sans(11)) }
                         }
                     }.frame(maxHeight: 180)
                 }
             }
             if let liveReport {
-                Text(liveReport).font(Brand.font(12)).textSelection(.enabled)
+                Text(liveReport).font(Signal.sans(12)).textSelection(.enabled)
             }
-            HStack { Spacer(); Button("Done") { dismiss() }.keyboardShortcut(.defaultAction) }
+            HStack { Spacer(); Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.signalPrimary) }
         }
         .padding(20).frame(width: 520)
     }
@@ -191,9 +191,9 @@ struct PraiseChartsSearch: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("PraiseCharts").font(Brand.font(13, .semibold))
+            Text("PraiseCharts").font(Signal.sans(13, .semibold))
             if !PraiseCharts.signedIn {
-                Text("Sign in to PraiseCharts in Settings, General to search it here.").font(Brand.font(11)).foregroundStyle(Brand.dim)
+                Text("Sign in to PraiseCharts in Settings, General to search it here.").font(Signal.sans(11)).foregroundStyle(Signal.inkMuted)
             } else {
                 HStack {
                     TextField("Song title and artist", text: $query).onSubmit(search)
@@ -205,11 +205,11 @@ struct PraiseChartsSearch: View {
                             ForEach(songs) { s in
                                 HStack(alignment: .firstTextBaseline) {
                                     VStack(alignment: .leading, spacing: 1) {
-                                        Text(s.title).font(Brand.font(12, .semibold))
+                                        Text(s.title).font(Signal.sans(12, .semibold))
                                         Text([s.artist, s.key.map { "key \($0)" }, s.bpm.isEmpty ? nil : "\(s.bpm) bpm",
                                               s.ownsChords ? "chords in your library" : "lyrics only"]
                                                 .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                                            .font(Brand.font(11)).foregroundStyle(Brand.dim)
+                                            .font(Signal.sans(11)).foregroundStyle(Signal.inkMuted)
                                     }
                                     Spacer()
                                     Button(busy == s.id ? "Importing" : "Import") { importSong(s) }.disabled(busy != nil)
@@ -218,7 +218,7 @@ struct PraiseChartsSearch: View {
                         }
                     }.frame(maxHeight: 160)
                 }
-                if !status.isEmpty { Text(status).font(Brand.font(11)).foregroundStyle(Brand.dim).textSelection(.enabled) }
+                if !status.isEmpty { Text(status).font(Signal.sans(11)).foregroundStyle(Signal.inkMuted).textSelection(.enabled) }
             }
         }
     }

@@ -84,7 +84,7 @@ struct SyncTool: View {
                                                            set: { v in store.editShow { $0.control.guideEnabled = v }; GuideInput.shared.apply() }))
                 .toggleStyle(.switch).controlSize(.small).font(Signal.bodySm)
             if store.show.control.guideEnabled {
-                Text(GuideInput.shared.status).font(Signal.mono(10)).foregroundStyle(Signal.inkSubtle)
+                Text(GuideInput.shared.status).font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle)
             }
             Toggle("Sections from MIDI", isOn: Binding(get: { store.show.control.midiSectionsEnabled },
                                                        set: { v in store.editShow { $0.control.midiSectionsEnabled = v } }))
@@ -121,7 +121,7 @@ struct SyncTool: View {
                     : "Untimed songs follow the playback app's sections (Verse 1, Chorus). Record timing to land every slide."))
                 .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
 
-            Text(sync.status).font(Signal.mono(10)).foregroundStyle(Signal.inkSubtle)
+            Text(sync.status).font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle)
         }
     }
 
@@ -209,9 +209,9 @@ struct GuideSection: View {
                 Toggle("A count with no name moves to the next section", isOn: Binding(get: { c.guideCountAdvances }, set: { v in edit { $0.guideCountAdvances = v } }))
                     .toggleStyle(.switch).controlSize(.mini).font(Signal.sans(11))
                     .help("When the section's name isn't heard but the count is, the next section of the song goes up.")
-                Text(guide.status).font(Signal.mono(10)).foregroundStyle(Signal.inkSubtle)
+                Text(guide.status).font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle)
                 ForEach(Array(guide.calls.enumerated()), id: \.offset) { _, line in
-                    Text(line).font(Signal.mono(10)).foregroundStyle(Signal.inkMuted).lineLimit(1)
+                    Text(line).font(Signal.sans(10)).foregroundStyle(Signal.inkMuted).lineLimit(1)
                 }
             }
         }
@@ -265,7 +265,7 @@ struct MIDISectionsSection: View {
             if c.midiClockTempo {
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
                     Text(MIDIClock.shared.bpm.map { String(format: "MIDI clock %.1f BPM", $0) } ?? "No MIDI clock")
-                        .font(Signal.mono(10)).foregroundStyle(Signal.inkSubtle)
+                        .font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle)
                 }
             }
         }
@@ -298,8 +298,8 @@ struct ProPresenterFollowSection: View {
                         .textFieldStyle(.roundedBorder).font(Signal.sans(11))
                         .help("Blank for ProPresenter on this Mac (its port is found). On another Mac: its address and port from ProPresenter's Network settings, such as 192.168.1.15:49464.")
                 }
-                Text(follow.status).font(Signal.mono(10)).foregroundStyle(Signal.inkSubtle)
-                if let f = follow.following { Text(f).font(Signal.mono(10)).foregroundStyle(Signal.inkMuted).lineLimit(1) }
+                Text(follow.status).font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle)
+                if let f = follow.following { Text(f).font(Signal.sans(10)).foregroundStyle(Signal.inkMuted).lineLimit(1) }
             }
         }
     }

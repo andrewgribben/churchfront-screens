@@ -33,7 +33,7 @@ struct RemoteCommandsHelp: View {
             HStack {
                 Caps("Connect")
                 Spacer()
-                Button("Change in Settings…") { UIState.shared.openSettings(.automation, tab: "Network") }.buttonStyle(.link).font(Signal.sans(12))
+                Button("Change in Settings…") { UIState.shared.openSettings(.automation, tab: "Network") }.buttonStyle(.signalLink).font(Signal.sans(12))
             }
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
                 ForEach(RemoteCommands.connections(c), id: \.name) { w in
@@ -65,8 +65,8 @@ struct RemoteCommandsHelp: View {
                     GridRow(alignment: .firstTextBaseline) {
                         copyable(e.command, copy: e.examples[0]).frame(width: 250, alignment: .leading)
                         Text(e.does).font(Signal.sans(12)).fixedSize(horizontal: false, vertical: true)
-                        Text(e.key ?? "").font(Signal.mono(11)).foregroundStyle(Signal.inkMuted)
-                        Text(e.examples.dropFirst().joined(separator: ", ")).font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle)
+                        Text(e.key ?? "").font(Signal.sans(11)).foregroundStyle(Signal.inkMuted)
+                        Text(e.examples.dropFirst().joined(separator: ", ")).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -85,7 +85,7 @@ struct RemoteCommandsHelp: View {
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 5) {
                 ForEach(RemoteCommands.presentationAPI, id: \.path) { e in
                     GridRow(alignment: .firstTextBaseline) {
-                        Text(e.method).font(Signal.mono(11)).foregroundStyle(Signal.inkMuted)
+                        Text(e.method).font(Signal.sans(11)).foregroundStyle(Signal.inkMuted)
                         copyable(e.path, copy: e.path)
                         Text(e.does).font(Signal.sans(12)).fixedSize(horizontal: false, vertical: true)
                     }
@@ -101,7 +101,7 @@ struct RemoteCommandsHelp: View {
             copied = copy
         } label: {
             HStack(spacing: 4) {
-                Text(shown).font(Signal.mono(12)).foregroundStyle(Signal.ink)
+                Text(shown).font(Signal.sans(12)).foregroundStyle(Signal.ink)
                 if copied == copy { Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Signal.success) }
             }
         }
@@ -195,7 +195,7 @@ struct RemotePopover: View {
                     HStack(spacing: 8) {
                         Text(r.at.formatted(date: .omitted, time: .standard)).font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle)
                         Text(r.source).font(Signal.sans(11)).foregroundStyle(Signal.inkMuted).frame(width: 100, alignment: .leading)
-                        Text(r.text).font(Signal.mono(11)).lineLimit(1)
+                        Text(r.text).font(Signal.sans(11)).lineLimit(1)
                         Spacer(minLength: 4)
                         Text(r.result).font(Signal.sans(11)).foregroundStyle(r.ok ? Signal.success : Signal.warning)
                     }
