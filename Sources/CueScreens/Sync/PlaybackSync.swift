@@ -78,7 +78,8 @@ final class PlaybackSync {
 
     func start() {
         stop()
-        guard settings.syncEnabled, let port = NWEndpoint.Port(rawValue: UInt16(clamping: settings.syncPort)) else { status = "Off"; return }
+        // A test copy never listens on the installed app's port (ControlPorts).
+        guard settings.syncEnabled, let port = NWEndpoint.Port(rawValue: UInt16(clamping: ControlPorts.listening(settings.syncPort))) else { status = "Off"; return }
         listen(on: port, attempt: 0, generation: listenGeneration)
         openUDP(port: port.rawValue)
         browse()
@@ -236,7 +237,8 @@ final class PlaybackSync {
         guard fd >= 0 else { return }
         var on: Int32 = 1
         setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, socklen_t(MemoryLayout<Int32>.size))
-        setsockopt(fd, SOL_SOCKET, SO_REUSEPORT, &on, socklen_t(MemoryLayout<Int32>.size))
+        // The installed app shares its UDP port with apps that bind it the same way; a test copy never shares one.
+        if !TestCopy.isTestCopy { setsockopt(fd, SOL_SOCKET, SO_REUSEPORT, &on, socklen_t(MemoryLayout<Int32>.size)) }
         setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &on, socklen_t(MemoryLayout<Int32>.size))
         var addr = sockaddr_in()
         addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)

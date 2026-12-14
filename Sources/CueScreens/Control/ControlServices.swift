@@ -139,8 +139,11 @@ final class ControlServices {
         running = c
     }
 
-    private func toggle(_ s: NetServer, _ enabled: Bool, _ port: Int, udp: Bool) {
+    private func toggle(_ s: NetServer, _ enabled: Bool, _ setPort: Int, udp: Bool) {
         if enabled {
+            // A test copy never listens on the installed app's ports (ControlPorts).
+            let port = ControlPorts.listening(setPort)
+            if port != setPort { controlLog("\(s.name): test copy, listening on \(port) instead of the installed app's \(setPort)") }
             status[s.name] = "Starting on \(port)"
             s.start(port: port, udp: udp)
         } else {
@@ -169,6 +172,6 @@ final class ControlServices {
         let c = Store.shared.show.control
         guard c.httpEnabled else { return nil }
         let host = ProcessInfo.processInfo.hostName
-        return "http://\(host):\(c.httpPort)/"
+        return "http://\(host):\(ControlPorts.listening(c.httpPort))/"
     }
 }
