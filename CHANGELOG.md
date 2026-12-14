@@ -6,6 +6,15 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- Presentation API: the status stream, `POST /v1/status/updates`, so Bitfocus Companion's "ProPresenter API" module
+  connects and shows live feedback (it looped on "unknown_error" and reconnected every two seconds, since the
+  request answered 404). The body names the endpoints to follow; the answer stays open as a chunked response that
+  sends each one's current value as `{"url": ..., "data": ...}` followed by a blank line, then again whenever it
+  changes, with `timer/system_time` every second. Endpoints this app doesn't answer are left out and the stream
+  carries on. A client that goes away, stops reading, or is no longer allowed by Setup > Network is closed and
+  forgotten; other computers still need to be allowed there before the stream opens. Built from ProPresenter's
+  published OpenAPI document and what Companion's MIT-licensed module and its npm client read
+  (github.com/bitfocus/companion-module-renewedvision-propresenter-api).
 - Presentation API reads and actions a controller uses: timers and their current times, props, messages, the
   stage message (read, set, hide), stage layouts and the stage screen map, layer status, audience screens (read,
   and set the Outputs switch), playlist active, focused and by id, slide indexes, the transport layers' current

@@ -7,8 +7,8 @@ import Foundation
 // answers a set of those requests on its own port, so such an app can drive it with nothing changed on its
 // side: next and previous, triggering a slide or a group of a presentation (the active one, the focused one, or
 // one by its id), focusing a presentation or playlist, macros, looks, props, messages, timers, the stage message,
-// clearing a layer, the live slide's text, and the state a controller such as Bitfocus Companion reads (timers,
-// props, layers, slide indexes, transport). The request and answer shapes come only from that public
+// clearing a layer, the live slide's text, and the status stream (POST /v1/status/updates) that controllers such
+// as Bitfocus Companion keep open for live feedback. The request and answer shapes come only from that public
 // documentation; no ProPresenter code is used. Ids are this app's own presentation, macro and look ids; names
 // work where an id is expected.
 //
@@ -37,6 +37,24 @@ enum PresentationAPI {
 
     static func handles(_ path: String) -> Bool { path.hasPrefix("/v1/") || path == "/version" || path == "/v1" }
 
+    /// True for the request that opens a status stream instead of getting one answer.
+    nonisolated static func isStatusStream(_ req: HTTPRequest) -> Bool {
+        req.method == "POST" && normal(req.path) == "/v1/status/updates"
+    }
+
+    /// The endpoints a status stream asks for: a JSON array of strings ("status/slide", "timers"), each as it
+    /// would follow /v1/. A leading "/v1/" or "/" is accepted and kept, since the stream names an update by the
+    /// string it was asked for. Nil for anything else.
+    nonisolated static func streamEndpoints(_ body: Data) -> [String]? {
+        guard let list = (try? JSONSerialization.jsonObject(with: body)) as? [Any], list.count <= 128 else { return nil }
+        var out: [String] = []
+        for v in list {
+            guard let s = v as? String, !s.isEmpty, s.count <= 256 else { return nil }
+            if !out.contains(s) { out.append(s) }
+        }
+        return out
+    }
+
     nonisolated static func normal(_ p: String) -> String {
         var path = p
         while path.count > 1 && path.hasSuffix("/") { path.removeLast() }
@@ -57,7 +75,7 @@ enum PresentationAPI {
         guard parts.first == "v1", parts.count >= 2 else { return .error(404, "not found") }
         let rest = Array(parts.dropFirst())
 
-        // Every readable state answers a GET with its JSON (statusValue).
+        // Every state a status stream can carry answers a GET with the same JSON.
         if isRead, let v = statusValue(rest.joined(separator: "/")) { return .json(v) }
 
         switch rest[0] {
@@ -299,10 +317,10 @@ enum PresentationAPI {
         return Store.shared.presentation(live.focusPresentationID ?? live.slide?.presentationID)
     }
 
-    // MARK: State: what a GET answers
+    // MARK: State: what a GET answers and the status stream sends
 
     /// The JSON for one readable endpoint, as named after /v1/ ("status/slide", "timers/current"), or nil for one this
-    /// app doesn't answer. A GET answers with it.
+    /// app doesn't answer. The status stream sends this value whenever it changes; a GET answers with it.
     static func statusValue(_ endpoint: String) -> Any? {
         var e = endpoint
         if e.hasPrefix("/") { e.removeFirst() }
