@@ -134,7 +134,7 @@ struct SlideCanvasEditor: View {
     @FocusState private var textFocused: Bool
 
     /// Where an object is drawn: text that follows the theme sits in the theme's box.
-    private func box(_ e: SlideElement) -> Box { (e.kind == .text && e.box == .safe) ? theme.textBox : e.box }
+    private func box(_ e: SlideElement) -> Box { e.shownBox(theme) }
 
     var body: some View {
         GeometryReader { geo in
