@@ -78,6 +78,7 @@ enum BugfixSelfTest {
             await oneTransitionsControl(check)
             await streamPanel(check)
             await layoutGrammar(check)
+            itemEditSwitchesMode(check)
             await recordingControls(check)
             await mediaSlides(check)
             await placedPictures(check)

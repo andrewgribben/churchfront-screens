@@ -94,6 +94,10 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   "two modes and one Settings, with Stream as a panel".
 
 ### Fixed
+- A service item's Edit button in Show mode (and Edit on a slide's menu) switches to Edit mode and opens that item
+  in the editor. Before, it opened the editor in place and stayed in Show, or only beeped with Edit slides locked.
+- The Show and Edit switch marks the current mode with the accent fill and outline, and no longer keeps a focus
+  ring on the segment last pressed, which read as the selected mode.
 - Canvas videos honour the media's adjust (fit, fill, stretch, zoom, offsets, flips, colour), as canvas pictures
   already do. A canvas's own clip is now fitted, moved and coloured across the whole canvas inside its player (an
   `AVVideoComposition` the canvas's shape), so every screen on the canvas shows its slice of one adjusted picture;

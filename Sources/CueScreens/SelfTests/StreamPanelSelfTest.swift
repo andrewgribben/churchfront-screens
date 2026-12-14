@@ -69,5 +69,25 @@ extension BugfixSelfTest {
               && !HelpView.keyRows.contains { $0.1 == "Stream mode" })
         check("stream.panel.neverWentLive", b.streaming == wasStreaming)
     }
+
+    /// A service item's Edit button in Show mode switches to Edit and opens the editor there, even with Show mode's
+    /// Edit slides locked; in Edit mode it opens the editor and leaves the mode alone.
+    @MainActor static func itemEditSwitchesMode(_ check: (String, Bool) -> Void) {
+        let ui = UIState.shared, store = Store.shared
+        let wasMode = ui.mode, wasEditing = ui.editing, wasPresentation = ui.presentationID, wasTab = ui.editTab
+        let wasProfile = store.show.showProfile
+        defer {
+            store.editShow { $0.showProfile = wasProfile }
+            ui.mode = wasMode; ui.editing = wasEditing; ui.presentationID = wasPresentation; ui.editTab = wasTab
+        }
+        guard let p = store.presentations.first else { check("edit.item.hasPresentation", false); return }
+        store.editShow { $0.showProfile.set(.editSlides, .locked) }
+        ui.mode = .operate; ui.editing = false
+        ui.editPresentation(p.id, item: nil)
+        check("edit.item.showSwitchesToEdit", ui.mode == .program && ui.editing && ui.presentationID == p.id && ui.editTab == .slides)
+        ui.editing = false
+        ui.editPresentation(p.id, item: nil)
+        check("edit.item.editStaysInEdit", ui.mode == .program && ui.editing)
+    }
 }
 #endif

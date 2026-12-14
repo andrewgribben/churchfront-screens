@@ -17,11 +17,15 @@ struct ModeSwitch: View {
                         .lineLimit(1).fixedSize()
                         .foregroundStyle(on ? Signal.accent : Signal.inkSubtle)
                         .padding(.horizontal, 10).frame(height: 24)
-                        .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(on ? Signal.surfaceRaised : .clear))
+                        .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(on ? Signal.accentSoft : .clear))
+                        .overlay(RoundedRectangle(cornerRadius: Signal.rSM).strokeBorder(on ? Signal.accent : .clear))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                // No focus ring: it stayed on the segment last pressed by keyboard and read as the selected mode.
+                .focusEffectDisabled()
                 .help(m.help)
+                .accessibilityAddTraits(on ? .isSelected : [])
                 .accessibilityLabel(m.rawValue)
             }
         }
