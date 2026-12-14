@@ -890,6 +890,101 @@ struct ServiceTime: Codable, Hashable, Identifiable {
     }
 }
 
+
+/// The stream going live at a time each week (Sunday 10:25) and ending at a time or after a while.
+/// GoLiveScheduler warns the operator first, goes live to the saved destination, and ends only a stream it started.
+/// The recording follows the stream through "Record when streaming"; nothing here records on its own.
+struct ScheduledGoLive: Codable, Hashable, Identifiable {
+    var id = UUID()
+    var enabled = true
+    var weekday = 1          // 1 Sunday ... 7 Saturday
+    var hour = 10
+    var minute = 25
+    var endsAtTime = false   // false: ends after `minutes`; true: ends at endHour:endMinute
+    var minutes = 90
+    var endHour = 12
+    var endMinute = 0
+
+    init(id: UUID = UUID(), enabled: Bool = true, weekday: Int = 1, hour: Int = 10, minute: Int = 25,
+         endsAtTime: Bool = false, minutes: Int = 90, endHour: Int = 12, endMinute: Int = 0) {
+        self.id = id; self.enabled = enabled; self.weekday = weekday; self.hour = hour; self.minute = minute
+        self.endsAtTime = endsAtTime; self.minutes = minutes; self.endHour = endHour; self.endMinute = endMinute
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = ScheduledGoLive()
+        id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
+        enabled = (try? c.decode(Bool.self, forKey: .enabled)) ?? d.enabled
+        weekday = min(7, max(1, (try? c.decode(Int.self, forKey: .weekday)) ?? d.weekday))
+        hour = min(23, max(0, (try? c.decode(Int.self, forKey: .hour)) ?? d.hour))
+        minute = min(59, max(0, (try? c.decode(Int.self, forKey: .minute)) ?? d.minute))
+        endsAtTime = (try? c.decode(Bool.self, forKey: .endsAtTime)) ?? d.endsAtTime
+        minutes = min(Self.longest, max(1, (try? c.decode(Int.self, forKey: .minutes)) ?? d.minutes))
+        endHour = min(23, max(0, (try? c.decode(Int.self, forKey: .endHour)) ?? d.endHour))
+        endMinute = min(59, max(0, (try? c.decode(Int.self, forKey: .endMinute)) ?? d.endMinute))
+    }
+
+    /// Twelve hours: an end time earlier in the day than the start is the next morning, up to this.
+    static let longest = 12 * 60
+
+    /// How long it stays live, in minutes: to the end time (the next day when that is earlier), or `minutes`.
+    var length: Int {
+        guard endsAtTime else { return min(Self.longest, max(1, minutes)) }
+        var m = (endHour * 60 + endMinute) - (hour * 60 + minute)
+        if m <= 0 { m += 24 * 60 }
+        return min(Self.longest, m)
+    }
+
+    /// The start and end of the run going on at `now`, if one is.
+    func occurrence(at now: Date, calendar cal: Calendar = .current) -> (start: Date, end: Date)? {
+        let span = TimeInterval(length * 60)
+        guard let start = cal.nextDate(after: now.addingTimeInterval(-span - 1), matching: DateComponents(hour: hour, minute: minute, second: 0, weekday: weekday),
+                                       matchingPolicy: .nextTime), start <= now else { return nil }
+        let end = start.addingTimeInterval(span)
+        return now < end ? (start, end) : nil
+    }
+
+    /// The next start after `now`.
+    func nextStart(after now: Date, calendar cal: Calendar = .current) -> Date? {
+        cal.nextDate(after: now, matching: DateComponents(hour: hour, minute: minute, second: 0, weekday: weekday), matchingPolicy: .nextTime)
+    }
+
+    /// `schedule` with one go-live per service time added, starting `lead` minutes before it and staying live
+    /// `minutes`. A start already in the schedule isn't added twice.
+    static func adding(forServices times: [ServiceTime], to schedule: [ScheduledGoLive], lead: Int = 5, minutes: Int = 90) -> [ScheduledGoLive] {
+        var out = schedule
+        for t in times {
+            var m = t.hour * 60 + t.minute - lead
+            var day = t.weekday
+            if m < 0 { m += 24 * 60; day = day == 1 ? 7 : day - 1 }
+            let r = ScheduledGoLive(weekday: day, hour: m / 60, minute: m % 60, minutes: minutes)
+            if !out.contains(where: { $0.weekday == r.weekday && $0.hour == r.hour && $0.minute == r.minute }) { out.append(r) }
+        }
+        return out
+    }
+
+    static let weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+    var text: String {
+        let start = String(format: "%@ %d:%02d", Self.weekdays[weekday - 1], hour, minute)
+        return start + (endsAtTime ? String(format: " to %d:%02d", endHour, endMinute) : " for \(length) min")
+    }
+}
+
+/// The show's go-live schedule: the times, and how long before each the operator is warned.
+struct GoLiveSchedule: Codable, Hashable {
+    var warningMinutes = 2
+    var entries: [ScheduledGoLive] = []
+
+    static let warningRange = 1...15
+
+    init(warningMinutes: Int = 2, entries: [ScheduledGoLive] = []) { self.warningMinutes = warningMinutes; self.entries = entries }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        warningMinutes = min(Self.warningRange.upperBound, max(Self.warningRange.lowerBound, (try? c.decode(Int.self, forKey: .warningMinutes)) ?? 2))
+        entries = c.decodeLossy([ScheduledGoLive].self, forKey: .entries) ?? []
+    }
+}
+
 struct TimerDef: Codable, Hashable, Identifiable {
     var id = UUID()
     var name: String
@@ -1220,6 +1315,7 @@ struct ShowConfig: Codable {
     var actionColors: [String: RGBA] = [:]        // each kind of slide action's chip colour, by ActionCategory raw value; missing ones take the default
     var playlistFolders: [ItemCollection] = []    // folders of playlists (items are playlist ids, in order)
     var softLoops: [String] = []                  // video files that loop with a 2 s soft crossfade (`SoftLoop`)
+    var goLiveSchedule = GoLiveSchedule()         // the stream going live and ending by the clock (GoLiveScheduler)
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -1255,6 +1351,7 @@ struct ShowConfig: Codable {
         directorLinks = (try? c.decode([String: UUID].self, forKey: .directorLinks)) ?? [:]
         typeThemes = try? c.decode([String: UUID].self, forKey: .typeThemes)
         showProfile = (try? c.decode(ShowProfile.self, forKey: .showProfile)) ?? ShowProfile()
+        goLiveSchedule = (try? c.decode(GoLiveSchedule.self, forKey: .goLiveSchedule)) ?? GoLiveSchedule()
     }
 }
 

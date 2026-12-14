@@ -8,8 +8,8 @@ import SwiftUI
 /// One timed thing, worked out from the show and what is running.
 struct ClockItem: Identifiable {
     enum Group: String, CaseIterable { case running = "Running now", next = "Next on the clock", armed = "Armed", following = "Following" }
-    enum Kind: String { case countdown = "Countdown", timer = "Timer", loop = "Loop", music = "Music", service = "Service", armed = "Armed", playback = "Playback" }
-    enum Control: Hashable { case hold(UUID), resume(UUID), stop(UUID), fire([Action]), skipLoop, nextTrack, fadeMusic }
+    enum Kind: String { case countdown = "Countdown", timer = "Timer", loop = "Loop", music = "Music", service = "Service", armed = "Armed", playback = "Playback", stream = "Stream" }
+    enum Control: Hashable { case hold(UUID), resume(UUID), stop(UUID), fire([Action]), skipLoop, nextTrack, fadeMusic, cancelGoLive }
 
     var id: String
     var group: Group
@@ -101,6 +101,22 @@ enum ClockModel {
                                  controls: [("Next", .nextTrack), ("Fade", .fadeMusic)]))
         }
 
+        // The stream the schedule started, and the next scheduled go-live (within a day).
+        let b = Broadcast.shared, sched = GoLiveScheduler.shared
+        if b.streaming, b.streamStarter == .schedule, let ends = b.streamEndsAt {
+            out.append(ClockItem(id: "goLiveRunning", group: .running, kind: .stream,
+                                 when: clock(ends), whenNote: "ends", title: "Live on schedule",
+                                 does: "Ends the stream at \(clock(ends))" + (b.recordingStarter == .stream ? ", and the recording with it" : "")))
+        }
+        if let (start, s) = sched.next(after: now), start.timeIntervalSince(now) < 24 * 3600 {
+            let counting = sched.pending != nil
+            out.append(ClockItem(id: "goLiveSchedule", group: .next, kind: .stream,
+                                 when: clock(start), whenNote: "goes live", title: "Goes live",
+                                 does: "Scheduled: " + s.text + (b.streaming ? ". A stream already live then is left as it is." : "")
+                                     + (b.goLiveProblem.map { ". Can't go live: " + $0 } ?? ""),
+                                 controls: counting ? [("Cancel", .cancelGoLive)] : []))
+        }
+
         // The next service time today.
         if let next = ServiceTime.next(after: now, in: store.show.serviceTimes), next.timeIntervalSince(now) < 12 * 3600 {
             out.append(ClockItem(id: "service", group: .next, kind: .service,
@@ -171,6 +187,7 @@ enum ClockModel {
         case .skipLoop: live.perform(.next, source: "operator")
         case .nextTrack: live.perform(.nextTrack, source: "operator")
         case .fadeMusic: live.perform(.stopAudio, source: "operator")
+        case .cancelGoLive: GoLiveScheduler.shared.cancel()
         }
     }
 }

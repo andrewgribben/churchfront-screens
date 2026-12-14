@@ -6,6 +6,17 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- Scheduled going live: a weekday and time to go live (Sunday 10:25), ending after a number of minutes or at a
+  time, edited in Settings, Library and Backups, with a button that adds one five minutes before each service time.
+  At the time the stream goes live to the saved destination, and the recording follows through Record when
+  streaming. A few minutes before (Warn 2 minutes before, 1 to 15), a bar under the top bar counts down ("Going live
+  in 1:45") with Cancel, which skips that one time, and Go live now; the top bar's button shows LIVE IN and the time
+  left. When going live couldn't work (no ffmpeg, no stream key, no destination) the bar says why and nothing is
+  tried. A stream already live at the start is left alone, and only a stream the schedule started is ended at the
+  end. A scheduled stream that fails is tried three more times, 20 seconds apart, then left failed. The next
+  go-live shows in By the clock and the Record tool. Stored in the show as `goLiveSchedule`; the connector reads and
+  sets it (the broadcast tool's `schedule`, `schedule_from_service_times` and `warning_minutes`), and a go-live time
+  Claude adds or moves needs the operator's yes.
 - Recording and the stream as actions for slides, macros and triggers (start, stop or toggle), and a trigger's
   action can now be changed in Settings, so a MIDI note or CC can start recording. Commands `record on|off|toggle`,
   `rec`, `start recording`, `stream start|stop|toggle`, `go live` and `end stream`, so OSC `/record/on`,

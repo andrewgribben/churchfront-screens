@@ -16,6 +16,8 @@ struct MainView: View {
         VStack(spacing: 0) {
             Toolbar()
             Hairline()
+            // A scheduled go-live counting down (or one that couldn't happen), in every mode.
+            GoLiveWarning()
             // What runs by itself, in reach everywhere but Engineer (which is only the I/O).
             if ui.mode != .engineer && !ui.customizingShow { ClockStrip() }
             CustomizeShowBanner()
