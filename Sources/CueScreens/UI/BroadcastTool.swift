@@ -109,7 +109,14 @@ enum BroadcastTools {
     static func run(_ input: [String: Any]) throws -> Outcome {
         let b = Broadcast.shared
         if let name = input["screen"] as? String, let s = Store.shared.show.screens.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) { b.screenID = s.id }
-        if let d = (input["destination"] as? String).flatMap(Broadcast.Destination.init(rawValue:)) { b.destination = d }
+        if let name = input["destination"] as? String {
+            guard let d = Broadcast.Destination.allCases.first(where: { $0.rawValue.caseInsensitiveCompare(name) == .orderedSame }) else {
+                throw AssistantTools.ToolError(message: "destination is YouTube, Facebook or Custom RTMP.")
+            }
+            guard !b.streaming || d == b.destination else { throw AssistantTools.ToolError(message: "End the stream before changing where it goes.") }
+            // Both the one destination and Broadcast mode's list, so going live sends where status says.
+            b.send(to: d)
+        }
         if let srv = input["server"] as? String { b.customServer = srv }
         if let a = input["audio"] as? String {
             b.audioDeviceID = a.lowercased() == "none" ? nil : Broadcast.audioDevices.first { $0.localizedName.lowercased().contains(a.lowercased()) }?.uniqueID
@@ -127,6 +134,7 @@ enum BroadcastTools {
                                 "audio_inputs": Broadcast.audioDevices.map(\.localizedName)]
         if let u = b.recordingURL { d["recording_file"] = u.path }
         if let e = b.lastError { d["error"] = e }
+        if let f = b.streamFailure { d["stream_failed"] = f }
         return Outcome(text: AssistantTools.json(d))
     }
 }

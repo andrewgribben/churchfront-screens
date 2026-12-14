@@ -2,6 +2,7 @@ import AVFoundation
 import CoreVideo
 import Foundation
 import Observation
+import QuartzCore
 
 /// Record and stream a screen: what any screen shows
 /// (usually the Stream screen, lower thirds and all), at 1920 by 1080 and 30
@@ -37,7 +38,15 @@ final class Broadcast {
     var audioDeviceID: String? = UserDefaults.standard.string(forKey: "recordAudioDevice") {
         didSet { UserDefaults.standard.set(audioDeviceID, forKey: "recordAudioDevice") }
     }
-    var destination: Destination = .youtube
+    /// Where Go live sends, kept on this Mac so the destination last picked is the one used after a relaunch.
+    var destination: Destination = Broadcast.savedDestination() {
+        didSet { UserDefaults.standard.set(destination.rawValue, forKey: "broadcastDestination") }
+    }
+    /// The destination last picked; before one was ever saved, Custom RTMP when a custom address is set, else YouTube.
+    static func savedDestination(_ d: UserDefaults = .standard) -> Destination {
+        if let s = d.string(forKey: "broadcastDestination"), let v = Destination(rawValue: s) { return v }
+        return (d.string(forKey: "broadcastCustomServer") ?? "").trimmingCharacters(in: .whitespaces).isEmpty ? .youtube : .custom
+    }
     var customServer = UserDefaults.standard.string(forKey: "broadcastCustomServer") ?? "" {
         didSet { UserDefaults.standard.set(customServer, forKey: "broadcastCustomServer") }
     }
@@ -52,9 +61,20 @@ final class Broadcast {
             else { applyInput() }
         }
     }
-    /// The destinations that go live together. One encode, sent to each (ffmpeg's tee).
-    var destinations: Set<Destination> = Set((UserDefaults.standard.stringArray(forKey: "broadcastDestinations") ?? ["YouTube"]).compactMap(Destination.init)) {
+    /// The destinations that go live together in Broadcast mode. One encode, sent to each (ffmpeg's tee).
+    var destinations: Set<Destination> = Broadcast.savedDestinations() {
         didSet { UserDefaults.standard.set(destinations.map(\.rawValue), forKey: "broadcastDestinations") }
+    }
+    /// The destinations last turned on; before any were, the one destination last picked, so a church that set
+    /// Custom RTMP and then turned Broadcast mode on goes on sending there, not to YouTube.
+    static func savedDestinations(_ d: UserDefaults = .standard) -> Set<Destination> {
+        if let saved = d.stringArray(forKey: "broadcastDestinations") { return Set(saved.compactMap(Destination.init)) }
+        return [savedDestination(d)]
+    }
+    /// Picks where going live sends, in both modes: the one destination, and in Broadcast mode that one alone.
+    func send(to d: Destination) {
+        destination = d
+        destinations = [d]
     }
     enum Preset: String, CaseIterable, Identifiable {
         case hd720 = "720p30", hd1080 = "1080p30", hd1080p60 = "1080p60"
@@ -151,6 +171,9 @@ final class Broadcast {
     private(set) var streaming = false
     private(set) var streamStarted: Date?
     private(set) var lastError: String?
+    /// Why the stream stopped by itself (ffmpeg failed, lost the server or stopped taking the stream); nil once
+    /// a stream starts again or the failure is dismissed.
+    private(set) var streamFailure: String?
     private(set) var framesSent = 0
     /// The sound input's peak in dB, both channels, while recording or streaming.
     private(set) var inputLevels: (Float, Float) = (-80, -80)
@@ -160,6 +183,8 @@ final class Broadcast {
     @ObservationIgnored private var compositor: FrameCompositor?
     @ObservationIgnored private var recorder: Recorder?
     @ObservationIgnored private var streamer: Streamer?
+    /// Counts streams started, so an old stream's ffmpeg ending late can never stop a newer stream.
+    @ObservationIgnored private var streamGeneration = 0
     @ObservationIgnored private var audio: AudioCapture?
 
     static let keyAccount = "broadcast.streamkey"
@@ -267,32 +292,50 @@ final class Broadcast {
         }
         try ensurePipeline()
         outKbps = 0; encoderDrops = 0; framesDropped = 0
+        streamGeneration += 1
+        let generation = streamGeneration
         let opts = Streamer.Options(fps: enabled ? preset.fps : 30, kbps: enabled ? bitrateKbps : 6000, scale: enabled ? preset.scale : nil)
         let s = try Streamer(ffmpeg: ff, targets: urls, options: opts, audioDevice: audioDeviceID.flatMap { AVCaptureDevice(uniqueID: $0)?.localizedName },
                              onProgress: { kbps, drops, local in
-                                 Task { @MainActor in let b = Broadcast.shared; b.outKbps = kbps; b.encoderDrops = drops; b.framesDropped = local }
+                                 Task { @MainActor in
+                                     let b = Broadcast.shared
+                                     guard b.streamGeneration == generation else { return }
+                                     b.outKbps = kbps; b.encoderDrops = drops; b.framesDropped = local
+                                 }
                              }) { [weak self] message in
-            Task { @MainActor in
-                guard let self, self.streaming else { return }
-                self.lastError = message
-                Live.shared.log("Stream: \(message)")
-                self.stopStreaming()
-            }
+            Task { @MainActor in self?.streamFailed(message, generation: generation) }
         }
         streamer = s
         compositor?.add(s)
         streaming = true
         streamStarted = Date()
+        streamFailure = nil
         lastError = nil
         Live.shared.log("Streaming \(screen?.name ?? "the program") to " + (enabled ? destinations.map(\.rawValue).sorted().joined(separator: ", ") : destination.rawValue))
     }
 
-    func stopStreaming() {
+    /// The stream numbered `generation` failed: stops it if it is the one running now. An earlier stream's ffmpeg
+    /// ending late once stopped the stream that replaced it about ten seconds after it started.
+    func streamFailed(_ message: String, generation: Int) {
+        guard streaming, streamGeneration == generation else { return }
+        lastError = message
+        Live.shared.log("Stream: \(message)")
+        stopStreaming(failed: message)
+    }
+    /// The number of the stream running now (or last run).
+    var currentStreamGeneration: Int { streamGeneration }
+
+    /// The operator or the connector dismissed a failed stream's message.
+    func clearStreamFailure() { streamFailure = nil }
+
+    /// `failed`: why the stream stopped by itself, kept in `streamFailure`.
+    func stopStreaming(failed: String? = nil) {
         guard streaming, let s = streamer else { return }
         compositor?.remove(s)
         s.stop()
         streamer = nil
         streaming = false
+        streamFailure = failed
         teardownIfIdle()
     }
 
@@ -376,16 +419,31 @@ final class Streamer: FrameSink, @unchecked Sendable {
     private let input = Pipe()
     private let lock = NSLock()
     private var open = true
+    private var stopped = false
+    private var failed = false
     private let queue = DispatchQueue(label: "cuescreens.stream", qos: .userInitiated)
     private var pending = 0
+    private var lastMoved = CACurrentMediaTime()   // when a write last finished, or the queue was last empty
+    private var watchdog: DispatchSourceTimer?
+    private let stallLimit: TimeInterval
+    private let onFail: @Sendable (String) -> Void
 
     struct Options { var fps = 30; var kbps = 6000; var scale: String? = nil }
     private var localDrops = 0
     private let onProgress: (@Sendable (Double, Int, Int) -> Void)?
 
-    init(ffmpeg: String, targets: [String], options: Options = Options(), audioDevice: String?,
+    /// How long ffmpeg may take nothing (the server stopped reading, the connection hung) before the stream
+    /// counts as failed.
+    static let stallLimit: TimeInterval = 20
+    /// Seconds ffmpeg gets to finish after its input ends before it is told to stop (SIGTERM), and then made to.
+    static let finishGrace: TimeInterval = 3
+    static let killAfter: TimeInterval = 6
+
+    init(ffmpeg: String, targets: [String], options: Options = Options(), audioDevice: String?, stallLimit: TimeInterval = Streamer.stallLimit,
          onProgress: (@Sendable (Double, Int, Int) -> Void)? = nil, onFail: @escaping @Sendable (String) -> Void) throws {
         self.onProgress = onProgress
+        self.onFail = onFail
+        self.stallLimit = stallLimit
         process.executableURL = URL(fileURLWithPath: ffmpeg)
         var args = ["-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1",
                     "-f", "rawvideo", "-pix_fmt", "bgra", "-s", "1920x1080", "-r", "\(options.fps)", "-thread_queue_size", "64", "-i", "pipe:0"]
@@ -397,6 +455,9 @@ final class Streamer: FrameSink, @unchecked Sendable {
         let k = options.kbps
         args += ["-map", "0:v", "-map", "1:a"]
         if let scale = options.scale { args += ["-vf", "scale=" + scale] }
+        // The sound input never ends by itself: without -shortest ffmpeg went on streaming after the picture's
+        // input closed, until it was killed.
+        args += ["-shortest"]
         args += ["-c:v", "h264_videotoolbox", "-b:v", "\(k)k", "-maxrate", "\(k)k", "-bufsize", "\(k * 2)k", "-g", "\(options.fps * 2)", "-pix_fmt", "yuv420p",
                  "-c:a", "aac", "-b:a", "160k", "-ar", "48000"]
         if targets.count == 1, let target = targets.first {
@@ -411,7 +472,11 @@ final class Streamer: FrameSink, @unchecked Sendable {
         // A frame written after ffmpeg has gone (it failed, or lost the server) gets an error, not SIGPIPE, which
         // would end the whole app; the stream's failure is reported from ffmpeg's exit instead.
         _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        // This app's ends of the pipes stay out of ffmpeg: holding its own input's write end, ffmpeg would never see
+        // the input end.
+        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETFD, FD_CLOEXEC)
         let out = Pipe()
+        _ = fcntl(out.fileHandleForReading.fileDescriptor, F_SETFD, FD_CLOEXEC)
         process.standardOutput = out
         var buffer = ""
         var kbps = 0.0
@@ -428,17 +493,45 @@ final class Streamer: FrameSink, @unchecked Sendable {
             }
         }
         let err = Pipe()
+        _ = fcntl(err.fileHandleForReading.fileDescriptor, F_SETFD, FD_CLOEXEC)
         process.standardError = err
-        process.terminationHandler = { p in
+        process.terminationHandler = { [weak self] p in
             let msg = String(data: err.fileHandleForReading.availableData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            if p.terminationStatus != 0 { onFail(msg.isEmpty ? "ffmpeg stopped (\(p.terminationStatus))" : String(msg.suffix(300))) }
+            // Ended by stop(), or a clean exit: not a failure.
+            if p.terminationStatus != 0 { self?.fail(msg.isEmpty ? "ffmpeg stopped (\(p.terminationStatus))" : String(msg.suffix(300))) }
         }
         try process.run()
+        let w = DispatchSource.makeTimerSource(queue: .global())
+        w.schedule(deadline: .now() + 1, repeating: 1)
+        w.setEventHandler { [weak self] in self?.checkMoving() }
+        watchdog = w
+        w.resume()
+    }
+
+    var isRunning: Bool { process.isRunning }
+
+    /// ffmpeg took nothing for `stallLimit` with frames waiting: the server stopped reading (the connection hung
+    /// half closed) while the stream still showed as live. Reported as a failure.
+    private func checkMoving() {
+        lock.lock()
+        let stuck = open && pending > 0 && CACurrentMediaTime() - lastMoved > stallLimit
+        lock.unlock()
+        if stuck { fail("The stream server stopped taking the stream (nothing could be sent for \(Int(stallLimit)) seconds).") }
+    }
+
+    /// Reports the stream's failure once, unless it was ended on purpose.
+    private func fail(_ message: String) {
+        lock.lock()
+        let report = !stopped && !failed
+        failed = true
+        lock.unlock()
+        if report { onFail(message) }
     }
 
     func deliver(_ buffer: CVPixelBuffer) {
         lock.lock()
         guard open, pending < 3 else { if open { localDrops += 1 }; lock.unlock(); return }     // drop a frame rather than fall behind
+        if pending == 0 { lastMoved = CACurrentMediaTime() }
         pending += 1
         lock.unlock()
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
@@ -454,15 +547,21 @@ final class Streamer: FrameSink, @unchecked Sendable {
         queue.async { [weak self] in
             guard let self else { return }
             try? self.input.fileHandleForWriting.write(contentsOf: data)
-            self.lock.lock(); self.pending -= 1; self.lock.unlock()
+            self.lock.lock(); self.pending -= 1; self.lastMoved = CACurrentMediaTime(); self.lock.unlock()
         }
     }
 
+    /// Ends the stream: ffmpeg's input closes so it finishes cleanly, then it is told to stop (SIGTERM) and at
+    /// last made to (SIGKILL). The timers don't wait on the write queue: a write stuck there (ffmpeg no longer
+    /// reading) would otherwise leave ffmpeg running and sending after the stream had ended.
     func stop() {
-        lock.lock(); open = false; lock.unlock()
-        queue.async { [process, input] in
-            try? input.fileHandleForWriting.close()
-            DispatchQueue.global().asyncAfter(deadline: .now() + 3) { if process.isRunning { process.terminate() } }
+        lock.lock(); open = false; stopped = true; lock.unlock()
+        watchdog?.cancel(); watchdog = nil
+        queue.async { [input] in try? input.fileHandleForWriting.close() }
+        let process = self.process
+        DispatchQueue.global().asyncAfter(deadline: .now() + Self.finishGrace) { if process.isRunning { process.terminate() } }
+        DispatchQueue.global().asyncAfter(deadline: .now() + Self.killAfter) {
+            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
         }
     }
 }
