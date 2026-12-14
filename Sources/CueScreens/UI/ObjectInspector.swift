@@ -47,6 +47,13 @@ struct CanvasToolbar: View {
                         ForEach(bin) { m in Button(m.name) { var c = m; c.id = UUID(); add(PlacedMedia.element(for: c)) } }
                     }
                 }
+                let inputs = PlacedMedia.liveSources()
+                if !inputs.isEmpty {
+                    // Live in its box on screens and outputs: a picture-in-picture camera, say.
+                    Section("Cameras and inputs") {
+                        ForEach(inputs, id: \.path) { m in Button(m.name) { var c = m; c.id = UUID(); add(PlacedMedia.element(for: c)) } }
+                    }
+                }
             } label: { Label("Media", systemImage: "photo") }.fixedSize()
             Menu {
                 ForEach(store.show.screens.filter { $0.role == .audience }) { sc in
@@ -180,7 +187,8 @@ struct ObjectList: View {
         switch e.kind {
         case .text: "textformat"
         case .shape: e.shape.icon
-        case .media: e.media?.kind == .video ? "film" : "photo"
+        case .media: e.media?.kind == .camera ? "video.fill" : e.media?.kind == .ndi ? "dot.radiowaves.left.and.right"
+            : e.media?.kind == .window ? "macwindow" : e.media?.kind == .video ? "film" : "photo"
         case .image: "photo"
         }
     }
@@ -298,10 +306,14 @@ struct ObjectInspector: View {
     }
 
     @ViewBuilder private var mediaSection: some View {
-        Caps(element.media?.kind == .video ? "Video" : "Picture")
+        let isLive = element.media.map(FillFeeds.isFeed) ?? false
+        Caps(element.media?.kind == .camera ? "Camera" : isLive ? "Live input" : element.media?.kind == .video ? "Video" : "Picture")
         Text(element.media?.name ?? "").lineLimit(1).foregroundStyle(Signal.inkMuted)
+        if isLive {
+            Text("Live on screens and outputs; a still stand-in here.").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
+        }
         HStack {
-            Button("Edit media…", action: onEditMedia)
+            if !isLive { Button("Edit media…", action: onEditMedia) }
             Button("Fill the slide") { element.box = Box(x: 0, y: 0, w: canvasSize.width, h: canvasSize.height) }
             if let m = element.media, m.kind == .video {
                 Toggle("Loop", isOn: Binding(get: { m.endBehavior == .loop }, set: { v in
@@ -312,6 +324,16 @@ struct ObjectInspector: View {
         HStack {
             Text("Corners").foregroundStyle(Signal.inkMuted).frame(width: 70, alignment: .leading)
             Slider(value: $element.cornerRadius, in: 0...200)
+        }
+        HStack {
+            // A border drawn over the media's edge: a framed picture-in-picture.
+            Toggle("Border", isOn: Binding(get: { element.stroke != nil && element.strokeWidth > 0 },
+                                           set: { on in element.stroke = on ? (element.stroke ?? .white) : nil; if on && element.strokeWidth == 0 { element.strokeWidth = 3 } }))
+                .toggleStyle(.checkbox)
+            if let st = element.stroke, element.strokeWidth > 0 {
+                ColorPicker("", selection: Binding(get: { st.color }, set: { element.stroke = RGBA($0) })).labelsHidden()
+                TextField("", value: $element.strokeWidth, format: .number.precision(.fractionLength(0))).frame(width: 40)
+            }
         }
     }
 
