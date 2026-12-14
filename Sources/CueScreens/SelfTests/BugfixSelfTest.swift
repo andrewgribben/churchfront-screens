@@ -41,6 +41,8 @@ enum BugfixSelfTest {
             editModeChanges(check)
             await securityGuards(check)
             await compatibility(check)
+            cameraFormats(check)
+            await sharedCameras(check)
             r["failed"] = r.filter { ($0.value as? Bool) == false }.map(\.key).sorted()
             Store.shared.saveNow()
             if let d = try? JSONSerialization.data(withJSONObject: r, options: [.prettyPrinted, .sortedKeys]) {
@@ -630,7 +632,7 @@ enum BugfixSelfTest {
     @MainActor private static func stillFrames(_ check: (String, Bool) -> Void) async {
         Live.shared.perform(.clearAll, source: "test")
         check("236.pictures", FrameCompositor.isStill(.still(CIImage.empty())) && FrameCompositor.isStill(.overlay(CIImage.empty(), videos: []))
-              && !FrameCompositor.isStill(.camera) && !FrameCompositor.isStill(.ndi))
+              && !FrameCompositor.isStill(.camera("test:a")) && !FrameCompositor.isStill(.ndi))
         let id = UUID()
         let a = FrameCompositor(screenID: id, width: 320, height: 180, frameRate: 30, keying: false)
         let b = FrameCompositor(screenID: id, width: 320, height: 180, frameRate: 30, keying: false)
@@ -1000,5 +1002,67 @@ enum BugfixSelfTest {
         store.editShow { s in s.control = keep; s.macros = keepMacros; s.macroCollections = keepCollections; s.playlists = keepPlaylists }
     }
 
+    // MARK: Video and sound inputs
+
+    /// Cameras run at the best format they have up to 1080p60, or the one picked in Settings.
+    private static func cameraFormats(_ check: (String, Bool) -> Void) {
+        let webcam = [CameraFormatOption(width: 1920, height: 1080, rates: [5...30]),
+                      CameraFormatOption(width: 1920, height: 1080, rates: [60...60]),
+                      CameraFormatOption(width: 1280, height: 720, rates: [5...60]),
+                      CameraFormatOption(width: 3840, height: 2160, rates: [30...30])]
+        let best = CameraFormats.pick(webcam, choice: nil)
+        check("240.best1080p60", best?.index == 1 && best?.fps == 60)
+        let ntsc = CameraFormats.pick([CameraFormatOption(width: 1920, height: 1080, rates: [5...59.94])], choice: nil)
+        check("240.best5994", ntsc.map { abs($0.fps - 59.94) < 0.001 } == true)
+        let chosen = CameraFormats.pick(webcam, choice: CameraFormatChoice(width: 1280, height: 720, fps: 30))
+        check("240.chosen", chosen?.index == 2 && chosen?.fps == 30)
+        let notOffered = CameraFormats.pick(webcam, choice: CameraFormatChoice(width: 2560, height: 1440, fps: 60))
+        check("240.notOfferedFallsBack", notOffered?.index == 1 && notOffered?.fps == 60)
+        let fast = CameraFormats.pick([CameraFormatOption(width: 1280, height: 720, rates: [120...120]),
+                                       CameraFormatOption(width: 640, height: 480, rates: [30...30])], choice: nil)
+        check("240.tooFastSkipped", fast?.index == 1 && fast?.fps == 30)
+        let big = CameraFormats.pick([CameraFormatOption(width: 3840, height: 2160, rates: [30...30]),
+                                      CameraFormatOption(width: 4096, height: 2160, rates: [24...24])], choice: nil)
+        check("240.only4K", big?.index == 0 && big?.fps == 30)
+        check("240.rates", CameraFormats.rates(webcam, width: 1920, height: 1080).first == 60
+              && CameraFormats.rates(webcam, width: 1920, height: 1080).contains(30)
+              && !CameraFormats.rates(webcam, width: 1920, height: 1080).contains(50))
+        check("240.sizes", CameraFormats.sizes(webcam).map(\.width) == [3840, 1920, 1280])
+        // Saved per camera on this Mac; "best" takes it back.
+        CameraFormats.set(CameraFormatChoice(width: 1280, height: 720, fps: 30), for: "test:format")
+        check("240.saved", CameraFormats.choice(for: "test:format") == CameraFormatChoice(width: 1280, height: 720, fps: 30))
+        CameraFormats.set(nil, for: "test:format")
+        check("240.cleared", CameraFormats.choice(for: "test:format") == nil)
+        let names = CameraFeed.names([("a", "USB Video"), ("b", "USB Video"), ("c", "FaceTime HD Camera")])
+        check("240.sameNames", names["a"] == "USB Video" && names["b"] == "USB Video 2" && names["c"] == "FaceTime HD Camera")
+    }
+
+    /// One capture per camera, shared by the media layer and fills; several cameras at once.
+    @MainActor private static func sharedCameras(_ check: (String, Bool) -> Void) async {
+        let a = MediaRef(path: "camera:test:a", kind: .camera, loop: true, muted: true)
+        let b = MediaRef(path: "camera:test:b", kind: .camera, loop: true, muted: true)
+        CameraFeed.shared.start(a)
+        FillFeeds.shared.retain(a)
+        FillFeeds.shared.retain(b)
+        let capA = CameraCaptures.existing("test:a")
+        check("241.oneSession", capA != nil && capA === CameraCaptures.capture("test:a") && capA?.holders == 2)
+        check("241.twoAtOnce", CameraCaptures.existing("test:b")?.holders == 1 && Set(CameraCaptures.held.map(\.deviceID)).isSuperset(of: ["test:a", "test:b"]))
+        check("241.mediaLayerFollows", CameraFeed.shared.deviceID == "test:a")
+        // The media layer moves to camera b: a is still held by the fill, b by both.
+        CameraFeed.shared.start(b)
+        check("241.switch", capA?.holders == 1 && CameraCaptures.existing("test:b")?.holders == 2)
+        CameraFeed.shared.stop()
+        FillFeeds.shared.release(a)
+        FillFeeds.shared.release(b)
+        try? await Task.sleep(nanoseconds: 2_000_000_000)          // the fills' grace
+        check("241.released", capA?.holders == 0 && CameraCaptures.existing("test:b")?.holders == 0)
+        // A canvas playing a camera holds it while it's there.
+        let cid = UUID()
+        Live.shared.playOnCanvas(cid, MediaRef(path: "camera:test:canvas", kind: .camera, loop: true, muted: true))
+        check("241.canvasHolds", CameraCaptures.existing("test:canvas")?.holders == 1)
+        Live.shared.playOnCanvas(cid, nil)
+        try? await Task.sleep(nanoseconds: 1_000_000_000 + UInt64(max(0, Store.shared.show.mediaTransition.seconds) * 1_000_000_000))
+        check("241.canvasLetGo", CameraCaptures.existing("test:canvas")?.holders == 0)
+    }
 }
 #endif

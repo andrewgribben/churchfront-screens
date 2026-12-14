@@ -5,6 +5,17 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 
 ## Unreleased
 
+### Added
+- Camera formats: each camera runs at the best it offers up to 1080p60 (largest size up to 1920 by 1080, then the
+  fastest rate up to 60), set on the device's format and frame duration. Settings, Video Inputs (and Setup, Video in)
+  picks another size and rate per camera, kept on this Mac. Capture used to ask for a 1080p preset and leave the
+  rate to the camera, which ran USB webcams at 30.
+
+### Changed
+- Each camera has one capture session, shared by everything that shows it (the media layer, canvases, object
+  fills), and several cameras run at once. A camera a canvas plays on its own (the stream's input) now runs.
+- Two cameras with the same name are numbered ("USB Video", "USB Video 2").
+
 ## 0.2.0 - 2026-12-01
 
 ### Added

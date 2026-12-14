@@ -91,9 +91,10 @@ struct VideoInPage: View {
     private struct Source: Identifiable { var id: String { ref.path }; var ref: MediaRef; var kind: String; var name: String; var detail: String }
 
     private var sources: [Source] {
-        cameras.map { d in
+        let names = CameraFeed.names(cameras.map { ($0.uniqueID, $0.localizedName) })
+        return cameras.map { d in
             let n = d.localizedName.lowercased()
-            return Source(ref: CameraFeed.ref(for: d), kind: n.contains("decklink") || n.contains("blackmagic") || n.contains("ultrastudio") ? "SDI" : "USB", name: d.localizedName, detail: d.manufacturer)
+            return Source(ref: CameraFeed.ref(for: d), kind: n.contains("decklink") || n.contains("blackmagic") || n.contains("ultrastudio") ? "SDI" : "USB", name: names[d.uniqueID] ?? d.localizedName, detail: d.manufacturer)
         } + ndi.map { Source(ref: NDIFeed.ref(for: $0), kind: "NDI", name: NDIFeed.shortName($0), detail: $0) }
     }
 
@@ -132,6 +133,9 @@ struct VideoInPage: View {
                     FieldRow("Kind") { Text(s.kind) }
                     FieldRow("From") { Text(s.detail).lineLimit(2) }
                     FieldRow("Used by") { Text(usedBy(s.ref)) }
+                    if s.ref.kind == .camera {
+                        FieldRow("Format") { CameraFormatPicker(deviceID: CameraCaptures.id(of: s.ref)) }
+                    }
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     SectionLabel("Use it as")
