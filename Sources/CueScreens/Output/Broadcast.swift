@@ -216,10 +216,11 @@ final class Broadcast {
         inputLevels = (-80, -80)
     }
 
-    func startRecording() throws {
+    func startRecording(ask: Bool = true) throws {
         guard !recording else { return }
+        // The folder first, so a missing drive doesn't leave the pipeline running for nothing.
+        let dir = try LibraryLocation.recordingsFolderForRecording(ask: ask)
         try ensurePipeline()
-        let dir = LibraryLocation.recordingsFolder
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH.mm.ss"
         let url = dir.appendingPathComponent("\(screen?.name ?? "Program") \(f.string(from: Date())).mov")
