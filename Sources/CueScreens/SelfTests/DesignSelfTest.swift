@@ -213,7 +213,7 @@ enum DesignSelfTest {
         await capture(MainView(), big, "t2-edit-slides-no-transition-bar")
         ui.showMode = true
         await capture(MainView(), big, "t3-show-quick-picker")
-        await capture(TransitionQuickControls().padding(14), CGSize(width: 520, height: 210), "t4-quick-picker-popover")
+        await capture(TransitionQuickControls().padding(14).background(Signal.surface), CGSize(width: 520, height: 210), "t4-quick-picker-popover")
         ui.customizingShow = true
         await capture(MainView(), big, "t5-customize-transitions-gate")
         ui.customizingShow = false
