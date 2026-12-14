@@ -42,6 +42,11 @@ struct CanvasPart: Codable, Hashable {
         let n = max(1, count)
         return CanvasPart(x: Double(min(i, n - 1)) / Double(n), y: 0, w: 1 / Double(n), h: 1)
     }
+    /// The whole canvas in the space a screen is drawn in (1920 by 1080 points): the size at which this part
+    /// fills the screen. A canvas the screen's size is the screen's own size.
+    func canvasDesignSize(_ screen: CGSize = canvasSize) -> CGSize {
+        CGSize(width: screen.width / max(0.01, w), height: screen.height / max(0.01, h))
+    }
 }
 
 extension Store {
@@ -161,7 +166,8 @@ struct CanvasPartView: View {
     var ownMedia: Bool                    // the canvas's own media (its own player), not the main media layer's
 
     var body: some View {
-        let cw = canvasSize.width / max(0.01, part.w), ch = canvasSize.height / max(0.01, part.h)
+        let whole = part.canvasDesignSize()
+        let cw = whole.width, ch = whole.height
         ZStack(alignment: .topLeading) {
             content.frame(width: cw, height: ch).clipped()
                 .offset(x: -part.x * cw, y: -part.y * ch)
@@ -181,7 +187,14 @@ struct CanvasPartView: View {
                 LoopVideo(path: media.path)
             }
         case .image:
-            if let img = ImageCache.shared.image(media.path) { Image(nsImage: img).resizable().aspectRatio(contentMode: .fill) }
+            // The media's own fit, zoom, offsets, flips and colour, laid across the whole canvas (as a screen
+            // on no canvas lays them across itself); a plain picture fills it.
+            if media.adjust?.changesPicture == true,
+               let img = CanvasCompositing.adjustedStill(media, part: part, scale: CanvasCompositing.stillScale(part.canvasDesignSize(), upTo: 1.5)) {
+                Image(nsImage: img).resizable()
+            } else if let img = ImageCache.shared.image(media.path) {
+                Image(nsImage: img).resizable().aspectRatio(contentMode: .fill)
+            }
         case .color:
             (RGBA(hex: media.path) ?? .black).color
         case .camera:
@@ -199,6 +212,18 @@ struct CanvasPartView: View {
 /// The frame outputs' version: the canvas picture aspect filled across the whole canvas, which is placed so this
 /// screen's slice covers `r` (output pixels, Core Image's y up).
 enum CanvasCompositing {
+    /// A picture with a picture change (`MediaAdjust.changesPicture`) adjusted into the whole canvas at once, so
+    /// fit, stretch, zoom and offsets apply to the canvas as one picture and every screen on it shows its slice of
+    /// that. The result has the canvas's shape, so `image(_:canvas:part:in:)` places it without cropping. `scale`
+    /// is pixels per point; the offsets and blur are in screen points, as on a screen on no canvas.
+    @MainActor static func adjustedStill(_ m: MediaRef, part: CanvasPart, scale: CGFloat) -> NSImage? {
+        guard m.adjust?.changesPicture == true else { return nil }
+        return AdjustedImages.shared.image(m, size: part.canvasDesignSize(), scale: scale)
+    }
+    /// Pixels per point for a whole-canvas still: `wanted`, kept under 8192 pixels a side for very wide canvases.
+    static func stillScale(_ whole: CGSize, upTo wanted: CGFloat) -> CGFloat {
+        min(wanted, 8192 / max(1, max(whole.width, whole.height)))
+    }
     static func image(_ src: CIImage, canvas: MediaCanvas, part: CanvasPart, in r: CGRect) -> CIImage {
         let e = src.extent
         guard e.width > 0, e.height > 0 else { return .empty() }
