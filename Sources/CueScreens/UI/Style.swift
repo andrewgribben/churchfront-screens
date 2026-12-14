@@ -797,8 +797,10 @@ struct SignalSwitch: View {
         Button { isOn.toggle() } label: {
             HStack(spacing: 8) {
                 ZStack(alignment: isOn ? .trailing : .leading) {
-                    Capsule().fill(isOn ? Signal.accent : Signal.surfaceSunken)
-                        .overlay(Capsule().stroke(isOn ? Signal.accent : Signal.lineStrong))
+                    // Circular ends: the default capsule's continuous ends draw as thin vertical lines beside the
+                    // switch through AppKit's drawing path (pictures of the window); these look the same and draw clean.
+                    Capsule(style: .circular).fill(isOn ? Signal.accent : Signal.surfaceSunken)
+                        .overlay(Capsule(style: .circular).strokeBorder(isOn ? Signal.accent : Signal.lineStrong))
                     Circle().fill(isOn ? Signal.bg : Signal.inkSubtle).frame(width: 14, height: 14).padding(2)
                 }
                 .frame(width: 36, height: 20)

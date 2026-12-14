@@ -18,6 +18,11 @@ struct GoLiveControl: View {
     /// The fill while the stream is live.
     static let liveFill = Signal.live
 
+    /// The button's shape: a capsule with circular ends. The default capsule's continuous-corner ends draw as thin
+    /// vertical lines beside the pill through AppKit's drawing path (pictures of the window, and the top bar in them);
+    /// circular ends look the same and draw clean everywhere.
+    static let pill = Capsule(style: .circular)
+
     /// What the button shows. The failed stream wins over a running recording, which then shows as a badge.
     enum Look: Equatable { case idle, live, recording, liveRecording, failed(recording: Bool), countdown(recording: Bool) }
 
@@ -87,9 +92,9 @@ struct GoLiveControl: View {
         }
         .foregroundStyle(foreground)
         .padding(.leading, 10).padding(.trailing, hasBadge ? 3 : 10).frame(height: 24)
-        .background(Capsule().fill(fill))
-        .overlay(Capsule().stroke(stroke, lineWidth: 1))
-        .contentShape(Capsule())
+        .background(Self.pill.fill(fill))
+        .overlay(Self.pill.strokeBorder(stroke, lineWidth: 1))
+        .contentShape(Self.pill)
     }
 
     private var hasBadge: Bool { look == .liveRecording || look == .failed(recording: true) || look == .countdown(recording: true) }
@@ -102,7 +107,7 @@ struct GoLiveControl: View {
         }
         .foregroundStyle(Signal.program)
         .padding(.horizontal, 7).frame(height: 18)
-        .background(Capsule().fill(Signal.chrome))
+        .background(Self.pill.fill(Signal.chrome))
         .padding(.leading, 3)
     }
 
