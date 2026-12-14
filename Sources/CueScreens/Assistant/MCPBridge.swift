@@ -17,20 +17,27 @@ final class MCPBridge {
     private let token = MCPBridge.randomToken()
     private(set) var port: UInt16 = 0
 
+    /// CUESCREENS_BRIDGE_FILE=<path> puts it somewhere else, so a test copy can serve a connector started with
+    /// the same variable while the operator's app keeps the usual one.
+    static var testFile: String? {
+        let v = ProcessInfo.processInfo.environment["CUESCREENS_BRIDGE_FILE"]?.trimmingCharacters(in: .whitespaces) ?? ""
+        return v.isEmpty ? nil : v
+    }
+
     static var infoFile: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        if let f = testFile { return URL(fileURLWithPath: f) }
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("CueScreens/bridge.json")
     }
 
+    /// A test copy (any CUESCREENS_*TEST run, `swift run`, a copy built with its own bundle id) is a second copy of
+    /// the app: writing the usual bridge file would take the connector, and every script reading it, away from the
+    /// app the operator is running, and removing it on quit would leave none. It serves only with a file of its own.
+    static func mayServe(testFile: String?, testCopy: Bool) -> Bool { testFile != nil || !testCopy }
+
     func start() {
         guard listener == nil else { return }
-        // A headless tool test is a second copy of the app: it must not take the connector (and every script
-        // reading bridge.json) away from the copy the operator is running (it did, mid test).
-        // Every headless test copy, not only the tool test: the bugfix test wrote bridge.json over the running
-        // app's and removed it on exit (scripts lost the connector until a relaunch).
-        let env = ProcessInfo.processInfo.environment
-        guard ["CUESCREENS_TOOLTEST", "CUESCREENS_BUGFIXTEST", "CUESCREENS_VIEWTEST", "CUESCREENS_SNAPSHOT"]
-                .allSatisfy({ env[$0] == nil }) else { return }
+        guard Self.mayServe(testFile: Self.testFile, testCopy: TestCopy.isTestCopy) else { return }
         let params = NWParameters.tcp
         params.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         params.acceptLocalOnly = true

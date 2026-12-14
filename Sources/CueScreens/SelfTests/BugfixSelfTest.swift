@@ -5,6 +5,7 @@ import AppKit
 import CoreImage
 import AVFoundation
 import Network
+import Security
 
 /// Regression checks: CUESCREENS_BUGFIXTEST=<report.json> (or 1, which
 /// writes bugfix-report.json in the library) on a throwaway library (CUESCREENS_LIBRARY). Writes every
@@ -33,6 +34,7 @@ enum BugfixSelfTest {
             libraryLocation(check)
             songsWordsOnly(check)
             canvasHold(check)
+            testCopySafety(check)
             vocalFollower(check)
             renameInPlace(check)
             await softLoops(check)
@@ -167,6 +169,44 @@ enum BugfixSelfTest {
         check("10.clearMedia.keepsAudio", live.audio != nil)
         live.perform(.stopAudio, source: "test")
         check("10.stopAudio.stops", live.audio == nil)
+    }
+
+    /// A test copy (a self-test run, `swift run`, a copy built with its own bundle id) keeps to its own keychain
+    /// entries (in memory when headless), its own bridge file, and streams only to this Mac.
+    private static func testCopySafety(_ check: (String, Bool) -> Void) {
+        check("safety.testCopyIdentity", TestCopy.isTestCopy(bundleID: "com.churchfront.cuescreens.mytest", environment: [:])
+              && TestCopy.isTestCopy(bundleID: nil, environment: [:])
+              && TestCopy.isTestCopy(bundleID: TestCopy.productionBundleID, environment: ["CUESCREENS_COPYTEST": "1"])
+              && TestCopy.isTestCopy(bundleID: TestCopy.productionBundleID, environment: ["CUESCREENS_SNAPSHOT": "1"])
+              && !TestCopy.isTestCopy(bundleID: TestCopy.productionBundleID, environment: ["CUESCREENS_LIBRARY": "/tmp/x"]))
+        check("safety.testKeychain", TestCopy.isTestCopy && Keychain.isTest && Keychain.service == Keychain.testService
+              && Keychain.service(testCopy: true) != Keychain.productionService && Keychain.service(testCopy: false) == Keychain.productionService)
+        check("safety.bridgeFile", !MCPBridge.mayServe(testFile: nil, testCopy: true) && MCPBridge.mayServe(testFile: "/tmp/b.json", testCopy: true)
+              && MCPBridge.mayServe(testFile: nil, testCopy: false))
+        check("safety.localAddress", Broadcast.isLocalAddress("rtmp://127.0.0.1:1935/live/x") && Broadcast.isLocalAddress("rtmp://localhost/live")
+              && Broadcast.isLocalAddress("rtmp://[::1]:1935/a") && !Broadcast.isLocalAddress("rtmp://live.restream.io/live/k")
+              && !Broadcast.isLocalAddress("rtmps://a.rtmps.youtube.com/live2/k") && !Broadcast.isLocalAddress("rtmp://127.0.0.1.example.com/x")
+              && !Broadcast.isLocalAddress("rtmp://user@live.restream.io/127.0.0.1"))
+        check("safety.testCopyTarget", (try? Broadcast.checkTestCopyTarget("rtmp://live.restream.io/live/k", testCopy: true)) == nil
+              && (try? Broadcast.checkTestCopyTarget("rtmp://127.0.0.1:9/x", testCopy: true)) != nil
+              && (try? Broadcast.checkTestCopyTarget("rtmp://live.restream.io/live/k", testCopy: false)) != nil)
+        // Broadcast mode's destinations: a real service is refused even with a key saved, this Mac is allowed.
+        let b = Broadcast.shared
+        let (savedDestinations, savedServer) = (b.destinations, b.customServer)
+        Keychain.set(Broadcast.keyAccount + "." + Broadcast.Destination.youtube.rawValue, "selftest-not-a-real-key")
+        b.destinations = [.youtube]
+        check("safety.broadcastModeRefusesReal", (try? b.targets()) == nil)
+        b.destinations = [.custom]; b.customServer = "rtmp://127.0.0.1:9/selftest"
+        check("safety.broadcastModeAllowsLocal", (try? b.targets())?.count == 1)
+        Keychain.set(Broadcast.keyAccount + "." + Broadcast.Destination.youtube.rawValue, "")
+        (b.destinations, b.customServer) = (savedDestinations, savedServer)
+
+        // A headless test copy keeps keys in memory, away from the operator's login keychain.
+        Keychain.set("selftest-probe", "probe")
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: TestCopy.productionBundleID,
+                                kSecAttrAccount as String: "selftest-probe"]
+        check("keychain.testCopyInMemory", Keychain.get("selftest-probe") == "probe" && SecItemCopyMatching(q as CFDictionary, nil) == errSecItemNotFound)
+        Keychain.set("selftest-probe", "")
     }
 
     // Bug 14: lenient decoders, and lists that skip only the bad entry.

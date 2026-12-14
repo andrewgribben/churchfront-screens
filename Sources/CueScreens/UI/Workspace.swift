@@ -106,6 +106,7 @@ struct Toolbar: View {
                     Text("SCREENS").font(Signal.sans(13, .bold)).tracking(13 * 0.09)   // the logo says Churchfront
                 }
                 .padding(.leading, 76)          // clear of the window buttons
+                if TestCopy.isMarked { TestCopyBadge() }
                 Hairline(vertical: true).frame(height: 16)
                 ModeSwitch()                    // always here, so it never moves
                 if ui.mode == .operate { CustomizeShowButton() }
@@ -757,7 +758,7 @@ enum SidebarWidth {
     static func openNarrow() {
         // After the first layout and the first-launch window fit.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            guard let w = NSApp.windows.first(where: { $0.title == "Churchfront Screens" }),
+            guard let w = NSApp.windows.first(where: { $0.title == TestCopy.mainWindowTitle }),
                   let content = w.contentView, let split = splitView(in: content) else { return }
             let total = split.bounds.width, d = split.dividerThickness
             let left = max(minimum, sidebar)
@@ -779,5 +780,19 @@ enum SidebarWidth {
         if let s = v as? NSSplitView, s.arrangedSubviews.count >= 3 { return s }
         for sub in v.subviews { if let s = splitView(in: sub) { return s } }
         return nil
+    }
+}
+
+/// In a test copy's top bar: says it is not the installed app and streams only to this Mac.
+struct TestCopyBadge: View {
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "flask.fill").font(.system(size: 10))
+            Text("TEST COPY · STREAMS ONLY TO THIS MAC").font(Signal.sans(11, .bold)).tracking(11 * 0.06)
+        }
+        .foregroundStyle(Color.black.opacity(0.85))       // dark on amber, as the warning colour needs
+        .padding(.horizontal, 9).frame(height: 22)
+        .background(Capsule().fill(Signal.warning))
+        .help("A copy of Churchfront Screens for testing: its own library and settings, never the saved stream keys, and it goes live only to an address on this Mac.")
     }
 }

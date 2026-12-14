@@ -127,6 +127,18 @@ final class Broadcast {
         guard l.hasPrefix("rtmp://") || l.hasPrefix("rtmps://") else { return false }
         return isSafeKey(s)
     }
+    /// A stream address on this Mac (127.0.0.1, localhost or ::1): the only kind a test copy sends to.
+    static func isLocalAddress(_ s: String) -> Bool {
+        guard let url = URL(string: s), let scheme = url.scheme?.lowercased(), scheme == "rtmp" || scheme == "rtmps",
+              let host = url.host?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]")) else { return false }
+        return ["127.0.0.1", "localhost", "::1"].contains(host)
+    }
+    /// A test copy goes live only to this Mac, whatever its settings or keys say, so trying the stream from a copy
+    /// can never put anything on the real destination.
+    static func checkTestCopyTarget(_ url: String, testCopy: Bool = TestCopy.isTestCopy) throws {
+        guard testCopy, !isLocalAddress(url) else { return }
+        throw Problem("This is a test copy of Churchfront Screens: it streams only to this Mac (rtmp://127.0.0.1/...). Set a Custom RTMP address here.")
+    }
     static func isSafeKey(_ s: String) -> Bool {
         !s.contains { "|[]".contains($0) || $0.isWhitespace || $0.isNewline }
     }
@@ -141,7 +153,9 @@ final class Broadcast {
             let key = Keychain.get(Self.keyAccount + "." + d.rawValue)
             if d != .custom && (key ?? "").isEmpty { throw Problem("Add the \(d.rawValue) stream key first.") }
             if let key, !Self.isSafeKey(key) { throw Problem("The \(d.rawValue) stream key has characters a stream key can't have.") }
-            return (d, key.map { server.hasSuffix("/") ? server + $0 : server + "/" + $0 } ?? server)
+            let url = key.map { server.hasSuffix("/") ? server + $0 : server + "/" + $0 } ?? server
+            try Self.checkTestCopyTarget(url)
+            return (d, url)
         }
     }
 
@@ -265,6 +279,7 @@ final class Broadcast {
             if destination != .custom && key == nil { throw Problem("Add the \(destination.rawValue) stream key first.") }
             urls = [key.map { server.hasSuffix("/") ? server + $0 : server + "/" + $0 } ?? server]
         }
+        for u in urls { try Self.checkTestCopyTarget(u) }      // the last word before ffmpeg starts
         try ensurePipeline()
         outKbps = 0; encoderDrops = 0; framesDropped = 0
         let opts = Streamer.Options(fps: enabled ? preset.fps : 30, kbps: enabled ? bitrateKbps : 6000, scale: enabled ? preset.scale : nil)

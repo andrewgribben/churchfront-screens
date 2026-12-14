@@ -11,7 +11,9 @@ suites=(${@:-BUGFIX})
 fail=0
 for s in $suites; do
   lib="$WORK/$s-library"; out="$WORK/$s.json"; mkdir -p "$lib"
-  env CUESCREENS_LIBRARY="$lib" "CUESCREENS_${s}TEST=$out" "$BIN" >"$WORK/$s.log" 2>&1 &
+  # Its own bridge file and engine folder: a suite never takes the running app's connector or screens engine.
+  env CUESCREENS_LIBRARY="$lib" "CUESCREENS_${s}TEST=$out" CUESCREENS_BRIDGE_FILE="$WORK/$s-bridge.json" \
+    CUESCREENS_ENGINE_DIR="$WORK/$s-engine" "$BIN" >"$WORK/$s.log" 2>&1 &
   pid=$!
   for i in {1..${LIMIT:-300}}; do kill -0 $pid 2>/dev/null || break; sleep 1; done
   if kill -0 $pid 2>/dev/null; then kill $pid; echo "$s: still running after ${LIMIT:-300} s, stopped"; fail=1; continue; fi

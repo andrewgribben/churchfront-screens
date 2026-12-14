@@ -29,8 +29,16 @@ struct Bridge {
     var port: UInt16
     var token: String
 
+    /// CUESCREENS_BRIDGE_FILE=<path>: talk to a test copy of the app started with the same variable, instead of
+    /// the installed app. The installed app is never opened then.
+    static var testFile: String? {
+        let v = ProcessInfo.processInfo.environment["CUESCREENS_BRIDGE_FILE"]?.trimmingCharacters(in: .whitespaces) ?? ""
+        return v.isEmpty ? nil : v
+    }
+
     static var infoFile: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        if let f = testFile { return URL(fileURLWithPath: f) }
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("CueScreens/bridge.json")
     }
 
@@ -45,6 +53,10 @@ struct Bridge {
     /// The bridge, opening CueScreens and waiting for it when needed.
     static func connect() -> Bridge? {
         if let b = read(), b.ping() { return b }
+        if let f = testFile {
+            log("no test copy of Churchfront Screens is serving \(f)")
+            return nil
+        }
         log("opening Churchfront Screens")
         if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
             let cfg = NSWorkspace.OpenConfiguration()
