@@ -79,6 +79,31 @@ final class PlaybackSync {
     func start() {
         stop()
         guard settings.syncEnabled, let port = NWEndpoint.Port(rawValue: UInt16(clamping: settings.syncPort)) else { status = "Off"; return }
+        listen(on: port, attempt: 0, generation: listenGeneration)
+        openUDP(port: port.rawValue)
+        browse()
+        DirectorFeed.shared.start()
+        tick = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
+            MainActor.assumeIsolated { PlaybackSync.shared.advanceClock() }
+        }
+    }
+
+    /// The TCP listener (advertised over Bonjour). A port another app holds, such as a test copy that took it
+    /// while this app restarted, is tried again: each second for the first few tries, then every
+    /// `listenRetryInterval` seconds for as long as Sync stays on, so Sync comes back by itself once the port is
+    /// free instead of staying off until the app restarts.
+    private func listen(on port: NWEndpoint.Port, attempt: Int, generation gen: Int) {
+        guard gen == listenGeneration else { return }
+        let failed: (String) -> Void = { [weak self] message in
+            guard let self, gen == self.listenGeneration else { return }
+            self.listener?.stateUpdateHandler = nil
+            self.listener?.cancel(); self.listener = nil
+            self.status = message
+            let delay = attempt < 3 ? 1.0 : Self.listenRetryInterval
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                MainActor.assumeIsolated { self?.listen(on: port, attempt: attempt + 1, generation: gen) }
+            }
+        }
         do {
             let tcp = NWParameters.tcp
             tcp.allowLocalEndpointReuse = true
@@ -91,28 +116,29 @@ final class PlaybackSync {
             }
             l.stateUpdateHandler = { [weak self] st in
                 Task { @MainActor in
+                    guard let self, gen == self.listenGeneration, self.listener === l else { return }
                     switch st {
-                    case .ready: self?.status = "Listening on \(port.rawValue)"
-                    case .failed(let e): self?.status = PlainNetworkError.describe(e, port: Int(port.rawValue))
+                    case .ready: self.status = "Listening on \(port.rawValue)"
+                    case .failed(let e): failed(PlainNetworkError.describe(e, port: Int(port.rawValue)))
                     default: break
                     }
                 }
             }
             l.start(queue: .main)
             listener = l
-
-            openUDP(port: port.rawValue)
         } catch {
-            status = PlainNetworkError.describe(error, port: settings.syncPort)
-        }
-        browse()
-        DirectorFeed.shared.start()
-        tick = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
-            MainActor.assumeIsolated { PlaybackSync.shared.advanceClock() }
+            failed(PlainNetworkError.describe(error, port: Int(port.rawValue)))
         }
     }
+    /// Seconds between tries once the first few quick ones have failed (tests shorten it).
+    static var listenRetryInterval: Double = 10
+    @ObservationIgnored private var listenGeneration = 0
+    /// True while the TCP listener is up (for tests and status).
+    var isListening: Bool { status.hasPrefix("Listening on") }
 
     func stop() {
+        listenGeneration += 1                 // a pending retry of the listener is dropped
+        listener?.stateUpdateHandler = nil
         listener?.cancel(); listener = nil
         udpSource?.cancel(); udpSource = nil
         browser?.cancel(); browser = nil

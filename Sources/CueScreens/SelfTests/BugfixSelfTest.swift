@@ -46,6 +46,7 @@ enum BugfixSelfTest {
             canvasHold(check)
             canvasMediaAdjust(check)
             await canvasVideoAdjust(check)
+            await listenersRetry(check)
             vocalFollower(check)
             renameInPlace(check)
             await softLoops(check)
@@ -1203,6 +1204,77 @@ enum BugfixSelfTest {
             MediaDeck.shared.stop(after: 0)
             try? await Task.sleep(nanoseconds: 300_000_000)
         }
+    }
+
+    // A listener whose port another app holds at start (a test copy that took it while the app restarted) comes up
+    // by itself once the port is free: Churchfront Sync's TCP listener tried once and stayed off until the next
+    // restart, and the control servers gave up after three tries a second apart.
+    private static func listenersRetry(_ check: (String, Bool) -> Void) async {
+        // A TCP port held by a plain listening socket, as another app holds it.
+        func hold() -> (fd: Int32, port: UInt16)? {
+            let fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
+            guard fd >= 0 else { return nil }
+            var on: Int32 = 1
+            setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, socklen_t(MemoryLayout<Int32>.size))
+            var addr = sockaddr_in()
+            addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size); addr.sin_family = sa_family_t(AF_INET)
+            addr.sin_port = 0; addr.sin_addr = in_addr(s_addr: INADDR_ANY)
+            var len = socklen_t(MemoryLayout<sockaddr_in>.size)
+            let ok = withUnsafeMutablePointer(to: &addr) { p in
+                p.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, len) == 0 && listen(fd, 4) == 0 && getsockname(fd, $0, &len) == 0 }
+            }
+            guard ok else { close(fd); return nil }
+            return (fd, UInt16(bigEndian: addr.sin_port))
+        }
+        // Whether something accepts a TCP connection on `port` here.
+        func answers(_ port: UInt16) -> Bool {
+            let fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
+            guard fd >= 0 else { return false }
+            defer { close(fd) }
+            var addr = sockaddr_in()
+            addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size); addr.sin_family = sa_family_t(AF_INET)
+            addr.sin_port = port.bigEndian; addr.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+            return withUnsafePointer(to: &addr) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0 } }
+        }
+        func wait(_ seconds: Double, until ok: () -> Bool) async -> Bool {
+            for _ in 0..<Int(seconds * 10) { if ok() { return true }; try? await Task.sleep(nanoseconds: 100_000_000) }
+            return ok()
+        }
+
+        // Churchfront Sync.
+        let saved = Store.shared.show.control, savedInterval = PlaybackSync.listenRetryInterval
+        PlaybackSync.listenRetryInterval = 0.5
+        if let (fd, port) = hold() {
+            Store.shared.show.control.syncEnabled = true
+            Store.shared.show.control.syncPort = Int(port)
+            PlaybackSync.shared.start()
+            let refused = await wait(1.5) { PlaybackSync.shared.status.contains("in use") }
+            check("listenerRetry.sync.portTakenShows", refused && !PlaybackSync.shared.isListening)
+            // Past the quick tries: still waiting for the port, not given up.
+            try? await Task.sleep(nanoseconds: 3_500_000_000)
+            close(fd)
+            let back = await wait(4) { PlaybackSync.shared.isListening }
+            check("listenerRetry.sync.comesBack", back && answers(port))
+            PlaybackSync.shared.stop()
+            check("listenerRetry.sync.stopEndsRetries", !(await wait(1.5) { PlaybackSync.shared.isListening }) && !answers(port))
+        } else { check("listenerRetry.sync.setup", false) }
+        PlaybackSync.listenRetryInterval = savedInterval
+        Store.shared.show.control = saved
+        PlaybackSync.shared.start()
+
+        // The control servers (TCP, HTTP, Presentation API, RossTalk), the same way.
+        let savedNet = NetServer.retryInterval
+        NetServer.retryInterval = 0.5
+        if let (fd, port) = hold() {
+            let server = NetServer(name: "RetryTest")
+            server.start(port: Int(port), udp: false)
+            try? await Task.sleep(nanoseconds: 4_500_000_000)   // past the three quick tries
+            check("listenerRetry.net.portTakenShows", (ControlServices.shared.status["RetryTest"] ?? "").contains("in use"))
+            close(fd)
+            check("listenerRetry.net.comesBack", await wait(4) { answers(port) })
+            server.stop()
+        } else { check("listenerRetry.net.setup", false) }
+        NetServer.retryInterval = savedNet
     }
 
     /// `cg` held for `seconds` at 30 frames a second, as a ProRes 422 QuickTime file.
