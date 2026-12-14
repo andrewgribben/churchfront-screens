@@ -1342,28 +1342,46 @@ struct ControlMapping: Codable, Hashable, Identifiable {
     var enabled: Bool = true
 }
 
+/// The ports the control services listen on. The installed app keeps the production ports. Every other copy (a test
+/// copy with its own bundle id, `swift run`, the self-tests, any CUESCREENS_*TEST run: `TestCopy`) gets its own
+/// block 1000 higher, both as a fresh library's defaults and when it listens: a test copy on a library that has the
+/// production ports saved (a copy of the church's library) listens 1000 higher too. So a test copy started while the
+/// installed app restarts can't take its ports, and never shares them (Sync's UDP socket allows sharing a port).
+enum ControlPorts {
+    static let testCopyOffset = 1000
+    /// RossTalk, TCP, UDP, OSC, HTTP, Sync and the Presentation API, as the installed app has them by default.
+    static let production: [Int] = [7788, 57130, 57131, 57132, 57133, 57134, 50001]
+    /// A fresh library's port: `port` in the installed app, 1000 higher in a test copy.
+    static func defaultPort(_ port: Int, testCopy: Bool = TestCopy.isTestCopy) -> Int { testCopy ? port + testCopyOffset : port }
+    /// The port this copy listens on for a library's `port`: as set in the installed app; in a test copy, a
+    /// production port moves 1000 higher (any other port is the operator's own choice and stays).
+    static func listening(_ port: Int, testCopy: Bool = TestCopy.isTestCopy) -> Int {
+        testCopy && production.contains(port) ? port + testCopyOffset : port
+    }
+}
+
 struct ControlSettings: Codable, Hashable {
     var midiEnabled = true
     var midiSources: [String] = []       // empty is every source
     // Network control is off in a new library: the operator turns on what they use (security review).
     // Libraries saved before then keep their saved values, so a church's Companion setup keeps working.
     var rossTalkEnabled = false
-    var rossTalkPort = 7788
+    var rossTalkPort = ControlPorts.defaultPort(7788)
     var tcpEnabled = false
-    var tcpPort = 57130
+    var tcpPort = ControlPorts.defaultPort(57130)
     var udpEnabled = false
-    var udpPort = 57131
+    var udpPort = ControlPorts.defaultPort(57131)
     var oscEnabled = false
-    var oscPort = 57132
+    var oscPort = ControlPorts.defaultPort(57132)
     var httpEnabled = false
-    var httpPort = 57133
+    var httpPort = ControlPorts.defaultPort(57133)
     var remotePassword = ""              // the web remote's /api needs it from another computer; kept out of shared files
     /// Control from another computer (RossTalk, TCP, UDP, OSC, HTTP, Sync). Off: only this Mac. See NetAccess.
     var allowRemoteControl = false
     /// With allowRemoteControl, only these addresses (empty is any address on the network).
     var allowedHosts: [String] = []
     var syncEnabled = true               // Churchfront Sync: follow a playback app
-    var syncPort = 57134
+    var syncPort = ControlPorts.defaultPort(57134)
     var followPlayback = true
     var syncServicesWithDirector = true  // Director's setlists as services (ServiceSync)
     var directorAddress = ""             // a Director Bonjour can't find (another VLAN): host or host:port
@@ -1374,7 +1392,7 @@ struct ControlSettings: Codable, Hashable {
     /// show apps built to drive that API drive this app. Off in a new library; other computers also need
     /// "Accept control from other computers" (NetAccess).
     var proPresenterAPIEnabled = false
-    var proPresenterAPIPort = 50001
+    var proPresenterAPIPort = ControlPorts.defaultPort(50001)
     /// Let a remote (TCP, UDP, OSC, HTTP, RossTalk) start the live stream with a command such as "go live". Off by
     /// default, so a mis-pressed Stream Deck key can't put the church on air; ending the stream always works, and
     /// macros and triggers set up on this Mac go on doing what they were set up to do.

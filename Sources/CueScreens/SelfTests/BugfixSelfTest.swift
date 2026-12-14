@@ -47,6 +47,7 @@ enum BugfixSelfTest {
             canvasMediaAdjust(check)
             await canvasVideoAdjust(check)
             await listenersRetry(check)
+            await testCopyPorts(check)
             vocalFollower(check)
             renameInPlace(check)
             await softLoops(check)
@@ -1275,6 +1276,42 @@ enum BugfixSelfTest {
             server.stop()
         } else { check("listenerRetry.net.setup", false) }
         NetServer.retryInterval = savedNet
+    }
+
+    // A test copy (this run is one) has its own control ports, 1000 above the installed app's, so a copy started while
+    // the installed app restarts can't take its ports (Sync stayed off once when one did) and never shares them.
+    private static func testCopyPorts(_ check: (String, Bool) -> Void) async {
+        let prod = ControlPorts.production
+        check("testPorts.thisRunIsTestCopy", TestCopy.isTestCopy)
+        check("testPorts.installedAppUnchanged", prod.allSatisfy { ControlPorts.defaultPort($0, testCopy: false) == $0 && ControlPorts.listening($0, testCopy: false) == $0 })
+        check("testPorts.testCopyBlock", prod.allSatisfy { ControlPorts.defaultPort($0, testCopy: true) == $0 + 1000 && ControlPorts.listening($0, testCopy: true) == $0 + 1000 })
+        check("testPorts.ownChoiceStays", ControlPorts.listening(6000, testCopy: true) == 6000 && ControlPorts.listening(58134, testCopy: true) == 58134)
+        // A fresh library here, and one saved without ports, use the test block; none is a production port.
+        let fresh = ControlSettings()
+        let ports = [fresh.rossTalkPort, fresh.tcpPort, fresh.udpPort, fresh.oscPort, fresh.httpPort, fresh.syncPort, fresh.proPresenterAPIPort]
+        check("testPorts.freshDefaults", ports == prod.map { $0 + 1000 })
+        let decoded = try? JSONDecoder().decode(ControlSettings.self, from: Data("{}".utf8))
+        check("testPorts.decodedDefaults", decoded?.syncPort == 58134 && decoded?.tcpPort == 58130 && decoded?.proPresenterAPIPort == 51001)
+
+        // A library with the production ports saved (a copy of the church's): Sync and the control servers listen
+        // 1000 higher, never on the installed app's ports.
+        func wait(_ seconds: Double, until ok: () -> Bool) async -> Bool {
+            for _ in 0..<Int(seconds * 10) { if ok() { return true }; try? await Task.sleep(nanoseconds: 100_000_000) }
+            return ok()
+        }
+        let store = Store.shared, saved = store.show.control
+        store.show.control.syncEnabled = true
+        store.show.control.syncPort = 57134
+        store.show.control.tcpEnabled = true
+        store.show.control.tcpPort = 57130
+        ControlServices.shared.restart()
+        let sync = await wait(3) { PlaybackSync.shared.status.contains("58134") }
+        check("testPorts.syncMovesUp", sync && !PlaybackSync.shared.status.contains("57134"))
+        let tcp = await wait(3) { (ControlServices.shared.status["TCP"] ?? "").contains("58130") }
+        check("testPorts.controlMovesUp", tcp && !(ControlServices.shared.status["TCP"] ?? "").contains("57130"))
+        if !tcp { check("testPorts.controlStatus: \(ControlServices.shared.status["TCP"] ?? "none")", false) }
+        store.show.control = saved
+        ControlServices.shared.restart()
     }
 
     /// `cg` held for `seconds` at 30 frames a second, as a ProRes 422 QuickTime file.
