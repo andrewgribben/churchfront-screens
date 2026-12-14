@@ -28,6 +28,7 @@ enum BugfixSelfTest {
             clearMediaKeepsAudio(check)
             lenientDecoding(check)
             websiteAddress(check)
+            connectorManifest(check)
             await webBoxRenders(check)
             sameNamedStageScreens(check)
             bundledFonts(check)
@@ -470,6 +471,21 @@ enum BugfixSelfTest {
     }
 
     /// A website's address: a bare host gets https; other schemes are refused; its name is the host.
+    /// The connector's manifest lists every tool the bridge serves, and the packaged connector matches: the one in
+    /// this app's bundle, or CUESCREENS_CONNECTOR_FILE (Tools/dev/run_selftests.sh points it at Connector/CueScreens.mcpb).
+    private static func connectorManifest(_ check: (String, Bool) -> Void) {
+        let served = MCPBridge.mcpTools().compactMap { $0["name"] as? String }
+        let listed = MCPBridge.manifestTools()
+        check("connector.manifestToolsAreServed", !served.isEmpty && listed.compactMap { $0["name"] } == served)
+        check("connector.manifestDescriptions", listed.allSatisfy { !($0["description"] ?? "").isEmpty && ($0["description"] ?? "").count <= 200 })
+        let named = ProcessInfo.processInfo.environment["CUESCREENS_CONNECTOR_FILE"].map { URL(fileURLWithPath: $0) }
+        guard let file = named ?? Connector.connectorFile else { return }
+        let m = Connector.manifest(inPackage: file)
+        check("connector.packagedManifestCurrent", m.map(Connector.manifestIsCurrent) ?? false)
+        // A stale manifest is caught by name; another app version or a dropped tool reads as out of date too.
+        check("connector.staleManifestCaught", !Connector.manifestIsCurrent(["tools": [["name": "get_show"]], "version": "0.0.1"]))
+    }
+
     private static func websiteAddress(_ check: (String, Bool) -> Void) {
         check("web.bareHost", WebAddress.normalized("growchurch.de") == "https://growchurch.de")
         check("web.refusesFTP", WebAddress.normalized("ftp://growchurch.de") == nil)

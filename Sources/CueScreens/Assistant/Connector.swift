@@ -50,6 +50,47 @@ final class Connector {
 
     static var connectorFile: URL? { Bundle.main.url(forResource: "CueScreens", withExtension: "mcpb") }
 
+    /// The manifest of the connector the Claude app installed, read from its own folder of extensions.
+    static var installedManifest: [String: Any]? {
+        let ext = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Claude/Claude Extensions")
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: ext.path)) ?? []
+        guard let dir = names.first(where: { let n = $0.lowercased(); return n.contains("churchfront-screens") || n.contains("cuescreens") }),
+              let d = try? Data(contentsOf: ext.appendingPathComponent(dir).appendingPathComponent("manifest.json")) else { return nil }
+        return try? JSONSerialization.jsonObject(with: d) as? [String: Any]
+    }
+
+    /// The manifest inside a packaged connector (.mcpb, a zip), read with the system's unzip.
+    nonisolated static func manifest(inPackage url: URL) -> [String: Any]? {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+        p.arguments = ["-p", url.path, "manifest.json"]
+        let pipe = Pipe()
+        p.standardOutput = pipe
+        p.standardError = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return nil }
+        let d = pipe.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        guard p.terminationStatus == 0 else { return nil }
+        return try? JSONSerialization.jsonObject(with: d) as? [String: Any]
+    }
+
+    /// Whether a connector manifest lists exactly the tools this app serves, under this app's version.
+    nonisolated static func manifestIsCurrent(_ m: [String: Any]) -> Bool {
+        let listed = (m["tools"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+        let served = MCPBridge.manifestTools().compactMap { $0["name"] }
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        return listed == served && (version == nil || m["version"] as? String == version)
+    }
+
+    /// The Claude app has the connector, but from an older copy of the app (it lists other tools or another version):
+    /// Add to Claude again replaces it. The relay gets the real tools from the app either way; this keeps what
+    /// Claude's install window and extension settings show in step.
+    static var claudeConnectorOutOfDate: Bool {
+        guard let m = installedManifest else { return false }
+        return !manifestIsCurrent(m)
+    }
+
     /// Saves a Claude API key (for slides from audio) after checking it with Anthropic
     /// (listing models costs nothing). Returns a plain sentence for the operator.
     static func saveClaudeKey(_ raw: String) async -> (ok: Bool, message: String) {
