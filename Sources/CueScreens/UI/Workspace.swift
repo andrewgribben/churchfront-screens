@@ -105,6 +105,21 @@ struct Toolbar: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
+        // The widest layout that fits: every clear labelled, then icons with their keys, then the ends made
+        // compact (the look's name without its caption, the Outputs switch without its word, no clock), and
+        // last the clears in a menu, where the middle gives way and is cut on the right so the broadcast
+        // button and Settings always show.
+        ViewThatFits(in: .horizontal) {
+            bar(.labels, compact: false)
+            bar(.icons, compact: false)
+            bar(.icons, compact: true)
+            bar(.menu, compact: true)
+        }
+        .frame(height: 48)
+        .background { ZStack { Signal.chrome; TitleBarArea() } }    // drag to move, double click to zoom
+    }
+
+    private func bar(_ clears: ClearBar.Fit, compact: Bool) -> some View {
         HStack(spacing: 0) {
             HStack(spacing: 12) {
                 // The window buttons sit in the strip above this bar, so its left end is free: the broadcast
@@ -120,39 +135,33 @@ struct Toolbar: View {
                 Hairline(vertical: true).frame(height: 16)
                 ModeSwitch()                    // always here, so it never moves
                 if ui.mode == .operate { CustomizeShowButton() }
-                lookMenu.showGate(.lookMenu, compact: true)
+                lookMenu(caption: !compact).showGate(.lookMenu, compact: true)
             }
             .fixedSize()
             Spacer(minLength: 16)
-            // The ends keep their size; in a narrow window the middle gives way (the clear row drops its labels,
-            // then folds into a menu, then is cut on the right) so the broadcast button and Settings always show.
-            ViewThatFits(in: .horizontal) {
-                transport(.labels)
-                transport(.icons)
-                transport(.menu)
-            }
-            .frame(minWidth: 0, alignment: .leading)
-            .clipped()
-            .layoutPriority(-1)
+            transport(clears)
+                .frame(minWidth: 0, alignment: .leading)
+                .clipped()
+                .layoutPriority(-1)
             Spacer(minLength: 16)
             HStack(spacing: 12) {
                 paneButtons
                 Hairline(vertical: true).frame(height: 16)
                 monitorsButton.showGate(.monitors, compact: true)
                 screensButton.showGate(.screensButton, compact: true)
-                outputs.showGate(.outputsSwitch, compact: true)
-                Text(StageItemView.clock("h:mm:ss").string(from: live.now)).font(Brand.mono(13, .semibold))
-                    .foregroundStyle(Brand.dim).frame(width: 74, alignment: .trailing)
+                outputs(label: !compact).showGate(.outputsSwitch, compact: true)
+                if !compact {
+                    Text(StageItemView.clock("h:mm:ss").string(from: live.now)).font(Brand.mono(13, .semibold))
+                        .foregroundStyle(Brand.dim).frame(width: 74, alignment: .trailing)
+                }
                 SettingsLink { Image(systemName: "slider.horizontal.3").foregroundStyle(Brand.dim) }
                     .buttonStyle(.plain).help("Settings").padding(.trailing, 14)
             }
             .fixedSize()
         }
-        .frame(height: 48)
-        .background { ZStack { Signal.chrome; TitleBarArea() } }    // drag to move, double click to zoom
     }
 
-    private var lookMenu: some View {
+    private func lookMenu(caption: Bool) -> some View {
         Menu {
             ForEach(store.show.looks) { l in
                 Button(l.name) { live.perform(.setLook(l.id)) }
@@ -161,7 +170,7 @@ struct Toolbar: View {
             Button(DesignWindow.title + "…") { DesignWindow.open(.look(nil)) }
         } label: {
             HStack(spacing: 5) {
-                Caps("Look")
+                if caption { Caps("Look") }
                 Text(store.currentLook.name).font(Signal.sans(13, .semibold))
                 Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(Brand.dim)
             }
@@ -252,12 +261,13 @@ struct Toolbar: View {
         .buttonStyle(.plain).help(help)
     }
 
-    private var outputs: some View {
-        SignalSwitch(label: "Outputs", isOn: Binding(get: { live.showScreens }, set: { v in
+    private func outputs(label: Bool) -> some View {
+        SignalSwitch(label: label ? "Outputs" : "", isOn: Binding(get: { live.showScreens }, set: { v in
             live.showScreens = v
             OutputWindows.shared.sync()
         }))
-        .help("Show or hide every output (Command 1)")
+        .help("Outputs: show or hide every output (Command 1)")
+        .accessibilityLabel("Outputs")
     }
 }
 
@@ -755,11 +765,20 @@ struct ClearBar: View {
                     // To logo with no logo set only clears: say so, and where to set one.
                     if item.action == .clearToLogo, Store.shared.show.logo == nil { noLogo = true }
                 } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: item.icon).font(.system(size: 10))
-                        if labels { Text(item.title).font(Signal.sans(11, .semibold)).lineLimit(1).fixedSize() }
-                        // The key is printed even when the label gives way to the icon.
-                        if let key = item.key { KeyCap(key) }
+                    Group {
+                        if labels {
+                            HStack(spacing: 5) {
+                                Image(systemName: item.icon).font(.system(size: 10))
+                                Text(item.title).font(Signal.sans(11, .semibold)).lineLimit(1).fixedSize()
+                                if let key = item.key { KeyCap(key) }
+                            }
+                        } else {
+                            // Narrower: the key sits under the icon, so it stays printed without taking width.
+                            VStack(spacing: 1) {
+                                Image(systemName: item.icon).font(.system(size: 10))
+                                Text(item.key ?? " ").font(Signal.mono(8)).foregroundStyle(Signal.inkSubtle).fixedSize()
+                            }
+                        }
                     }
                     // A layer that's showing glows red; click it to clear it. To logo isn't a layer, so it keeps the accent underline.
                     .foregroundStyle(item.on ? Signal.ink : Signal.inkSubtle)

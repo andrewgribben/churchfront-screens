@@ -82,6 +82,7 @@ struct ShowGateModifier: ViewModifier {
             case .locked:
                 content
                     .disabled(disables)
+                    .padding(.trailing, compact ? 9 : 0)     // room for the lock, so it never covers the label
                     .overlay(alignment: .topTrailing) {
                         Image(systemName: "lock.fill").font(.system(size: 8)).foregroundStyle(Signal.warning)
                             .padding(3).allowsHitTesting(false)
