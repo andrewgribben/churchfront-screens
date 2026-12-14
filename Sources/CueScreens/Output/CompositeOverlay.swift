@@ -125,9 +125,10 @@ struct OverlaySnapshot: Equatable {
             }
         }
         if let l = leaving, let at = leftAt { until = max(until ?? .distantPast, at.addingTimeInterval(l.outLength + 0.05)) }
-        // Live fills (a camera, NDI, a window, another screen) keep moving.
+        // Live fills and placed live sources (a camera, NDI, a window, another screen) keep moving.
         let all = [slide, announcement].compactMap { $0 }.flatMap(\.slide.elements) + props.flatMap(\.elements)
         if all.contains(where: { e in
+            if e.kind == .media, let m = e.media, FillFeeds.isFeed(m) { return true }
             guard let src = e.source else { return false }
             if case .media(let m) = src { return FillFeeds.isFeed(m) }
             return true
