@@ -333,6 +333,11 @@ struct StageItemView: View {
             } else {
                 Self.cameraStandIn(item, size: CGSize(width: item.box.w, height: item.box.h))
             }
+        case .website:
+            // The page loads only where feeds run live (the stage screen and its outputs); editors and thumbnails show a stand-in.
+            if let a = item.address, !a.isEmpty {
+                FillSourceView(source: .media(MediaRef(path: a, kind: .web)), size: CGSize(width: item.box.w, height: item.box.h), live: liveFeeds)
+            }
         case .playback:
             // From the playback app: where the band is, and what comes next.
             let sync = PlaybackSync.shared

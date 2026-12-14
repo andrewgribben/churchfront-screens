@@ -130,7 +130,7 @@ enum BroadcastTools {
         "name": "broadcast", "eager_input_streaming": true,
         "description": """
             Record or stream a screen (the Stream screen unless another is named). status; record_start and record_stop \
-            (a .mov in the recordings folder: Movies/Churchfront Screens unless the operator chose another in Settings, \
+            (a .mov in the recordings folder: Movies/\(LibraryLocation.folderName) unless the operator chose another in Settings, \
             Library and Backups; status gives it, and record_start fails if that folder's drive isn't there); stream_start \
             and stream_stop (YouTube, Facebook or a custom RTMP address, with the stream key saved in Settings or the Record \
             tab). destination sets where going live sends (in Broadcast mode too, where it becomes the one destination on); \

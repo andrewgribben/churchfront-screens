@@ -131,7 +131,7 @@ struct TextStyle: Codable, Hashable {
 
 // MARK: - Media
 
-enum MediaKind: String, Codable { case image, video, audio, color, camera, ndi, window }   // camera: path is "camera:<device id>"; window: "window:<bundle id>|<app>|<title>"
+enum MediaKind: String, Codable { case image, video, audio, color, camera, ndi, window, web }   // camera: path is "camera:<device id>"; window: "window:<bundle id>|<app>|<title>"; web: the page's address
 
 struct MediaRef: Codable, Hashable, Identifiable {
     var id = UUID()
@@ -140,7 +140,7 @@ struct MediaRef: Codable, Hashable, Identifiable {
     var loop: Bool = true
     var muted: Bool = false
     var adjust: MediaAdjust? = nil       // fit, color, trim, speed; nil is as it is
-    var name: String { kind == .color ? path : (kind == .camera ? CameraFeed.name(of: self) : (kind == .ndi ? NDIFeed.shortName(NDIFeed.name(of: self)) : (kind == .window ? WindowFeed.name(of: self) : (path as NSString).lastPathComponent))) }
+    var name: String { kind == .color ? path : (kind == .camera ? CameraFeed.name(of: self) : (kind == .ndi ? NDIFeed.shortName(NDIFeed.name(of: self)) : (kind == .window ? WindowFeed.name(of: self) : (kind == .web ? WebAddress.name(of: path) : (path as NSString).lastPathComponent)))) }
     var url: URL { URL(fileURLWithPath: path) }
 
     /// What happens when a video reaches its end (or its out point).
@@ -826,6 +826,7 @@ enum StageItemKind: String, Codable, CaseIterable {
     case stageMessage, groupName, nextGroup, playlistItem, videoCountdown, playback
     case screen                          // another screen's output, for a multiview
     case camera                          // a camera or capture card, live, for a multiview
+    case website                         // a web page, its address in `address`
     var title: String {
         switch self {
         case .currentSlide: "Current slide"
@@ -843,6 +844,7 @@ enum StageItemKind: String, Codable, CaseIterable {
         case .playback: "Playback (section and time)"
         case .screen: "Screen output"
         case .camera: "Camera"
+        case .website: "Website"
         }
     }
 }
@@ -858,6 +860,7 @@ struct StageItem: Codable, Hashable, Identifiable {
     var numbers: Bool = false            // Nashville numbers instead of letters
     var screenID: UUID? = nil            // for `.screen`
     var cameraID: String? = nil          // for `.camera`: the camera's device id
+    var address: String? = nil           // for `.website`: the page's address
     var chordColor: RGBA? = nil          // chords in their own colour; nil is the accent
     // The look of a stage item, all optional so older layouts draw as before (nil = the built-in default).
     var font: String? = nil              // family; nil is Figtree
@@ -897,6 +900,7 @@ struct StageItem: Codable, Hashable, Identifiable {
         numbers = (try? c.decode(Bool.self, forKey: .numbers)) ?? false
         screenID = try? c.decode(UUID.self, forKey: .screenID)
         cameraID = try? c.decode(String.self, forKey: .cameraID)
+        address = try? c.decode(String.self, forKey: .address)
         chordColor = try? c.decode(RGBA.self, forKey: .chordColor)
         font = try? c.decode(String.self, forKey: .font)
         weight = try? c.decode(Int.self, forKey: .weight)

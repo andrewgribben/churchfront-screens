@@ -6,6 +6,14 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- From the upstream project: a shape's box can show a website (Add > Website, or Fill with > A website…, then the
+  address in the inspector or the shape bar), and stage layouts have a Website item. A hidden browser draws the page
+  and its picture is refreshed about once a second. The page loads only on the live screens and outputs (editors and
+  thumbnails show a stand-in), plays no sound by itself, keeps no cookies, takes http and https addresses only, and
+  its window never takes the keyboard. Websites stay out of the media bin.
+- From the upstream project: the Figtree typeface ships with the app (SIL Open Font License 1.1, in
+  Resources/Fonts with its licence; see NOTICE), so the UI, themes and graphics no longer fall back to the system
+  font on a Mac without it installed.
 - Bible versions beyond the built-in KJV. Bible > Versions lists the versions github.com/arron-taylor/bible-versions
   publishes (read from the repository each time; today the World English Bible besides the KJV, both public domain),
   downloads one and converts it from that repository's book, chapter and verse JSON to the app's own Bible format.
@@ -207,6 +215,10 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   ones on a fixed list.
 - The top bar check runs at the window's smallest width (1180) in both Show and Edit mode, in place of a fixed 900
   that only Show mode ever met.
+- From the upstream project: the application name is shared across the operator window, remote, connector, API and
+  output labels (`AppIdentity.name`), and every lookup of the operator window uses the test-copy-aware title.
+- From the upstream project: presentations are looked up by id through an index rather than a scan of the library.
+- From the upstream project: the Screen Setup window grows no wider than its page.
 - The section keys follow ProPresenter's default group hotkeys, so an operator trained there presses the same keys:
   A S D F G H go to Verse 1 to 6, C X Z to Chorus 1 to 3, B N M to Bridge 1 to 3, P Pre-Chorus, T Tag, I Intro,
   E Ending, O Outro. Each key finds one exact section: a plain Verse, Chorus or Bridge counts as number 1, names
@@ -245,6 +257,19 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 - Setup, Video out said "Hardware: 1 card" above "No Blackmagic card found" with no card connected; it says 0 cards.
 - Removed views that nothing showed: EditTabsBar, MacrosWorkspace, ModesEditorSheet, ModeSummary, ThemesSettings,
   StageSettings and LooksSettings.
+- From the upstream project: two stage screens with the same name no longer crash the app when the assistant reads
+  what's live.
+- From the upstream project: a countdown timer set to a huge number of minutes no longer crashes the app when its
+  time is shown.
+- From the upstream project: the assistant can add a macro, overlay or other object with its own id written in
+  lower case. It was refused with "it doesn't fit the stored shape", and an id already taken got that message
+  instead of saying the id exists.
+- From the upstream project: stage layout items no longer jitter while dragged, and deleting one no longer crashes
+  the app (the inspector read an item that was already gone). A drag now shows where the item goes and changes the
+  layout once, when it ends.
+- From the upstream project: display tiles stay inside their place in Devices.
+- From the upstream project: a single click on a song's name in the Library selects it; a double-click renames it.
+- From the upstream project: the Settings macros page starts below the title bar, so its search field shows.
 - Dragging an item from the media bin onto the service list (or any place that takes files) quit the app. The
   drag offered the item as a file URL but could only read one, never give one out, and CoreTransferable stops the
   app when asked for data a type can't export. Media items now hand out their file, and other commands decline.

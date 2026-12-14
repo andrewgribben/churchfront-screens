@@ -1,6 +1,7 @@
 // Development self-tests: compiled into debug builds only, never into a release.
 #if DEBUG
 import Foundation
+import WebKit
 import AppKit
 import CoreImage
 import CoreVideo
@@ -26,10 +27,17 @@ enum BugfixSelfTest {
             httpQuery(check)
             clearMediaKeepsAudio(check)
             lenientDecoding(check)
+            websiteAddress(check)
+            await webBoxRenders(check)
+            sameNamedStageScreens(check)
+            bundledFonts(check)
             replaceByName(check)
             storeFailures(check)
             await usageTest1018(check)
             slideMoves(check)
+            check("timerFormat.huge", !Live.format(seconds: 1e20).isEmpty && !Live.format(seconds: -1e20).isEmpty)
+            check("timerFormat.notANumber", Live.format(seconds: .nan) == "0:00" && Live.format(seconds: .infinity) == "0:00")
+            check("timerFormat.usual", Live.format(seconds: 3725) == "1:02:05" && Live.format(seconds: -65) == "-1:05")
             namedFiles(check)
             backupsAndMedia(check)
             libraryLocation(check)
@@ -402,6 +410,7 @@ enum BugfixSelfTest {
                 else { check(name, req.query.isEmpty) }
             } else { check(name, false) }
         }
+        check("5.forbiddenStatusLine", String(decoding: HTTPResponse.error(403, "x").encoded, as: UTF8.self).hasPrefix("HTTP/1.1 403 Forbidden\r\n"))
     }
 
     // Bug 10: clearing media leaves the music; "clear audio" is Stop music only.
@@ -415,6 +424,73 @@ enum BugfixSelfTest {
         check("10.clearMedia.keepsAudio", live.audio != nil)
         live.perform(.stopAudio, source: "test")
         check("10.stopAudio.stops", live.audio == nil)
+    }
+
+    // Two stage screens with the same name (both left as "New screen") must not stop the live summary.
+    private static func sameNamedStageScreens(_ check: (String, Bool) -> Void) {
+        let store = Store.shared
+        let keep = store.show.screens
+        guard let layout = store.show.stageLayouts.first?.id else { check("stageNames.layout", false); return }
+        let twin = { ScreenConfig(name: "Stage Twin", role: .stage, stageLayoutID: layout) }
+        store.editShow { $0.screens += [twin(), twin()] }
+        let stages = AssistantTools.liveState()["stage_layouts"] as? [String: String]
+        check("stageNames.summaryKept", stages?["Stage Twin"] != nil)
+        store.editShow { $0.screens = keep }
+    }
+
+    /// A website box: the hidden browser loads a page and its picture reaches the feed within a few seconds.
+    private static func webBoxRenders(_ check: (String, Bool) -> Void) async {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cuescreens-web-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let page = dir.appendingPathComponent("index.html")
+        try? "<html><body style='background:#c00'><h1>Test</h1></body></html>".write(to: page, atomically: true, encoding: .utf8)
+        // A box can't be pointed at a local file: the feed is refused and no page window opens.
+        let pageWindows = { NSApp.windows.filter { $0.contentView is WKWebView } }
+        let before = pageWindows().count
+        let fileBox = MediaRef(path: page.absoluteString, kind: .web)
+        FillFeeds.shared.retain(fileBox)
+        check("web.refusesFileFeed", pageWindows().count == before && WebAddress.url(page.absoluteString) == nil)
+        FillFeeds.shared.release(fileBox)
+        let feed = WebFeed(url: page)
+        feed.start()
+        // The page's window never takes the keyboard, and stays out of the Window menu.
+        let opened = pageWindows()
+        check("web.windowNeverKey", opened.count == before + 1 && opened.allSatisfy { !$0.canBecomeKey && !$0.canBecomeMain && $0.isExcludedFromWindowsMenu })
+        var pb: CVPixelBuffer?
+        for _ in 0..<80 where pb == nil {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            pb = feed.frame()
+        }
+        feed.stop()
+        check("web.feedDelivers", pb != nil)
+        if let pb { check("web.feedSize", CVPixelBufferGetWidth(pb) == Int(WebFeed.size.width) && CVPixelBufferGetHeight(pb) == Int(WebFeed.size.height)) }
+    }
+
+    /// A website's address: a bare host gets https; other schemes are refused; its name is the host.
+    private static func websiteAddress(_ check: (String, Bool) -> Void) {
+        check("web.bareHost", WebAddress.normalized("growchurch.de") == "https://growchurch.de")
+        check("web.refusesFTP", WebAddress.normalized("ftp://growchurch.de") == nil)
+        check("web.urlRefusesFile", WebAddress.url("file:///etc/hosts") == nil && WebAddress.url("https://example.org/a") != nil)
+        check("web.name", WebAddress.name(of: "https://www.growchurch.de/zeiten") == "growchurch.de")
+        // A stage website item keeps its address through a save and a reload.
+        var site = StageItem(kind: .website, box: Box(x: 0, y: 0, w: 900, h: 506))
+        site.address = "https://example.org/a"
+        let reloaded = (try? JSONEncoder().encode(site)).flatMap { try? JSONDecoder().decode(StageItem.self, from: $0) }
+        check("web.stageItemKeepsAddress", reloaded?.address == "https://example.org/a")
+        // In the stage editor's narrow inspector the website field stacks under its label; in the shape bar it is one line.
+        func fieldHeight(_ width: CGFloat) -> CGFloat {
+            NSHostingView(rootView: WebAddressField(path: "https://example.org", onCommit: { _ in }).frame(width: width)).fittingSize.height
+        }
+        check("web.addressFieldStacksWhenNarrow", fieldHeight(240) > fieldHeight(600) + 8)
+    }
+
+    /// Figtree ships with the app: every face the UI, themes and graphics ask for resolves, on a Mac without it installed.
+    private static func bundledFonts(_ check: (String, Bool) -> Void) {
+        for face in ["Regular", "Medium", "SemiBold", "Bold", "ExtraBold", "Black"] {
+            check("fonts.figtree\(face)", NSFont(name: "Figtree-\(face)", size: 12)?.familyName == "Figtree")
+        }
+        // Themes and the UI ask by family, as Font.custom("Figtree") does.
+        check("fonts.figtreeFamily", NSFontManager.shared.font(withFamily: "Figtree", traits: [], weight: 5, size: 12) != nil)
     }
 
     // Bug 14: lenient decoders, and lists that skip only the bad entry.
@@ -956,6 +1032,14 @@ enum BugfixSelfTest {
         _ = await AssistantTools.run("set_object", ["kind": "macro", "id": "Guard Test", "object": ["name": "Guard Test"]]) { _ in askedAgain = true; return true }
         check("sec.knownDestinationNotAskedAgain", !askedAgain)
         _ = await AssistantTools.run("delete_object", ["kind": "macro", "id": "Guard Test"]) { _ in true }
+        // A new object may come with its own id in lower case: it is added under that id, and the same id
+        // given again (any case) is refused as taken.
+        let fresh = UUID()
+        let added = await AssistantTools.run("set_object", ["kind": "macro", "object": ["id": fresh.uuidString.lowercased(), "name": "Id Case Test"]]) { _ in true }
+        check("objects.lowercaseIdAdded", !added.isError && store.show.macros.contains { $0.id == fresh && $0.name == "Id Case Test" })
+        let twin = await AssistantTools.run("set_object", ["kind": "macro", "object": ["id": fresh.uuidString.lowercased(), "name": "Id Case Twin"]]) { _ in true }
+        check("objects.takenIdRefused", twin.isError && twin.text.contains("exists") && store.show.macros.filter { $0.id == fresh }.count == 1)
+        _ = await AssistantTools.run("delete_object", ["kind": "macro", "id": fresh.uuidString]) { _ in true }
         var streamAsked = false
         let stream = await AssistantTools.run("broadcast", ["action": "status", "server": "rtmp://guard-test.invalid/live"]) { _ in streamAsked = true; return false }
         check("sec.streamServerAsked", streamAsked && Broadcast.shared.customServer != "rtmp://guard-test.invalid/live" && !stream.isError)
@@ -1001,6 +1085,7 @@ enum BugfixSelfTest {
         PasswordGuard.reset()
         check("sec.remoteNoLocalStorage", !RemotePage.html.contains("localStorage.setItem"))
         check("names.ndiPrefix", NDIOutputs.prefix == "Churchfront Screens ")
+        check("names.remoteTitle", RemotePage.html.contains("<title>\(AppIdentity.name) Remote</title>"))
         await releaseReviewGuards(check)
         store.editShow { $0.control = keep }
         NetAccess.update(store.show.control)

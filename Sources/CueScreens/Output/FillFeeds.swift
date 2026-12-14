@@ -18,7 +18,7 @@ final class FillFeeds {
     }
     private var held: [String: Held] = [:]
 
-    nonisolated static func isFeed(_ m: MediaRef) -> Bool { m.kind == .camera || m.kind == .ndi || m.kind == .window }
+    nonisolated static func isFeed(_ m: MediaRef) -> Bool { m.kind == .camera || m.kind == .ndi || m.kind == .window || m.kind == .web }
 
     func retain(_ m: MediaRef) {
         guard Self.isFeed(m) else { return }
@@ -29,6 +29,12 @@ final class FillFeeds {
             let feed = CameraFeed()
             feed.start(m)
             h = Held(frame: { feed.frame() }, stop: { feed.stop() })
+        case .web:
+            // Only web pages: a library edited by hand or by the connector can't point a box at a local file.
+            guard let url = WebAddress.url(m.path) else { return }
+            let feed = WebFeed(url: url)
+            feed.start()
+            h = Held(frame: { feed.frame() }, stop: { MainActor.assumeIsolated { feed.stop() } })
         case .ndi:
             let feed = NDIFeed()
             feed.start(m)

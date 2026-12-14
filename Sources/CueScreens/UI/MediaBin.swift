@@ -217,7 +217,7 @@ struct MediaPane: View {
             VStack(alignment: .leading, spacing: 1) {
                 BrowserCaption(title: "Library")
                 BrowserRow(icon: "photo.on.rectangle", title: "Media bin", selected: source == .bin,
-                           count: store.show.media.filter { $0.kind != .audio }.count)
+                           count: store.show.media.filter { $0.kind != .audio && $0.kind != .web }.count)
                     .onTapGesture { select(.bin) }
                 BrowserRow(icon: "video", title: "Cameras and inputs", selected: source == .inputs)
                     .onTapGesture { select(.inputs) }
@@ -346,7 +346,7 @@ struct MediaPane: View {
     private var items: [MediaRef] {
         var list: [MediaRef]
         switch source {
-        case .bin: list = store.show.media.filter { $0.kind != .audio }
+        case .bin: list = store.show.media.filter { $0.kind != .audio && $0.kind != .web }
         case .inputs: list = cameras
         case .collection(let id):
             let ids = store.show.mediaCollections.first { $0.id == id }?.items ?? []
@@ -651,7 +651,7 @@ struct MediaPane: View {
     private func linkFolder() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.allowsMultipleSelection = true
-        panel.prompt = "Show in Churchfront Screens"
+        panel.prompt = "Show in \(AppIdentity.name)"
         panel.message = "Its pictures, videos and sounds show in the browser where they are. Nothing is copied."
         guard panel.runModal() == .OK else { return }
         for u in panel.urls where !store.show.mediaFolders.contains(where: { $0.path == u.path }) {

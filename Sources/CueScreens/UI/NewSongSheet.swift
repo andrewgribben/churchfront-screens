@@ -331,7 +331,7 @@ struct NewSongSheet: View {
 /// The operator window, which the library's sheets hang off.
 @MainActor
 enum OperatorWindow {
-    static var window: NSWindow? { NSApp.windows.first { $0.title == "Churchfront Screens" && $0.sheetParent == nil } }
+    static var window: NSWindow? { NSApp.windows.first { $0.title == TestCopy.mainWindowTitle && $0.sheetParent == nil } }
 
     /// Makes the app active and puts the operator window in front and key, out of the Dock or reopened if it
     /// was closed, so a sheet opened on it is the front window.
