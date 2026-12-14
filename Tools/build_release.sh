@@ -9,8 +9,8 @@ cd "${0:A:h}/.."
 IDENTITY="Developer ID Application: Churchfront LLC (MKNXXJNQ5L)"
 PROFILE=churchfront-notary
 W=$(mktemp -d -t cuescreensrelease)
-MCPB_IDENTITY="$IDENTITY" Tools/make_mcpb.sh
-Tools/make_app.sh release
+# make_app.sh rebuilds the connector; MCPB_IDENTITY signs its relay with the Developer ID.
+MCPB_IDENTITY="$IDENTITY" Tools/make_app.sh release
 APP="Release/Churchfront Screens.app"
 codesign --force --deep --options runtime --timestamp \
   --entitlements Tools/release.entitlements --sign "$IDENTITY" "$APP"

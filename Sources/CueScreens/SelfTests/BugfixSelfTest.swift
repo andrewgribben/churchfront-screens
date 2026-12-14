@@ -24,6 +24,7 @@ enum BugfixSelfTest {
             httpQuery(check)
             clearMediaKeepsAudio(check)
             lenientDecoding(check)
+            connectorManifest(check)
             replaceByName(check)
             storeFailures(check)
             await usageTest1018(check)
@@ -167,6 +168,21 @@ enum BugfixSelfTest {
         check("10.clearMedia.keepsAudio", live.audio != nil)
         live.perform(.stopAudio, source: "test")
         check("10.stopAudio.stops", live.audio == nil)
+    }
+
+    /// The connector's manifest lists every tool the bridge serves, and the packaged connector matches: the one in
+    /// this app's bundle, or CUESCREENS_CONNECTOR_FILE (Tools/dev/run_selftests.sh points it at Connector/CueScreens.mcpb).
+    private static func connectorManifest(_ check: (String, Bool) -> Void) {
+        let served = MCPBridge.mcpTools().compactMap { $0["name"] as? String }
+        let listed = MCPBridge.manifestTools()
+        check("connector.manifestToolsAreServed", !served.isEmpty && listed.compactMap { $0["name"] } == served)
+        check("connector.manifestDescriptions", listed.allSatisfy { !($0["description"] ?? "").isEmpty && ($0["description"] ?? "").count <= 200 })
+        let named = ProcessInfo.processInfo.environment["CUESCREENS_CONNECTOR_FILE"].map { URL(fileURLWithPath: $0) }
+        guard let file = named ?? Connector.connectorFile else { return }
+        let m = Connector.manifest(inPackage: file)
+        check("connector.packagedManifestCurrent", m.map(Connector.manifestIsCurrent) ?? false)
+        // A stale manifest is caught by name; another app version or a dropped tool reads as out of date too.
+        check("connector.staleManifestCaught", !Connector.manifestIsCurrent(["tools": [["name": "get_show"]], "version": "0.0.1"]))
     }
 
     // Bug 14: lenient decoders, and lists that skip only the bad entry.

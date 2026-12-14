@@ -15,10 +15,15 @@ struct ConnectionsSettings: View {
         Form {
             Section {
                 LabeledContent("Connector") {
-                    Badge(text: Connector.claudeAppReady ? "Added" : "Not added", tone: Connector.claudeAppReady ? .success : .warning, dot: true)
+                    if Connector.claudeAppReady && Connector.claudeConnectorOutOfDate {
+                        Badge(text: "Out of date", tone: .warning, dot: true)
+                    } else {
+                        Badge(text: Connector.claudeAppReady ? "Added" : "Not added", tone: Connector.claudeAppReady ? .success : .warning, dot: true)
+                    }
                 }
                 HStack {
-                    PillButton(title: "Add to Claude", height: Signal.controlMD) { addToClaude() }
+                    PillButton(title: Connector.claudeAppReady && Connector.claudeConnectorOutOfDate ? "Update in Claude" : "Add to Claude",
+                               height: Signal.controlMD) { addToClaude() }
                     Button("Show the file") { revealConnector() }.buttonStyle(.link)
                 }
                 if let n = connectorNote { Text(n).font(.caption).foregroundStyle(.secondary) }

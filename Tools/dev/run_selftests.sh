@@ -11,7 +11,9 @@ suites=(${@:-BUGFIX})
 fail=0
 for s in $suites; do
   lib="$WORK/$s-library"; out="$WORK/$s.json"; mkdir -p "$lib"
-  env CUESCREENS_LIBRARY="$lib" "CUESCREENS_${s}TEST=$out" "$BIN" >"$WORK/$s.log" 2>&1 &
+  # The packaged connector (Tools/make_mcpb.sh), when one has been built here: checked against the tools this build serves.
+  conn=(); [[ -f Connector/CueScreens.mcpb ]] && conn=(CUESCREENS_CONNECTOR_FILE="$PWD/Connector/CueScreens.mcpb")
+  env $conn CUESCREENS_LIBRARY="$lib" "CUESCREENS_${s}TEST=$out" "$BIN" >"$WORK/$s.log" 2>&1 &
   pid=$!
   for i in {1..${LIMIT:-300}}; do kill -0 $pid 2>/dev/null || break; sleep 1; done
   if kill -0 $pid 2>/dev/null; then kill $pid; echo "$s: still running after ${LIMIT:-300} s, stopped"; fail=1; continue; fi
