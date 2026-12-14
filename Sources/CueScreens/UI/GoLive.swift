@@ -2,9 +2,9 @@ import SwiftUI
 
 /// The top bar's one broadcast button, the last control at the right end, above the Stream panel it opens, in every mode.
 ///
-/// One capsule shows the state: GO LIVE (idle), red LIVE and how long (streaming), a red dot, REC and how long
-/// (recording only), red LIVE with a REC badge (both), or STREAM FAILED (with the REC badge if a recording is still
-/// going). While a scheduled go-live counts down it shows LIVE IN and the time left (and the problem, when going
+/// One capsule shows the state: Go live (idle), green Live and how long (streaming), a red dot, Rec and how long
+/// (recording only), green Live with a Rec badge (both), or Stream failed (with the Rec badge if a recording is still
+/// going). While a scheduled go-live counts down it shows Live in and the time left (and the problem, when going
 /// live couldn't work). A click opens or closes the Stream panel, which does the going live (asking first), the ending,
 /// the recording and the setup; the button itself never starts or stops anything. The Record tab, Control-Command-3,
 /// the stream command and the remotes work as before.
@@ -15,7 +15,7 @@ struct GoLiveControl: View {
     var ui = UIState.shared
     @State private var hovering = false
 
-    /// The fill while the stream is live.
+    /// The fill while the stream is live: green, the named token Signal.live.
     static let liveFill = Signal.live
 
     /// The button's shape: a capsule with circular ends. The default capsule's continuous-corner ends draw as thin

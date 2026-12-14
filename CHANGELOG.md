@@ -64,8 +64,8 @@ All notable changes to Churchfront Screens are recorded here. The format follows
     Stream to PNGs.
 - Stream is a panel, not a mode, and GO LIVE opens it. One GO LIVE button is the last control at the far right of
   the top bar, in every mode, directly above the panel it opens (Settings and the clock now sit just left of it). It
-  turns green with Live and the time while live (`Signal.live`), shows Rec, STREAM FAILED and a
-  scheduled LIVE IN countdown as before, and a click opens or closes the Stream panel instead of a popover. The panel opens over
+  turns green with Live and the time while live (`Signal.live`), shows Rec, Stream failed and a
+  scheduled Live in countdown as before, and a click opens or closes the Stream panel instead of a popover. The panel opens over
   the right column of Show or Edit, so the slides and monitors stay in view, and holds everything Stream mode had: the
   Live page (preview, Go live and End broadcast, Record, bitrate, dropped frames, destinations, graphics on the stream,
   stream sound, and a stream failure to dismiss), the Setup page (input and stream screen, destinations and keys,

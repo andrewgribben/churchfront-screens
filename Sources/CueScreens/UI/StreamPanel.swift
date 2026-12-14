@@ -5,7 +5,7 @@ import AVFoundation
 // switcher comes in, the stream screen's look puts the graphics over it, and it goes out by RTMP to one or
 // more destinations, with a copy recorded here. Off by default (Settings, Video Inputs); a church with its own
 // encoder sends the Alpha Key to its switcher instead. The panel opens over the right column of Show or Edit
-// (the GO LIVE button at the top right, Control-Command-3, View > Stream, or the stream command), so the slides and monitors stay in
+// (the Go live button at the far right of the top bar, Control-Command-3, View > Stream, or the stream command), so the slides and monitors stay in
 // view while the stream runs. Closing it changes nothing about the stream.
 
 struct StreamPanel: View {
