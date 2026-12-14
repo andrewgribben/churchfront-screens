@@ -260,6 +260,7 @@ enum AssistantTools {
             if ConnectorTools.handles(name) { return try await ConnectorTools.run(name, input, confirm: confirm) }
             if ObjectTools.handles(name) { return try await ObjectTools.run(name, input, confirm: confirm) }
             if PropTools.handles(name) { return try await PropTools.run(name, input) }
+            if name == "bible" { return try await BibleTools.run(input, confirm: confirm) }
             if DesignTools.handles(name) { return try await DesignTools.run(name, input) }
             if TransitionTools.handles(name) { return try TransitionTools.run(name, input) }
             if SongTools.handles(name) { return try SongTools.run(name, input) }

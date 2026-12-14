@@ -103,9 +103,12 @@ enum CommandParser {
             default: return []
             }
         case "bible", "scripture", "verse":
-            // bible John 3:16: make the passage's slides and show the first
-            guard let passages = try? Bible.kjv.passages(rest) else { return [] }
-            let p = BibleTools.save(Bible.kjv.presentation(passages), addToService: false)
+            // bible John 3:16, or bible KJV/WEB John 3:16 for versions side by side: make the passage's slides
+            // and show the first. Without versions it uses the ones last picked in the Bible panel.
+            let (names, ref) = BibleTools.splitVersions(rest)
+            guard let versions = try? BibleLibrary.shared.versions(names.isEmpty ? BibleLibrary.shared.lastUsed : names),
+                  let passages = try? versions[0].passages(ref) else { return [] }
+            let p = BibleTools.save(Bible.presentation(passages, versions: names.isEmpty ? [versions[0]] : versions), addToService: false)
             return [.triggerSlide(presentation: p.id, index: 0)]
         case "music", "audio":
             // music <playlist> | music next | music stop

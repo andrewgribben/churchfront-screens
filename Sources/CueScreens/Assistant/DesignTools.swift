@@ -59,7 +59,7 @@ enum DesignTools {
     static func run(_ name: String, _ input: [String: Any]) async throws -> Outcome {
         switch name {
         case "playback": return try SyncTools.run(input)
-        case "bible": return try BibleTools.run(input)
+        case "bible": return try await BibleTools.run(input, confirm: { _ in false })
         case "planning_center": return try await PlanningCenterTools.run(input)
         case "metube": return try await MeTubeTools.run(input)
         case "praisecharts": return try await PraiseChartsTools.run(input)

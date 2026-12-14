@@ -6,6 +6,24 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- Bible versions beyond the built-in KJV. Bible > Versions lists the versions github.com/arron-taylor/bible-versions
+  publishes (read from the repository each time; today the World English Bible besides the KJV, both public domain),
+  downloads one and converts it from that repository's book, chapter and verse JSON to the app's own Bible format.
+  Versions are kept in the library's Bibles folder, so app updates leave them alone, and can be removed there. A
+  download is checked as a whole Bible before it is kept, so a failed or cut-off one leaves nothing behind. Import a
+  file adds a Bible the church has (the app's format or book, chapter and verse JSON), for versions under copyright.
+  A version not known to be public domain asks for the publisher's permission first and is never installed by the
+  connector. A version's copyright line (filled in for NIV, ESV, NLT and others on import, editable under Credit) is
+  shown small at the foot of its slides.
+- Parallel scripture: the Bible panel picks the version and, with Side by side, up to four versions shown together.
+  Each slide holds the same whole verses in every version, a column each with its abbreviation above and the
+  reference below ("John 3:16 (KJV / WEB)"); a verse too long for a column is cut into the same number of pieces in
+  each. The columns follow the theme's text box and type. A lower third (and a look theme with a short box) shows the
+  first version only, with "John 3:16 KJV", since side by side won't fit a bar; a look theme with a full-height box
+  keeps the columns. A verse a version leaves out (Luke 17:36 in the WEB, Matthew 17:21 in most modern translations) is said so when looked up
+  alone, and left out of that version's column.
+- The connector's bible tool takes version or versions, and lists installed and downloadable versions, installs
+  one and removes one (the operator is asked). Text commands take versions too: "bible kjv/web John 3:16".
 - Pictures and videos dropped on the service list, from the media bin or from Finder, go in where they are dropped,
   each as a one-slide presentation (Other, the Worship Lyrics theme, no words, the file behind the slide) named
   after the file, so the slide can carry lighting cues. A video plays once and holds its last frame and fires the

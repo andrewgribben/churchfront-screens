@@ -318,7 +318,7 @@ struct ElementView: View {
     var live: Bool = false
 
     var body: some View {
-        let box = (useThemeBox && element.kind == .text && element.box == .safe) ? theme.textBox : element.box
+        let box = element.shownBox(theme, themeBox: useThemeBox)
         let style = element.textStyle(theme.text)
         ZStack(alignment: style.frameAlignment) {
             if element.kind != .shape {
