@@ -686,7 +686,11 @@ struct GeneralSettings: View {
         Form {
             Section("Service times") { ServiceTimesEditor() }
             Section("Transitions") {
-                ShowTransitions()
+                // One home: Design, Transitions. This line says what is set and links there.
+                LabeledContent("Words \(store.show.slideTransition.summary), media \(store.show.mediaTransition.summary)") {
+                    Button("Edit in Design…") { DesignWindow.open(.transitions) }.buttonStyle(.link)
+                        .help("Transitions live in Edit mode's Design area, with each screen's own and presentations with their own")
+                }
             }
             HStack {
                 Text("Logo: \(store.show.logo?.name ?? "none")")

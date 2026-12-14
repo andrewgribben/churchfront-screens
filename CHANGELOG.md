@@ -20,6 +20,17 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   Shift Command B (Bible), Option Command 2 (Media Browser). Stream (Control Command 3) and Setup in Settings
   (Control Command 4) keep their keys.
 - New remote words for the new commands: open live [announcement], reveal in library.
+- One transitions control. Transitions have one home, Edit, Design, Transitions: the show's words and media
+  transitions with every kind and a preview, each screen's own, and a list of presentations that set their own (or
+  whose slides do), each with Open and Follow the show. Its row in the Design list shows the words and media now.
+  The slides' foot bar has one quick picker in Show and Edit: it shows the words and media transitions, and its
+  popover sets Cut or Fade and the time for every screen or one, with a link to the Design page. The Edit-mode
+  Transitions bar over the slides and the foot bar's separate Transitions button, screen menu and chips are gone.
+  Settings, General shows what is set and links to Design. Show mode can lock or hide the quick picker (Customize
+  Show mode, "Transitions"); it starts open. A presentation's and a slide's own stay in the slide editor, whose
+  Transitions popover links to the Design page. Nothing in the library changed: older show files and presentations
+  load with the same transitions. "edit transitions" (and "edit design transitions") opens the page from a remote or
+  the connector; set_transition takes report to list every level without changing any.
 
 ### Fixed
 - Canvas videos honour the media's adjust (fit, fill, stretch, zoom, offsets, flips, colour), as canvas pictures

@@ -972,6 +972,8 @@ struct PresentationTransitionsButton: View {
                     InheritedTransitionEditor(title: "Media its slides fire", transition: $presentation.mediaTransition,
                                               inherited: store.show.mediaTransition, inheritedFrom: "the show's")
                     Text("Each slide can also have its own, below its notes.").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
+                    Button("The show's and each screen's: Design, Transitions…") { open = false; DesignWindow.open(.transitions) }
+                        .buttonStyle(.link).font(Signal.sans(11))
                 }
                 .padding(14).frame(width: 360)
             }
