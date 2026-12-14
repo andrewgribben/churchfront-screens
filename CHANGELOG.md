@@ -5,6 +5,14 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 
 ## Unreleased
 
+### Changed
+- A picture placed on a slide shows whole, letterboxed in its box, instead of filling the box and cropping what
+  spills over. New pictures start as Fit wherever they are added: Insert in the editor and the object inspector, an
+  imported picture or PDF deck, the connector's place_media (which now takes scaling) and set_object (a new media
+  element given no `media.adjust`). Pictures already on slides keep what they have; set `media.adjust.scaling` to
+  `"fit"` (or adjust_media with placed and scaling fit) to letterbox one. The object inspector gains a Fit, Fill,
+  Stretch choice for a placed picture or video.
+
 ## 0.2.0 - 2026-12-01
 
 ### Added
