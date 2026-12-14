@@ -172,6 +172,13 @@ struct GoLiveControl: View {
             streamSection
             Divider()
             recordSection
+            Divider()
+            // Everything else about the stream: the preview, destinations, graphics, sound and setup.
+            Button { asking = false; UIState.shared.openStream() } label: {
+                Label("Open the Stream panel", systemImage: "sidebar.right").font(Signal.sans(12))
+            }
+            .buttonStyle(.link)
+            .help("Control-Command-3")
         }
         .font(Signal.bodySm)
     }

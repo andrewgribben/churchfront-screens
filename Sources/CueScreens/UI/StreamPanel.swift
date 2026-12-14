@@ -1,31 +1,33 @@
 import SwiftUI
 import AVFoundation
 
-// Broadcast mode, for churches where this Mac is the live stream encoder: a camera, capture card or
+// The Stream panel, for churches where this Mac is the live stream encoder: a camera, capture card or
 // switcher comes in, the stream screen's look puts the graphics over it, and it goes out by RTMP to one or
 // more destinations, with a copy recorded here. Off by default (Settings, Video Inputs); a church with its own
-// encoder sends the Alpha Key to its switcher instead.
+// encoder sends the Alpha Key to its switcher instead. The panel opens over the right column of Show or Edit
+// (the toolbar's Stream button, Control-Command-3, or the GO LIVE popover), so the slides and monitors stay in
+// view while the stream runs. Closing it changes nothing about the stream.
 
-struct BroadcastWorkspace: View {
+struct StreamPanel: View {
+    /// Wide enough for the Live page's preview and stats; it covers the right column, never the monitors.
+    static let width: CGFloat = 420
     @Bindable var ui = UIState.shared
     var b = Broadcast.shared
 
     var body: some View {
-        HStack(spacing: 0) {
-            PageNav(title: "Stream", footnote: b.enabled ? nil : "Streaming is off.") {
-                NavRow(icon: "dot.radiowaves.left.and.right", title: "Live", selected: ui.broadcastPage == .live) { ui.broadcastPage = .live }
-                NavRow(icon: "slider.horizontal.3", title: "Setup", selected: ui.broadcastPage == .setup) { ui.broadcastPage = .setup }
-                NavRow(icon: "film", title: "Recordings", selected: false) { revealRecordings() }
-            }
+        VStack(spacing: 0) {
+            header
+            Hairline()
             Group {
                 if !b.enabled {
-                    VStack(alignment: .leading, spacing: 14) {
-                        PageHeader(eyebrow: "Stream", title: "Off on this Mac",
-                                   subtitle: "Turn it on when this Mac should encode the live stream itself. With a dedicated encoder, leave it off and send the Alpha Key to your switcher.")
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Off on this Mac").font(Signal.sans(15, .bold))
+                        Text("Turn it on when this Mac should encode the live stream itself. With a dedicated encoder, leave it off and send the Alpha Key to your switcher.")
+                            .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
                         Button("Turn on Stream") { b.enabled = true; ui.broadcastPage = .setup }
                         Spacer()
                     }
-                    .padding(20)
+                    .padding(16)
                 } else if ui.broadcastPage == .live {
                     BroadcastLivePage()
                 } else {
@@ -33,8 +35,44 @@ struct BroadcastWorkspace: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Signal.bg)
         }
+        .frame(width: Self.width)
+        .frame(maxHeight: .infinity)
+        .background(Signal.surface)
+        .overlay(alignment: .leading) { Rectangle().fill(Signal.line).frame(width: 1) }
+        .shadow(color: .black.opacity(0.35), radius: 14, x: -4)
+        .onExitCommand { ui.streamPanel = false }
+    }
+
+    /// STREAM and its state, the Live and Setup pages, the recordings folder, and close.
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 12)).foregroundStyle(Signal.accent)
+                Text("STREAM").font(Signal.sans(13, .bold)).tracking(13 * 0.09)
+                if b.enabled {
+                    Tally(state: b.streaming ? .program : .off,
+                          label: b.streaming ? "On air" + (b.streamStarted.map { " · " + GoLiveControl.elapsed($0, now: Live.shared.now) } ?? "") : "Off air")
+                }
+                Spacer()
+                Button { revealRecordings() } label: { Image(systemName: "film").foregroundStyle(Signal.inkSubtle) }
+                    .buttonStyle(.plain).help("Show the recordings folder in the Finder")
+                Button { ui.streamPanel = false } label: {
+                    Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Signal.inkSubtle)
+                        .frame(width: 22, height: 22).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).help("Close the Stream panel (Control-Command-3). The stream keeps going.")
+                .accessibilityLabel("Close the Stream panel")
+            }
+            if b.enabled {
+                Picker("", selection: $ui.broadcastPage) {
+                    ForEach(UIState.BroadcastPage.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .labelsHidden().pickerStyle(.segmented)
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .background(Signal.chrome)
     }
 
     private func revealRecordings() {
@@ -53,37 +91,32 @@ struct BroadcastLivePage: View {
     var live = Live.shared
     @State private var error: String?
     @State private var confirmEnd = false
+    @State private var confirmGoLive = false
 
     var body: some View {
-        HStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    PageHeader(eyebrow: "Stream", title: "Live", subtitle: subtitle) {
-                        Tally(state: b.streaming ? .program : .off, label: b.streaming ? "On air · \(elapsed(b.streamStarted))" : "Off air")
-                    }
-                    if let s = b.streamScreen {
-                        ScreenComposite(screenID: s.id)
-                            .aspectRatio(16 / 9, contentMode: .fit)
-                            .frame(maxWidth: 900)
-                            .background(Signal.surfaceSunken)
-                            .clipShape(RoundedRectangle(cornerRadius: Signal.rMD))
-                            .overlay(RoundedRectangle(cornerRadius: Signal.rMD).stroke(b.streaming ? Signal.program : Signal.line, lineWidth: b.streaming ? 2 : 1))
-                        Text("The stream: \(b.input?.name ?? "no input") with \(s.name)'s look over it (\(store.currentLook.name)).")
-                            .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle)
-                    } else {
-                        KitPanel {
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text("Pick the stream screen and its input first.").font(Signal.sans(13))
-                                Button("Open setup") { UIState.shared.broadcastPage = .setup }
-                            }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                // On air or off air, and for how long, is in the panel's header.
+                Text(subtitle).font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
+                if let s = b.streamScreen {
+                    ScreenComposite(screenID: s.id)
+                        .aspectRatio(16 / 9, contentMode: .fit)
+                        .frame(maxWidth: .infinity)
+                        .background(Signal.surfaceSunken)
+                        .clipShape(RoundedRectangle(cornerRadius: Signal.rMD))
+                        .overlay(RoundedRectangle(cornerRadius: Signal.rMD).stroke(b.streaming ? Signal.program : Signal.line, lineWidth: b.streaming ? 2 : 1))
+                    Text("The stream: \(b.input?.name ?? "no input") with \(s.name)'s look over it (\(store.currentLook.name)).")
+                        .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    KitPanel {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Pick the stream screen and its input first.").font(Signal.sans(13))
+                            Button("Open setup") { UIState.shared.broadcastPage = .setup }
                         }
                     }
-                    if let error { Notice(tone: .danger, title: "The stream stopped", text: error) }
-                    else if let e = b.lastError { Notice(tone: .warning, title: "Last stream problem", text: e) }
                 }
-                .padding(20)
-            }
-            InspectorColumn {
+                if let error { Notice(tone: .danger, title: "The stream stopped", text: error) }
+                else if let e = b.lastError { Notice(tone: .warning, title: "Last stream problem", text: e) }
                 HStack(spacing: 8) {
                     if b.streaming {
                         Button { confirmEnd = true } label: {
@@ -93,7 +126,8 @@ struct BroadcastLivePage: View {
                                 .contentShape(Rectangle())
                         }.buttonStyle(.plain)
                     } else {
-                        PrimaryButton(title: "Go live", icon: "dot.radiowaves.left.and.right", height: Signal.controlLG) { goLive() }
+                        // Going live asks first, here as on the GO LIVE button.
+                        PrimaryButton(title: "Go live", icon: "dot.radiowaves.left.and.right", height: Signal.controlLG) { confirmGoLive = true }
                             .frame(maxWidth: .infinity)
                     }
                     PillButton(title: b.recording ? "Stop recording" : "Record", active: b.recording, height: Signal.controlLG) {
@@ -127,10 +161,16 @@ struct BroadcastLivePage: View {
                     Text("The meter moves while live or recording.").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
                 }
             }
+            .padding(16)
         }
         .confirmationDialog("End the broadcast?", isPresented: $confirmEnd) {
             Button("End broadcast", role: .destructive) { b.stopStreaming() }
         } message: { Text("Every destination stops. The recording keeps going until you stop it.") }
+        .confirmationDialog("Go live to \(b.destinationText)?", isPresented: $confirmGoLive) {
+            Button("Go live now") { goLive() }
+        } message: {
+            Text("Sends \(b.screen?.name ?? "the stream screen") now" + (b.recordWithStream && !b.recording ? ", and starts a recording." : "."))
+        }
     }
 
     private var subtitle: String {
@@ -204,17 +244,18 @@ struct BroadcastSetupPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                PageHeader(eyebrow: "Stream", title: "Setup",
-                           subtitle: "This Mac is the encoder: an input comes in, the stream screen's look puts graphics over it, and it goes out by RTMP.") {
+                VStack(alignment: .leading, spacing: 8) {
                     Tally(state: b.streaming ? .program : (ready ? .preview : .off), label: b.streaming ? "On air" : (ready ? "Ready" : "Not ready"))
+                    Text("This Mac is the encoder: an input comes in, the stream screen's look puts graphics over it, and it goes out by RTMP.")
+                        .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
                 }
                 flow
-                HStack(alignment: .top, spacing: 16) {
-                    VStack(spacing: 16) { inputPanel; destinationsPanel }
-                    VStack(spacing: 16) { encoderPanel; soundPanel }
-                }
+                inputPanel
+                destinationsPanel
+                encoderPanel
+                soundPanel
             }
-            .padding(20)
+            .padding(16)
         }
         .onAppear {
             cameras = CameraFeed.devices()
@@ -224,18 +265,19 @@ struct BroadcastSetupPage: View {
 
     private var ready: Bool { b.streamScreen != nil && b.input != nil && (try? b.targets())?.isEmpty == false }
 
+    /// The four steps, two by two in the panel's width.
     private var flow: some View {
-        HStack(spacing: 8) {
-            flowCard("1 · In", b.input?.name ?? "No input yet", b.input == nil ? "Pick a camera, capture card or NDI source." : "Under the graphics on the stream screen.")
-            arrow
-            flowCard("2 · Graphics", b.streamScreen.map { "\($0.name), look \(store.currentLook.name)" } ?? "No stream screen", "Lower thirds and props come from the screen's look, set in Edit.")
-            arrow
-            flowCard("3 · Encode", "\(b.preset.rawValue) · \(b.bitrateKbps / 1000) Mbps", "H.264 on the Mac's hardware encoder.")
-            arrow
-            flowCard("4 · Out", b.destinations.isEmpty ? "No destinations" : b.destinations.map(\.rawValue).sorted().joined(separator: " + "), "Record a copy from the Live page.")
+        Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+            GridRow {
+                flowCard("1 · In", b.input?.name ?? "No input yet", b.input == nil ? "Pick a camera, capture card or NDI source." : "Under the graphics on the stream screen.")
+                flowCard("2 · Graphics", b.streamScreen.map { "\($0.name), look \(store.currentLook.name)" } ?? "No stream screen", "Lower thirds and props come from the screen's look, set in Edit.")
+            }
+            GridRow {
+                flowCard("3 · Encode", "\(b.preset.rawValue) · \(b.bitrateKbps / 1000) Mbps", "H.264 on the Mac's hardware encoder.")
+                flowCard("4 · Out", b.destinations.isEmpty ? "No destinations" : b.destinations.map(\.rawValue).sorted().joined(separator: " + "), "Record a copy from the Live page.")
+            }
         }
     }
-    private var arrow: some View { Image(systemName: "arrow.right").font(.system(size: 13)).foregroundStyle(Signal.lineStrong) }
 
     private func flowCard(_ step: String, _ title: String, _ sub: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -244,7 +286,7 @@ struct BroadcastSetupPage: View {
             Text(sub).font(Signal.sans(11)).foregroundStyle(Signal.inkMuted).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
-        .padding(12).frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
+        .padding(10).frame(maxWidth: .infinity, minHeight: 100, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: Signal.rMD).fill(Signal.surface))
         .overlay(RoundedRectangle(cornerRadius: Signal.rMD).stroke(Signal.line))
     }

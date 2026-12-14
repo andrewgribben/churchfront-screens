@@ -18,7 +18,8 @@ import Foundation
 ///     message <name> key=value;key=value     (one token: message <name> <value>)
 ///     hide message | hide stage
 ///     stage message <text> | stage <text>
-///     show mode [on|off|toggle] | edit mode | show|edit|stream [page] (the operator window, as in CueStack)
+///     show mode [on|off|toggle] | edit mode | show|edit [page] (the operator window, as in CueStack)
+///     stream [live|setup|close]              (the Stream panel over Show or Edit)
 ///     setup [page] | settings [page] | help [remote commands]   (Settings and Help windows)
 ///     edit macro <name>                      (the macro editor, Edit mode's Macros workspace)
 ///     open live [presentation|announcement]  (open what is live in the slide grid, as Command L)
@@ -222,7 +223,7 @@ enum CommandParser {
             //   show [clock|messages|timers|stage|props|macros]
             //   edit [slides|design|macros|timers and messages|service|library|clock|timers|messages]
             //   edit design [looks|themes|stage layouts|lower thirds|canvases|window|back]
-            //   stream [on|off|live|setup] | setup [video out|video in|audio|midi|network|sync]
+            //   stream [on|off|live|setup|close] (the Stream panel) | setup [video out|video in|audio|midi|network|sync]
             let mode: UIState.Mode? = words.first == "mode" ? nil : UIState.Mode.named(head)
             if let mode {
                 let page = words.joined(separator: " ")
@@ -259,8 +260,9 @@ enum CommandParser {
                         }
                     case .broadcast:
                         if page == "on" || page == "off" { Broadcast.shared.enabled = page == "on"; return }
-                        ui.mode = .broadcast
-                        if let p = UIState.BroadcastPage.allCases.first(where: { $0.rawValue.lowercased() == page }) { ui.broadcastPage = p }
+                        // stream close|hide closes the panel; the stream itself carries on.
+                        if ["close", "hide", "panel off"].contains(page) { ui.streamPanel = false; return }
+                        ui.openStream(UIState.BroadcastPage.allCases.first { $0.rawValue.lowercased() == page })
                     case .engineer:
                         // Setup's pages are in Settings now: setup [video out|video in|audio|midi|network|sync] opens
                         // the Settings page that holds it.

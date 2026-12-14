@@ -81,6 +81,7 @@ enum RemoteCommands {
             Entry(command: "edit transitions", does: "Edit mode, on Design's Transitions page", examples: ["edit transitions"]),
             Entry(command: "open live [announcement]", does: "Open the live presentation (or announcement) in the slide grid", examples: ["open live", "open live announcement"], key: "Command L"),
             Entry(command: "reveal in library", does: "Show the open presentation in the Library", examples: ["reveal in library", "reveal"], key: "Option Command L"),
+            Entry(command: "stream [live|setup|close]", does: "Open the Stream panel on that page, or close it (the stream carries on)", examples: ["stream setup", "stream close"], key: "Control Command 3"),
             Entry(command: "settings [page]", does: "Open Settings (screens, ports, audio, midi, network…)", examples: ["settings network", "setup network"]),
             Entry(command: "help remote commands", does: "Open this page", examples: ["help remote commands"]),
         ]),

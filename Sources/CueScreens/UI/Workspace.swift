@@ -30,9 +30,8 @@ struct MainView: View {
             // What runs by itself, in reach in every mode.
             if !ui.customizingShow { ClockStrip() }
             CustomizeShowBanner()
-            if ui.mode == .broadcast {
-                BroadcastWorkspace()
-            } else if ui.mode == .program && ui.editTab == .design && !ui.customizingShow {
+            Group {
+            if ui.mode == .program && ui.editTab == .design && !ui.customizingShow {
                 // Looks, themes, stage layouts, lower thirds and canvases, with their own source list.
                 DesignTab()
             } else {
@@ -74,6 +73,14 @@ struct MainView: View {
                 }
             }
             }
+            }
+            // The Stream panel opens over the right column, in Show or Edit, so the slides and monitors stay in view.
+            .overlay(alignment: .trailing) {
+                if ui.streamPanel {
+                    StreamPanel().transition(.move(edge: .trailing))
+                }
+            }
+            .animation(.easeOut(duration: 0.18), value: ui.streamPanel)
         }
         .background(Signal.bg)
         .foregroundStyle(Signal.ink)

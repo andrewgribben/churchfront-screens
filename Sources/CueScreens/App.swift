@@ -486,7 +486,7 @@ struct ShowModeMenuItem: View {
     var ui = UIState.shared
     var body: some View {
         // Show and Edit on ProPresenter's Control S and Control E (Control Command 1 and 2, the older keys, still
-        // work: KeyMap.former); Stream on Control Command 3. Command-M is the Mac's Minimize, as in every other app,
+        // work: KeyMap.former); the Stream panel on Control Command 3. Command-M is the Mac's Minimize, as in every other app,
         // so the switch below has no key of its own.
         ForEach(UIState.Mode.visible) { m in
             switch m {
@@ -497,6 +497,10 @@ struct ShowModeMenuItem: View {
                     .keyboardShortcut(KeyEquivalent(Character(String(m.number))), modifiers: [.command, .control])
             }
         }
+        // View > Stream, on Stream's old mode key, opens or closes its panel (as the GO LIVE button does), on every
+        // Mac: with streaming off here the panel says how to turn it on.
+        Button("Stream") { ui.streamPanel.toggle() }
+            .keyboardShortcut("3", modifiers: [.command, .control])
         // Setup's pages are in Settings now; its key still takes the operator there.
         Button("Setup in Settings") { ui.openSetup(ui.engineerPage) }
             .keyboardShortcut("4", modifiers: [.command, .control])
@@ -518,7 +522,7 @@ struct HelpView: View {
         (k.key, k.action == .clearToLogo ? "Clear to logo (choose the logo in Settings, General)"
             : k.action == .clearAll ? "Clear all (the video input, such as a camera, stays up)" : k.title)
     } + KeyMap.helpRows + [
-        ("Control Command 3", "Stream mode"),
+        ("Control Command 3", "Show or hide the Stream panel (the GO LIVE button at the top right does the same)"),
         ("Control Command 4", "Settings, on the setup page last used (screens, inputs, audio, MIDI, network)"),
         ("Command Z, Shift Command Z", "Undo and redo: in a text box, the slide editor, or the library (a deleted song, a playlist change)"),
         ("Command C, X, V, D", "Copy, cut, paste or duplicate the selected slide"),

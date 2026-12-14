@@ -209,9 +209,10 @@ final class UIState {
         let tools = Tool.visible
         if !tools.contains(tool), let first = tools.first { tool = first }
     }
-    /// The app's four modes. Operator runs Sunday (Show mode's gates still apply), Programmer
-    /// builds the show (slides, macros, looks, canvases), Engineer patches the I/O, Broadcast runs the
-    /// live stream. Kept between launches; an older "showMode" setting picks Operator or Programmer.
+    /// The app's modes. Operator (Show) runs Sunday (Show mode's gates still apply) and Programmer (Edit) builds the
+    /// show (slides, macros, looks, canvases). Broadcast (Stream) and Engineer (Setup) are kept as names only, so old
+    /// settings, commands and keys still find the Stream panel and Settings. Kept between launches; an older
+    /// "showMode" setting picks Operator or Programmer.
     enum Mode: String, CaseIterable, Identifiable {
         // Named for what you're doing, in this order: Show, Edit, Stream, Setup.
         case operate = "Show", program = "Edit", broadcast = "Stream", engineer = "Setup"
@@ -225,13 +226,13 @@ final class UIState {
             default: nil
             }
         }
-        /// Control-Command and this number switches to it, whether or not Stream is showing. Show and Edit also
-        /// have ProPresenter's Control-S and Control-E (KeyMap).
+        /// Control-Command and this number: 1 Show, 2 Edit, 3 opens or closes the Stream panel, 4 opens Setup's pages in
+        /// Settings. Show and Edit also have ProPresenter's Control-S and Control-E (KeyMap).
         var number: Int { switch self { case .operate: 1; case .program: 2; case .broadcast: 3; case .engineer: 4 } }
         var id: String { rawValue }
-        /// Stream shows only on a Mac that encodes the stream (Settings, Video Inputs). Setup is no longer a mode:
-        /// its pages are Settings pages, and asking for it opens Settings there.
-        @MainActor static var visible: [Mode] { allCases.filter { $0 != .engineer && ($0 != .broadcast || Broadcast.shared.enabled) } }
+        /// The two working modes, Show and Edit. Stream is a panel over either of them and Setup's pages are Settings
+        /// pages: asking for either by its old mode name opens the panel or Settings and leaves the mode alone.
+        static var visible: [Mode] { [.operate, .program] }
         var icon: String {
             switch self {
             case .operate: "play.rectangle"
@@ -244,7 +245,7 @@ final class UIState {
             switch self {
             case .operate: "Show: run the service (Control-S)"
             case .program: "Edit: slides, macros, looks and canvases (Control-E)"
-            case .broadcast: "Stream: the live stream from this Mac (Control-Command-3)"
+            case .broadcast: "Stream: the live stream from this Mac, in a panel over Show or Edit (Control-Command-3)"
             case .engineer: "Setup: video, audio, MIDI and network, in Settings (Control-Command-4)"
             }
         }
@@ -253,6 +254,8 @@ final class UIState {
         didSet {
             // Setup's pages live in Settings: asking for the mode opens Settings there and leaves the window as it was.
             if mode == .engineer { mode = oldValue; openSetup(engineerPage); return }
+            // Stream is a panel over Show or Edit: asking for the mode opens it and leaves the mode as it was.
+            if mode == .broadcast { mode = oldValue; streamPanel = true; return }
             UserDefaults.standard.set(mode.rawValue, forKey: "uiMode")
             UserDefaults.standard.set(mode == .operate, forKey: "showMode")
             if mode != .operate { customizingShow = false }
@@ -266,11 +269,25 @@ final class UIState {
             fitToShowMode()
         }
     }
-    /// The mode saved last time. A saved Setup, from before Setup moved into Settings, opens in Edit.
+    /// The mode saved last time. A saved Setup, from before Setup moved into Settings, opens in Edit. A saved Stream,
+    /// from before Stream became a panel, opens in Show with the Stream panel open.
     static var savedMode: Mode {
         let m = Mode.named(UserDefaults.standard.string(forKey: "uiMode") ?? "")
             ?? (UserDefaults.standard.bool(forKey: "showMode") ? .operate : .program)
-        return m == .engineer ? .program : m
+        switch m {
+        case .engineer: return .program
+        case .broadcast: return .operate
+        default: return m
+        }
+    }
+    /// The Stream panel: the live stream's controls, recording and setup, over the right column of Show or Edit.
+    /// Opens from the toolbar's Stream button, Control-Command-3, the GO LIVE popover and the stream command. It starts
+    /// open when the window was last left in the old Stream mode.
+    var streamPanel = Mode.named(UserDefaults.standard.string(forKey: "uiMode") ?? "") == .broadcast
+    /// Opens the Stream panel, on a page when one is named.
+    func openStream(_ page: BroadcastPage? = nil) {
+        if let page { broadcastPage = page }
+        streamPanel = true
     }
     /// Show mode is Operator now. Kept as a switch so commands, menus and gates still work:
     /// on is Operator, off is Programmer.
@@ -298,7 +315,7 @@ final class UIState {
             }
         }
     }
-    /// Broadcast mode's two pages.
+    /// The Stream panel's two pages.
     enum BroadcastPage: String, CaseIterable { case live = "Live", setup = "Setup" }
     var broadcastPage: BroadcastPage = .live
     /// Setup's I/O pages, now pages of Settings. Kept by name, so "setup midi" and older links still find theirs.
