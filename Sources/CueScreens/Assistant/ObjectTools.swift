@@ -43,7 +43,7 @@ enum ObjectTools {
         ("softLoops", "video files that loop with a 2 s soft crossfade from their end into their start, as {value: [file paths]}; the copies are made in the background, one at a time"),
         ("serviceTimes", "when the church meets, as {value: [{weekday 1 Sunday to 7, hour, minute}]}: a timer of kind toNextService counts to the next one"),
         ("goLiveSchedule", "the stream going live by the clock, as {value: {warningMinutes (1 to 15, default 2: how long before each the operator window counts down with Cancel and Go live now), entries: [{weekday 1 Sunday to 7, hour, minute, enabled, endsAtTime (false: ends after minutes; true: at endHour:endMinute), minutes, endHour, endMinute}]}}. At the time it goes live to the saved destination; the recording follows through record when streaming. A stream already live is left alone, and only a stream the schedule started is ended. Adding or changing a go-live time asks the operator first; the broadcast tool's status gives the next go-live"),
-        ("remote", "read only: remotes (Companion, Stream Deck): state (off, waiting, connected), who is connected, the last remote commands, whether remotes may go live (the operator's choice, in Settings, Control, Network), how to connect, and every remote command and Presentation API request the app answers"),
+        ("remote", "remotes (Companion, Stream Deck): state (off, waiting, connected), who is connected, the last remote commands, whether remotes may go live (allowRemoteGoLive, Settings, Control, Network: the one field set_object takes here; true asks the operator first), how to connect, and every remote command and Presentation API request the app answers"),
         ("recording", "this Mac's recording options (not in the show file): {value: {recordWithStream (start a recording when a stream starts, stop it when the stream ends), quality (High 1080p 20 Mbps, Standard 1080p 12 Mbps, Small 720p 5 Mbps; the stream's quality is separate), folder (read only here; the broadcast tool's recordings_folder changes it)}}"),
     ]
     nonisolated static let names = ["get_object", "set_object", "delete_object", "undo"]
@@ -80,7 +80,16 @@ enum ObjectTools {
             return .init(text: "Undone.", summary: what.isEmpty ? "Undid the last change" : "Undid \(what)")
         case "get_object": return try get(kind, ref)
         case "set_object":
-            guard let obj = input["object"] as? [String: Any] else { throw AssistantTools.ToolError(message: "Give object.") }
+            guard var obj = input["object"] as? [String: Any] else { throw AssistantTools.ToolError(message: "Give object.") }
+            // Let remotes go live: the connector may change it, and turning it on asks the operator first.
+            if kind == "setting", ref == "remote" || ref == "control", let want = obj["allowRemoteGoLive"] as? Bool {
+                obj.removeValue(forKey: "allowRemoteGoLive")
+                if ref == "remote", !obj.isEmpty {
+                    throw AssistantTools.ToolError(message: "Only allowRemoteGoLive can be set on remote; ports are in setting control.")
+                }
+                let changed = try await setRemoteGoLive(want, confirm: confirm)
+                if obj.isEmpty || changed.isError { return changed }
+            }
             return try set(kind, ref, obj, replace: input["replace"] as? Bool ?? false, position: (input["position"] as? Int) ?? (input["position"] as? Double).map(Int.init))
         case "delete_object":
             guard let ref else { throw AssistantTools.ToolError(message: "Give id.") }
@@ -134,8 +143,23 @@ enum ObjectTools {
     /// may control the app from another computer, and the password-less presentation API port (read here, never
     /// written), and the Director address typed by hand (a computer the app trusts to drive the slides).
     /// A prompt-injected document must not be able to open the app to the network.
-    /// Letting remotes start the live stream is the operator's choice too.
+    /// Letting remotes start the live stream (allowRemoteGoLive) is written only by `setRemoteGoLive`, which asks the
+    /// operator before turning it on.
     static let operatorOnlyControlKeys = ["remotePassword", "allowRemoteControl", "allowedHosts", "proPresenterAPIEnabled", "proPresenterAPIPort", "directorAddress", "allowRemoteGoLive"]
+
+    /// Let remotes go live (Settings, Control, Network). Off needs nobody's yes; on asks the operator first, because
+    /// from then on a Stream Deck press or a remote's "go live" puts the church on air without asking. A remote ending
+    /// the stream always works either way.
+    static func setRemoteGoLive(_ on: Bool, confirm: (String) async -> Bool) async throws -> AssistantTools.Outcome {
+        let store = Store.shared
+        if on && !store.show.control.allowRemoteGoLive {
+            guard await confirm("Let remotes (Companion, a Stream Deck, another computer) start the live stream without asking? You can turn this off in Settings, Control, Network.") else {
+                return .init(text: "The operator said no. Remotes still can't go live.", isError: true, summary: "Remotes still can't go live")
+            }
+        }
+        if store.show.control.allowRemoteGoLive != on { store.editShow { $0.control.allowRemoteGoLive = on } }
+        return .init(text: text(RemoteCommands.json()), summary: on ? "Let remotes go live" : "Remotes can't go live")
+    }
 
     /// The remote password stays out of everything the connector reads or writes.
     static func redact(_ key: String, _ v: Any) -> Any {
@@ -232,7 +256,7 @@ enum ObjectTools {
                 return .init(text: text(mix()), summary: "Changed the mix")
             }
             if ref == "remote" {
-                throw AssistantTools.ToolError(message: "remote is read only. Whether remotes may go live is the operator's choice, in Settings, Control, Network; ports are in setting control.")
+                throw AssistantTools.ToolError(message: "remote takes only allowRemoteGoLive (true asks the operator first); ports are in setting control.")
             }
             if ref == "recording" {
                 // Kept in this Mac's preferences, beside the recordings folder.

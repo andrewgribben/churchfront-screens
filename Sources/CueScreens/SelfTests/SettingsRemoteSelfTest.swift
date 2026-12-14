@@ -152,7 +152,28 @@ extension BugfixSelfTest {
         check("remote.goLive.startsStream", TextCommand.startsStream(.stream(true)) && !TextCommand.startsStream(.stream(false))
               && TextCommand.startsStream(.stream(nil)) == !Broadcast.shared.streaming && !TextCommand.startsStream(.next))
         _ = try? ObjectTools.set("setting", "control", ["value": ["allowRemoteGoLive": true, "tcpPort": store.show.control.tcpPort]], replace: false)
-        check("remote.goLive.connectorCantTurnOn", !store.show.control.allowRemoteGoLive && ObjectTools.operatorOnlyControlKeys.contains("allowRemoteGoLive"))
+        check("remote.goLive.controlPatchIgnored", !store.show.control.allowRemoteGoLive && ObjectTools.operatorOnlyControlKeys.contains("allowRemoteGoLive"))
+        // The connector may change Let remotes go live: on asks the operator, a no changes nothing, off never asks.
+        var asked: String? = nil
+        let no = await AssistantTools.run("set_object", ["kind": "setting", "id": "remote", "object": ["allowRemoteGoLive": true]]) { q in asked = q; return false }
+        check("remote.goLive.connectorAsks", no.isError && asked?.contains("start the live stream") == true && !store.show.control.allowRemoteGoLive)
+        asked = nil
+        let yes = await AssistantTools.run("set_object", ["kind": "setting", "id": "remote", "object": ["allowRemoteGoLive": true]]) { q in asked = q; return true }
+        check("remote.goLive.connectorTurnsOn", !yes.isError && asked != nil && store.show.control.allowRemoteGoLive
+              && yes.text.contains("\"allowRemoteGoLive\":true"))
+        asked = nil
+        let off = await AssistantTools.run("set_object", ["kind": "setting", "id": "control", "object": ["allowRemoteGoLive": false]]) { q in asked = q; return true }
+        check("remote.goLive.connectorTurnsOffWithoutAsking", !off.isError && asked == nil && !store.show.control.allowRemoteGoLive)
+        let other = await AssistantTools.run("set_object", ["kind": "setting", "id": "remote", "object": ["allowRemoteGoLive": false, "tcpPort": 1]]) { _ in true }
+        check("remote.goLive.remoteOnlyThatField", other.isError && store.show.control.tcpPort != 1)
+        // Even with it on, the connector's own go-live still asks the operator.
+        if !Broadcast.shared.streaming {
+            asked = nil
+            let live = await AssistantTools.run("live", ["command": "stream start"]) { q in asked = q; return false }
+            check("remote.goLive.connectorStillAsksToGoLive", asked?.contains("start streaming") == true && !Broadcast.shared.streaming
+                  && live.text.contains("didn't start"))
+        }
+        store.editShow { $0.control.allowRemoteGoLive = false }
         // Other remote commands carry on as before, with the TCP port's answers unchanged.
         check("remote.tcp.ok", TextCommand.reply("look \(S.look)", source: "TCP") == "OK" && store.show.lookID == look.id)
         check("remote.tcp.unknown", TextCommand.reply("fly to the moon", source: "TCP") == "ERR unknown command")
