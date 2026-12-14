@@ -408,6 +408,9 @@ final class Streamer: FrameSink, @unchecked Sendable {
         }
         process.arguments = args
         process.standardInput = input
+        // A frame written after ffmpeg has gone (it failed, or lost the server) gets an error, not SIGPIPE, which
+        // would end the whole app; the stream's failure is reported from ffmpeg's exit instead.
+        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
         let out = Pipe()
         process.standardOutput = out
         var buffer = ""

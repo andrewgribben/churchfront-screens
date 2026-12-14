@@ -5,6 +5,11 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 
 ## Unreleased
 
+### Fixed
+- ffmpeg stopping while frames were still being sent to it (a failed stream, a lost server) could end the whole
+  app with SIGPIPE. The app now ignores SIGPIPE and the stream's pipe reports the error instead, so the stream
+  shows as failed and everything else keeps running.
+
 ## 0.2.0 - 2026-12-01
 
 ### Added
