@@ -16,7 +16,16 @@ struct SlideCommand: Codable, Transferable {
     static var transferRepresentation: some TransferRepresentation {
         CodableRepresentation(contentType: .cueScreensCommand)
         // A picture, video or sound dragged from Finder: a worship background onto a slide.
-        ProxyRepresentation(importing: { (url: URL) in
+        // It needs an exporter too: this representation also offers the drag as a file URL,
+        // and a URL drop target (the media bin, the Library) asks for it. Import-only, that
+        // request hit CoreTransferable's "Expected URL" trap and the app quit. Commands that
+        // aren't a file throw instead, which turns the drop down.
+        ProxyRepresentation(exporting: { (c: SlideCommand) -> URL in
+            guard let m = c.media, [.image, .video, .audio].contains(m.kind), !m.path.isEmpty else {
+                throw CocoaError(.fileNoSuchFile)
+            }
+            return m.url
+        }, importing: { (url: URL) in
             guard let c = SlideCommand(file: url) else { throw CocoaError(.fileReadUnsupportedScheme) }
             return c
         })
