@@ -41,6 +41,13 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 - Each camera has one capture session, shared by everything that shows it (the media layer, canvases, object
   fills), and several cameras run at once. A camera a canvas plays on its own (the stream's input) now runs.
 - Two cameras with the same name are numbered ("USB Video", "USB Video 2").
+- A multiview's screen tile on NDI (or DeckLink) didn't show what that screen sends: the camera on the video input
+  layer was missing under the words, so remote operators couldn't tell which camera was live. Video on the media
+  layer, a screen's canvas slice, placed videos and live props were left out or wrong the same way, because the
+  output drew the tile's screen as words and pictures only, once a second. Each screen tile is now that screen's
+  own compositor, the one its outputs use, laid in frame by frame, so the tile matches the stream exactly. Items
+  placed over a tile (a label, a clock) still draw over it. Screens nest as on the displays: never a tile of its own
+  screen, and at most two deep.
 - Media with see-through parts (a logo PNG on a transparent background, a solid colour with alpha, a picture fitted
   with bars) no longer hides the video input: the camera or NDI source shows through the transparent parts, on the
   screens, the Outputs previews and the Blackmagic and NDI outputs, and get_now's `video_input.showing_on` lists
