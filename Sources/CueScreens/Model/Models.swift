@@ -1375,6 +1375,10 @@ struct ControlSettings: Codable, Hashable {
     /// "Accept control from other computers" (NetAccess).
     var proPresenterAPIEnabled = false
     var proPresenterAPIPort = 50001
+    /// Let a remote (TCP, UDP, OSC, HTTP, RossTalk) start the live stream with a command such as "go live". Off by
+    /// default, so a mis-pressed Stream Deck key can't put the church on air; ending the stream always works, and
+    /// macros and triggers set up on this Mac go on doing what they were set up to do.
+    var allowRemoteGoLive = false
     // Following the band from any track app.
     var guideEnabled = false             // hear the guide track on an audio input
     var guideDevice = ""                 // its input device's UID; empty is the Mac's default input
@@ -1428,6 +1432,7 @@ struct ControlSettings: Codable, Hashable {
         midiMap = (try? c.decode(MIDIMap.self, forKey: .midiMap)) ?? d.midiMap
         proPresenterAPIEnabled = (try? c.decode(Bool.self, forKey: .proPresenterAPIEnabled)) ?? d.proPresenterAPIEnabled
         proPresenterAPIPort = (try? c.decode(Int.self, forKey: .proPresenterAPIPort)) ?? d.proPresenterAPIPort
+        allowRemoteGoLive = (try? c.decode(Bool.self, forKey: .allowRemoteGoLive)) ?? d.allowRemoteGoLive
         guideEnabled = (try? c.decode(Bool.self, forKey: .guideEnabled)) ?? d.guideEnabled
         guideDevice = (try? c.decode(String.self, forKey: .guideDevice)) ?? d.guideDevice
         guideChannel = (try? c.decode(Int.self, forKey: .guideChannel)) ?? d.guideChannel

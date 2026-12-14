@@ -173,6 +173,43 @@ enum DesignSelfTest {
         ui.editTab = .slides
         store.editShow { $0.props.removeAll { $0.id == prop.id } }
 
+        // One home per setting: each Settings page, Setup's pages among them, and the macro editor in Edit.
+        let settingsSize = CGSize(width: 1400, height: 860)
+        let wasPage = UserDefaults.standard.string(forKey: "settingsPage")
+        for (page, tab, name) in [(SettingsView.Page.video, "Screens", "s1-settings-screens"), (.video, "Ports", "s2-settings-ports"),
+                                  (.cameras, nil, "s3-settings-video-inputs"), (.audio, nil, "s4-settings-audio"),
+                                  (.automation, "MIDI", "s5-settings-control-midi"), (.automation, "Network", "s6-settings-control-network"),
+                                  (.sync, nil, "s7-settings-sync"), (.items, nil, "s8-settings-items")] as [(SettingsView.Page, String?, String)] {
+            UserDefaults.standard.set(page.rawValue, forKey: "settingsPage")
+            if let tab { UserDefaults.standard.set(tab, forKey: SettingsView.tabKey(page)) }
+            await capture(SettingsView(), settingsSize, name)
+        }
+        UserDefaults.standard.set(wasPage, forKey: "settingsPage")
+        if let m = store.show.macros.first { ui.editMacro(m.id) }
+        await capture(MainView(), big, "s9-edit-macros-one-editor")
+        // Show mode with the mixer and the bottom audio browser, whose device choices now link to Settings, Audio.
+        ui.showMode = true
+        UserDefaults.standard.set(true, forKey: "mixerOpen")
+        ui.showTab = .macros
+        await capture(MainView(), big, "s10-show-mixer-links")
+        UserDefaults.standard.set(false, forKey: "mixerOpen")
+        // Remotes: Help's Remote commands page, the indicator in the top bar with a remote connected, its popover.
+        ui.helpTab = .remote
+        await capture(HelpView(), CGSize(width: 820, height: 1500), "r1-help-remote-commands")
+        ui.helpTab = .keys
+        await capture(HelpView(), CGSize(width: 600, height: 900), "r2-help-keys")
+        let services = ControlServices.shared
+        let wasStatus = services.status, wasPeers = services.peers, wasRecent = services.recent
+        services.status["Presentation API"] = "Listening on 50001"
+        services.status["TCP"] = "Listening on 7788"
+        services.setPeers("Presentation API", ["192.168.1.40"])
+        services.note("GET /v1/trigger/next", source: "Presentation API", ok: true)
+        services.note("macro Walk-in", source: "TCP", ok: true)
+        services.note("go live", source: "TCP", ok: false)
+        await capture(VStack(spacing: 0) { Toolbar(); Spacer() }, CGSize(width: 1560, height: 60), "r3-toolbar-remote-connected")
+        await capture(RemotePopover(), CGSize(width: 440, height: 420), "r4-remote-popover")
+        services.status = wasStatus; services.peers = wasPeers; services.recent = wasRecent
+
         // Back as found: this test shares Show mode's preference with the real app.
         store.editShow { $0.showProfile = savedProfile }
         ui.customizingShow = false

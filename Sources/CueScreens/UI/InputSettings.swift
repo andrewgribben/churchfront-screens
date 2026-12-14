@@ -1,39 +1,6 @@
 import AVFoundation
 import SwiftUI
 
-/// Settings, Video Inputs: each camera's picture size and frame rate. The best each camera has (up to
-/// 1080p60) unless the operator picks another.
-struct CameraSettings: View {
-    @State private var cameras: [AVCaptureDevice] = []
-
-    var body: some View {
-        Form {
-            Section {
-                if cameras.isEmpty {
-                    Text("No cameras or capture devices found on this Mac.").foregroundStyle(.secondary)
-                }
-                let names = CameraFeed.names(cameras.map { ($0.uniqueID, $0.localizedName) })
-                ForEach(cameras, id: \.uniqueID) { d in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(names[d.uniqueID] ?? d.localizedName).font(Signal.sans(13, .semibold))
-                        CameraFormatPicker(deviceID: d.uniqueID)
-                    }
-                    .padding(.vertical, 4)
-                }
-                HStack {
-                    Button("Look again") { cameras = CameraFeed.devices() }
-                    Spacer()
-                }
-            } header: { Text("Cameras and capture cards") } footer: {
-                Text("Each camera runs at the best it offers, up to 1920 × 1080 at 60 frames a second, unless you pick its size and rate here. Two cameras with the same name are numbered in the order this Mac lists them. A change takes effect at once, also on a camera that's live. Kept on this Mac.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-        }
-        .formStyle(.grouped)
-        .onAppear { cameras = CameraFeed.devices() }
-    }
-}
-
 /// One camera's size and rate: "Best" or a size, then the rates it runs at in that size.
 struct CameraFormatPicker: View {
     var deviceID: String

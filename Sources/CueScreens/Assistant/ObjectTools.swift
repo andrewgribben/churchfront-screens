@@ -43,6 +43,7 @@ enum ObjectTools {
         ("softLoops", "video files that loop with a 2 s soft crossfade from their end into their start, as {value: [file paths]}; the copies are made in the background, one at a time"),
         ("serviceTimes", "when the church meets, as {value: [{weekday 1 Sunday to 7, hour, minute}]}: a timer of kind toNextService counts to the next one"),
         ("goLiveSchedule", "the stream going live by the clock, as {value: {warningMinutes (1 to 15, default 2: how long before each the operator window counts down with Cancel and Go live now), entries: [{weekday 1 Sunday to 7, hour, minute, enabled, endsAtTime (false: ends after minutes; true: at endHour:endMinute), minutes, endHour, endMinute}]}}. At the time it goes live to the saved destination; the recording follows through record when streaming. A stream already live is left alone, and only a stream the schedule started is ended. Adding or changing a go-live time asks the operator first; the broadcast tool's status gives the next go-live"),
+        ("remote", "read only: remotes (Companion, Stream Deck): state (off, waiting, connected), who is connected, the last remote commands, whether remotes may go live (the operator's choice, in Settings, Control, Network), how to connect, and every remote command and Presentation API request the app answers"),
         ("recording", "this Mac's recording options (not in the show file): {value: {recordWithStream (start a recording when a stream starts, stop it when the stream ends), quality (High 1080p 20 Mbps, Standard 1080p 12 Mbps, Small 720p 5 Mbps; the stream's quality is separate), folder (read only here; the broadcast tool's recordings_folder changes it)}}"),
     ]
     nonisolated static let names = ["get_object", "set_object", "delete_object", "undo"]
@@ -129,11 +130,12 @@ enum ObjectTools {
         throw AssistantTools.ToolError(message: "No \(kind) called \(ref).")
     }
 
-    /// Control settings only the operator changes, in Setup: the remote password (never read or written here) and who
+    /// Control settings only the operator changes, in Settings: the remote password (never read or written here) and who
     /// may control the app from another computer, and the password-less presentation API port (read here, never
     /// written), and the Director address typed by hand (a computer the app trusts to drive the slides).
     /// A prompt-injected document must not be able to open the app to the network.
-    static let operatorOnlyControlKeys = ["remotePassword", "allowRemoteControl", "allowedHosts", "proPresenterAPIEnabled", "proPresenterAPIPort", "directorAddress"]
+    /// Letting remotes start the live stream is the operator's choice too.
+    static let operatorOnlyControlKeys = ["remotePassword", "allowRemoteControl", "allowedHosts", "proPresenterAPIEnabled", "proPresenterAPIPort", "directorAddress", "allowRemoteGoLive"]
 
     /// The remote password stays out of everything the connector reads or writes.
     static func redact(_ key: String, _ v: Any) -> Any {
@@ -168,6 +170,7 @@ enum ObjectTools {
             guard settings.contains(where: { $0.key == ref }) else { throw AssistantTools.ToolError(message: "Settings: \(settings.map(\.key).joined(separator: ", ")).") }
             if ref == "mix" { return .init(text: text(mix())) }
             if ref == "recording" { return .init(text: text(recording())) }
+            if ref == "remote" { return .init(text: text(RemoteCommands.json())) }
             return .init(text: text(redact(ref, show[ref] ?? NSNull())))
         }
         let key = try collectionKey(kind)
@@ -228,6 +231,9 @@ enum ObjectTools {
                 if let b = m["mainMuted"] as? Bool { d.mainMuted = b }
                 return .init(text: text(mix()), summary: "Changed the mix")
             }
+            if ref == "remote" {
+                throw AssistantTools.ToolError(message: "remote is read only. Whether remotes may go live is the operator's choice, in Settings, Control, Network; ports are in setting control.")
+            }
             if ref == "recording" {
                 // Kept in this Mac's preferences, beside the recordings folder.
                 let b = Broadcast.shared, m = patch as? [String: Any] ?? [:]
@@ -251,6 +257,7 @@ enum ObjectTools {
                 c["proPresenterAPIEnabled"] = store.show.control.proPresenterAPIEnabled
                 c["proPresenterAPIPort"] = store.show.control.proPresenterAPIPort
                 c["directorAddress"] = store.show.control.directorAddress
+                c["allowRemoteGoLive"] = store.show.control.allowRemoteGoLive
                 show[ref] = c
             }
             try commit(show, check: nil)

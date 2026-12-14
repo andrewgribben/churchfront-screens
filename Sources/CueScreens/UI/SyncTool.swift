@@ -91,7 +91,7 @@ struct SyncTool: View {
                 .toggleStyle(.switch).controlSize(.small).font(Signal.bodySm)
             HStack {
                 Spacer()
-                OpenSettingsButton(title: "Set up in Settings", page: .automation)
+                OpenSettingsButton(title: "Set up in Settings", page: .sync)
             }
             HStack(spacing: 8) {
                 PillButton(title: sync.recording ? "Stop recording" : "Record timing", active: sync.recording) { sync.recording.toggle() }

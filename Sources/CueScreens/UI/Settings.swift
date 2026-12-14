@@ -2,24 +2,27 @@ import SwiftUI
 import AppKit
 import AVFoundation
 
-/// Settings is about getting sound, pictures and control into and out of the app, in a
-/// sidebar like the Mac's System Settings. What's built for a show (looks, themes, macros,
-/// timers, messages, overlays) sits below, on its way to its own windows.
+/// Settings is the one home for everything set up per Mac: screens and their ports, video inputs, audio, MIDI and
+/// network control, what the app follows, connections, the library and general choices, in a sidebar like the Mac's
+/// System Settings. Setup's pages (Video out, Video in, Audio, MIDI, Network, Sync) are these pages now, and the
+/// toolbar's Screens button, the Window menu and older links all open them here. Macros are edited in one place,
+/// Edit mode's Macros workspace, so their row here is a link to it.
 struct SettingsView: View {
     enum Page: String, CaseIterable, Identifiable {
-        // Looks and themes live in Edit mode's Design area; a saved "looks" page opens on the first page.
-        case video, cameras, audio, automation, connections, library, general, macros, items
+        // Raw values are the ones saved before, so a saved page still opens. Looks and themes live in Edit mode's
+        // Design area and macros in its Macros workspace; a saved "looks" or "macros" page opens on the first page.
+        case video, cameras, audio, automation, sync, connections, library, general, items
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .video: "Video Outputs"
+            case .video: "Screens"
             case .cameras: "Video Inputs"
             case .audio: "Audio"
-            case .automation: "Automation and Control"
+            case .automation: "Control"
+            case .sync: "Sync and Timecode"
             case .connections: "Connections"
             case .library: "Library and Backups"
             case .general: "General"
-            case .macros: "Macros"
             case .items: "Timers, Messages, Props"
             }
         }
@@ -29,20 +32,61 @@ struct SettingsView: View {
             case .cameras: "video"
             case .audio: "hifispeaker.2"
             case .automation: "dot.radiowaves.left.and.right"
+            case .sync: "timer"
             case .connections: "link"
             case .library: "externaldrive"
             case .general: "gearshape"
-            case .macros: "bolt"
-            case .items: "timer"
+            case .items: "text.bubble"
             }
         }
-        static let system: [Page] = [.video, .cameras, .audio, .automation, .connections, .library, .general]
-        static let show: [Page] = [.macros, .items]
+        /// The tabs a page splits into, first the one it opens on.
+        var tabs: [String] {
+            switch self {
+            case .video: ["Screens", "Ports"]
+            case .automation: ["MIDI", "Network"]
+            default: []
+            }
+        }
+        /// A page by a word a command or the connector uses: its title, its raw value, or an older name.
+        static func named(_ s: String) -> (page: Page, tab: String?)? {
+            let w = s.lowercased().trimmingCharacters(in: .whitespaces)
+            switch w {
+            case "screens", "screen", "outputs", "video out", "video outputs", "screen setup", "video": return (.video, "Screens")
+            case "ports", "patch": return (.video, "Ports")
+            case "inputs", "video in", "video inputs", "cameras", "camera": return (.cameras, nil)
+            case "audio", "sound": return (.audio, nil)
+            case "control", "automation", "automation and control", "midi": return (.automation, "MIDI")
+            case "network", "remote", "remotes", "companion", "stream deck": return (.automation, "Network")
+            case "sync", "sync and timecode", "timecode", "follow": return (.sync, nil)
+            case "connections", "accounts": return (.connections, nil)
+            case "library", "library and backups", "backups", "recordings": return (.library, nil)
+            case "general": return (.general, nil)
+            case "items", "timers", "messages", "props", "timers, messages, props": return (.items, nil)
+            default: return nil
+            }
+        }
+        static let system: [Page] = [.video, .cameras, .audio, .automation, .sync, .connections, .library, .general]
+        static let show: [Page] = [.items]
     }
 
-    /// Opens on the page last shown (Video Outputs at first), or the one a "Change in Settings" link asks
+    /// Where each of Setup's old pages lives in Settings.
+    static func home(of p: UIState.EngineerPage) -> (page: Page, tab: String?) {
+        switch p {
+        case .videoOut: (.video, "Ports")
+        case .videoIn: (.cameras, nil)
+        case .audio: (.audio, nil)
+        case .midi: (.automation, "MIDI")
+        case .network: (.automation, "Network")
+        case .sync: (.sync, nil)
+        }
+    }
+    static func tabKey(_ p: Page) -> String { "settingsTab.\(p.rawValue)" }
+
+    /// Opens on the page last shown (Screens at first), or the one a "Change in Settings" link asks
     /// for; the window says Settings whatever the page.
     @AppStorage("settingsPage") private var pageName = Page.video.rawValue
+    @AppStorage("settingsTab.video") private var screensTab = "Screens"
+    @AppStorage("settingsTab.automation") private var controlTab = "MIDI"
     private var page: Page {
         get { Page(rawValue: pageName) ?? .video }
         nonmutating set { pageName = newValue.rawValue }
@@ -52,21 +96,26 @@ struct SettingsView: View {
         HStack(spacing: 0) {
             sidebar
             Rectangle().fill(Signal.line).frame(width: 1)
-            Group {
-                switch page {
-                case .video: ScreenSetupView()
-                case .cameras: CameraSettings()
-                case .audio: AudioSettings()
-                case .automation: ControlSettingsView()
-                case .connections: ConnectionsSettings()
-                case .library: LibrarySettings()
-                case .general: GeneralSettings()
-                case .macros: MacrosSettings()
-                case .items: ItemsSettings()
+            VStack(spacing: 0) {
+                if !page.tabs.isEmpty { tabBar; Hairline() }
+                Group {
+                    switch page {
+                    case .video: if screensTab == "Ports" { VideoOutPage() } else { ScreenSetupView() }
+                    case .cameras: VideoInPage()
+                    case .audio: AudioPage()
+                    case .automation: if controlTab == "Network" { NetworkPage() } else { MIDIPage() }
+                    case .sync: SyncPage()
+                    case .connections: ConnectionsSettings()
+                    case .library: LibrarySettings()
+                    case .general: GeneralSettings()
+                    case .items: ItemsSettings()
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             // The page takes what's left beside the sidebar and never pushes it off the window.
             .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Signal.bg)
             .clipped()
             .layoutPriority(1)
         }
@@ -75,12 +124,50 @@ struct SettingsView: View {
         .background(WindowTitle(title: "\(AppIdentity.name) Settings", tick: page.rawValue))
     }
 
+    /// A page's tabs, in a row across its top (Screens and Ports; MIDI and Network).
+    private var tabBar: some View {
+        let selected = Binding(get: { page == .video ? screensTab : controlTab },
+                               set: { v in if page == .video { screensTab = v } else { controlTab = v } })
+        return HStack(spacing: 4) {
+            ForEach(page.tabs, id: \.self) { t in
+                let on = selected.wrappedValue == t || (!page.tabs.contains(selected.wrappedValue) && t == page.tabs.first)
+                Button { selected.wrappedValue = t } label: {
+                    Text(t).font(Signal.sans(12, on ? .semibold : .regular))
+                        .foregroundStyle(on ? Signal.ink : Signal.inkMuted)
+                        .padding(.horizontal, 12).frame(height: 26)
+                        .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(on ? Signal.accentSoft : .clear))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer()
+            if page == .automation {
+                Button("Remote commands…") { UIState.shared.openHelp(.remote) }.buttonStyle(.link).font(Signal.sans(12))
+                    .help("Every command Companion, a Stream Deck or a script can send, and how to connect")
+            }
+        }
+        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
+    }
+
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Caps("System").padding(.horizontal, 12).padding(.top, 18).padding(.bottom, 6)
+            Caps("This Mac").padding(.horizontal, 12).padding(.top, 18).padding(.bottom, 6)
             ForEach(Page.system) { row($0) }
             Caps("Show").padding(.horizontal, 12).padding(.top, 20).padding(.bottom, 6)
             ForEach(Page.show) { row($0) }
+            // Macros have one editor, in Edit mode; this row takes the operator there.
+            Button { UIState.shared.editMacro(nil); NSApp.windows.first { $0.title == TestCopy.mainWindowTitle }?.makeKeyAndOrderFront(nil) } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "bolt").font(.system(size: 13)).frame(width: 18).foregroundStyle(Signal.inkMuted)
+                    Text("Macros").font(Signal.sans(13)).foregroundStyle(Signal.inkMuted)
+                    Spacer(minLength: 0)
+                    Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Signal.inkSubtle)
+                }
+                .padding(.horizontal, 10).padding(.vertical, 6).frame(minHeight: 30)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Macros are edited in Edit mode, Macros")
             Spacer()
         }
         .padding(.horizontal, 8)
@@ -94,7 +181,7 @@ struct SettingsView: View {
             HStack(spacing: 10) {
                 Image(systemName: p.icon).font(.system(size: 13)).frame(width: 18)
                     .foregroundStyle(on ? Signal.accent : Signal.inkMuted)
-                // A long title ("Timers, Messages, Overlays") wraps to a second line instead of being cut off.
+                // A long title ("Timers, Messages, Props") wraps to a second line instead of being cut off.
                 Text(p.title).font(Signal.sans(13, on ? .semibold : .regular)).lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(on ? Signal.ink : Signal.inkMuted)
@@ -112,12 +199,9 @@ struct SettingsView: View {
 struct OpenSettingsButton: View {
     var title: String
     var page: SettingsView.Page
-    @Environment(\.openSettings) private var openSettings
+    var tab: String? = nil
     var body: some View {
-        Button(title) {
-            UserDefaults.standard.set(page.rawValue, forKey: "settingsPage")
-            openSettings()
-        }
+        Button(title) { UIState.shared.openSettings(page, tab: tab) }
         .buttonStyle(.link).font(Signal.sans(11))
     }
 }
@@ -190,7 +274,7 @@ struct AudioSettings: View {
                 Notice(tone: .warning, title: "\(out.chosenName) isn't connected",
                        text: "The sound is playing through the Mac's default output. It moves back on its own when the device returns.")
             } else {
-                Text("Dante Virtual Soundcard's channels 1 and 2 are left and right. The Audio tab at the bottom of the main window has the same choice.")
+                Text("Dante Virtual Soundcard's channels 1 and 2 are left and right.")
                     .font(Signal.bodySm).foregroundStyle(Signal.inkSubtle)
             }
         }
@@ -206,7 +290,7 @@ struct AudioSettings: View {
                 Toggle("Follow the guide track", isOn: Binding(get: { c.guideEnabled }, set: { v in editGuide { $0.guideEnabled = v } }))
                     .toggleStyle(.switch).controlSize(.small)
             }
-            Text("A track app's guide (cue) output, routed into this Mac. \(AppIdentity.name) hears the section calls and puts up each section of the open song. When a section starts is set in Automation and Control.")
+            Text("A track app's guide (cue) output, routed into this Mac. \(AppIdentity.name) hears the section calls and puts up each section of the open song. When a section starts is set in Sync and Timecode.")
                 .font(Signal.bodySm).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
             row("Input") {
                 Picker("", selection: Binding(get: { c.guideDevice }, set: { v in editGuide { $0.guideDevice = v } })) {
@@ -480,208 +564,12 @@ struct StagePreview: View {
 
 // MARK: - Macros
 
-struct MacrosSettings: View {
-    var store = Store.shared
-    @AppStorage("macroToEdit") private var selectedKey = ""
-    @State private var search = ""
-    @State private var targeted = false
-
-    private var selected: UUID? { UUID(uuidString: selectedKey) ?? store.show.macros.first?.id }
-
-    var body: some View {
-        HSplitView {
-            list.frame(minWidth: 200, idealWidth: 230, maxWidth: 300)
-            Group {
-                if let id = selected, let i = store.show.macros.firstIndex(where: { $0.id == id }) {
-                    HStack(alignment: .top, spacing: 0) {
-                        VStack(alignment: .leading, spacing: 0) {
-                            editorHeader(store.showBinding.macros[i]).padding(.horizontal, 18).padding(.vertical, 14)
-                            Rectangle().fill(Signal.line).frame(height: 1)
-                            ScrollView { editor(store.showBinding.macros[i]).padding(18) }
-                        }
-                        .frame(minWidth: 380, maxWidth: .infinity)
-                        Rectangle().fill(Signal.line).frame(width: 1)
-                        ScrollView { addPanel(store.showBinding.macros[i]).padding(14) }.frame(width: 250)
-                    }
-                } else {
-                    Text("Make a macro with + on the left").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }
-            .frame(minWidth: 640)
-        }
-        // The window's title bar sits over the top of the page; without this the search field and the macro's name are cut off.
-        .padding(.top, 12)
-    }
-
-    // MARK: The list
-
-    private var list: some View {
-        VStack(spacing: 0) {
-            TextField("Search macros", text: $search).textFieldStyle(.roundedBorder).padding(8)
-            List(selection: Binding(get: { selected }, set: { selectedKey = $0?.uuidString ?? "" })) {
-                ForEach(store.show.macros.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }) { m in
-                    HStack(spacing: 8) {
-                        RoundedRectangle(cornerRadius: 2).fill(m.color.color).frame(width: 4, height: 26)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(m.name).lineLimit(1)
-                            Text("\(m.actions.count) step\(m.actions.count == 1 ? "" : "s")").font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    .tag(m.id)
-                }
-                .onMove { from, to in if search.isEmpty { store.editShow { $0.macros.move(fromOffsets: from, toOffset: to) } } }
-            }
-            HStack {
-                Button {
-                    let m = Macro(name: "New Macro")
-                    store.editShow { $0.macros.append(m) }
-                    selectedKey = m.id.uuidString
-                } label: { Image(systemName: "plus") }.help("New macro")
-                Button {
-                    guard let id = selected else { return }
-                    store.editShow { s in
-                        s.macros.removeAll { $0.id == id }
-                        for i in s.macroCollections.indices { s.macroCollections[i].items.removeAll { $0 == id } }
-                    }
-                    selectedKey = store.show.macros.first?.id.uuidString ?? ""
-                } label: { Image(systemName: "minus") }.disabled(selected == nil).help("Delete this macro")
-                Button {
-                    guard let m = store.show.macros.first(where: { $0.id == selected }) else { return }
-                    var c = m; c.id = UUID(); c.name = m.name + " copy"
-                    store.editShow { $0.macros.append(c) }
-                    selectedKey = c.id.uuidString
-                } label: { Image(systemName: "plus.square.on.square") }.disabled(selected == nil).help("Duplicate")
-                Spacer()
-            }
-            .buttonStyle(.borderless).padding(8)
-        }
-    }
-
-    // MARK: One macro
-
-    private func editorHeader(_ m: Binding<Macro>) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                TextField("Name", text: m.name).textFieldStyle(.roundedBorder).font(Signal.sans(15, .semibold)).frame(maxWidth: 320)
-                ColorPicker("Color", selection: Binding(get: { m.wrappedValue.color.color }, set: { m.wrappedValue.color = RGBA($0) }))
-                Spacer()
-                Button("Run now (goes live)") { Live.shared.perform(.macro(m.wrappedValue.id)) }
-            }
-            collections(m.wrappedValue.id)
-            HStack(spacing: 14) {
-                Menu {
-                    ForEach(Self.icons, id: \.self) { i in Button { m.wrappedValue.icon = i } label: { Label(i, systemImage: i) } }
-                    Divider()
-                    Button("No icon") { m.wrappedValue.icon = nil }
-                } label: {
-                    Label("Icon", systemImage: m.wrappedValue.icon ?? "bolt.fill")
-                }
-                .fixedSize()
-                .help("The icon on its button in Show mode")
-                Toggle("Stays lit while active", isOn: m.moment).toggleStyle(.checkbox)
-                    .help("Worship, Sermon, Walk-out: its button stays lit in Show mode until another moment runs.")
-            }
-            .font(Signal.sans(12))
-        }
-    }
-
-    /// Icons for Show mode's macro buttons.
-    static let icons = ["bolt.fill", "timer", "megaphone", "music.note", "music.mic", "text.book.closed", "film", "hands.sparkles",
-                        "drop", "cup.and.saucer", "door.left.hand.open", "moon", "lightbulb", "figure.wave", "person.wave.2", "exclamationmark.triangle",
-                        "heart", "sparkles", "camera", "rectangle.on.rectangle"]
-
-    private func editor(_ m: Binding<Macro>) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                Caps("Actions")
-                Text(m.wrappedValue.actions.isEmpty ? "Add actions from the list on the right, or drag a timer, prop, message or look here from the main window."
-                     : MacroTile.summary(m.wrappedValue))
-                    .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
-                ActionListEditor(actions: m.actions)
-                    .padding(8)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(targeted ? Signal.accent.opacity(0.12) : .clear))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(targeted ? Signal.accent : Signal.line, style: StrokeStyle(lineWidth: 1, dash: targeted ? [] : [4])))
-                    .dropDestination(for: SlideCommand.self) { items, _ in
-                        for item in items {
-                            m.wrappedValue.actions += item.actions
-                            if let media = item.media { m.wrappedValue.actions.append(.playMedia(media)) }
-                        }
-                        return !items.isEmpty
-                    } isTargeted: { targeted = $0 }
-            }
-        }
-    }
-
-    private func collections(_ id: UUID) -> some View {
-        HStack(spacing: 6) {
-            Text("In").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
-            if store.show.macroCollections.isEmpty {
-                Text("no collections yet").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
-            }
-            ForEach(store.show.macroCollections) { c in
-                let on = c.items.contains(id)
-                Button {
-                    store.editShow { s in
-                        guard let j = s.macroCollections.firstIndex(where: { $0.id == c.id }) else { return }
-                        if on { s.macroCollections[j].items.removeAll { $0 == id } } else { s.macroCollections[j].items.append(id) }
-                    }
-                } label: {
-                    Text(c.name).font(Signal.sans(11, .semibold))
-                        .foregroundStyle(on ? Signal.accent : Signal.inkMuted)
-                        .padding(.horizontal, 10).frame(height: 22)
-                        .background(Capsule().fill(on ? Signal.accentSoft : Signal.surfaceRaised))
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
-
-    // MARK: What can be added
-
-    private func addPanel(_ m: Binding<Macro>) -> some View {
-        let add: (Action) -> Void = { m.wrappedValue.actions.append($0) }
-        let s = store.show
-        return VStack(alignment: .leading, spacing: 12) {
-            Caps("Add action")
-            addGroup("Looks", s.looks.map { ("Look \($0.name)", Action.setLook($0.id)) }, add)
-            addGroup("Music", s.audioPlaylists.map { ("Play \($0.name)", Action.playAudioPlaylist($0.id)) }
-                     + [("Next track", .nextTrack), ("Stop music", .stopAudio)], add)
-            addGroup("Clear", [("Clear all", .clearAll), ("Clear to logo", .clearToLogo)] + Layer.allCases.map { ("Clear \($0.title.lowercased())", Action.clear($0)) }, add)
-            addGroup("Slides", [("Next slide", .next), ("Previous slide", .previous), ("Next playlist item", .nextItem), ("Previous playlist item", .previousItem)], add)
-            addGroup("Props", s.props.map { ("Prop \($0.name)", Action.toggleProp($0.id)) }, add)
-            addGroup("Timers", s.timers.flatMap { [("Start \($0.name)", Action.startTimer($0.id)), ("Reset \($0.name)", Action.resetTimer($0.id))] }, add)
-            addGroup("Media", [("Pause media", .pauseMedia), ("Resume media", .resumeMedia), ("Hide message", .hideMessage), ("Hide stage message", .hideStageMessage), ("Wait 1 second", .wait(1))], add)
-            addGroup("Other macros", s.macros.filter { $0.id != m.wrappedValue.id }.map { ($0.name, Action.macro($0.id)) }, add)
-            VStack(alignment: .leading, spacing: 4) {
-                Caps("Everything else")
-                Text("MIDI, OSC, Lightkey, network and more").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
-                AddActionMenu(add: add)
-            }
-        }
-    }
-
-    @ViewBuilder private func addGroup(_ title: String, _ items: [(String, Action)], _ add: @escaping (Action) -> Void) -> some View {
-        if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Signal.sans(11, .semibold)).foregroundStyle(Signal.inkMuted)
-                ForEach(Array(items.enumerated()), id: \.offset) { _, it in
-                    Button { add(it.1) } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: CommandChip.icon(for: it.1)).font(.system(size: 10)).foregroundStyle(Signal.accent).frame(width: 14)
-                            Text(it.0).font(Signal.sans(12)).lineLimit(1)
-                            Spacer(minLength: 0)
-                            Image(systemName: "plus").font(.system(size: 9, weight: .bold)).foregroundStyle(Signal.inkSubtle)
-                        }
-                        .padding(.horizontal, 6).frame(height: 24).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        }
-    }
+/// The icons a macro's Show mode button can carry (Edit, Macros).
+enum MacroIcons {
+    static let all = ["bolt.fill", "timer", "megaphone", "music.note", "music.mic", "text.book.closed", "film", "hands.sparkles",
+                      "drop", "cup.and.saucer", "door.left.hand.open", "moon", "lightbulb", "figure.wave", "person.wave.2", "exclamationmark.triangle",
+                      "heart", "sparkles", "camera", "rectangle.on.rectangle"]
 }
-
-// MARK: - Timers, messages, props
 
 struct ItemsSettings: View {
     var store = Store.shared

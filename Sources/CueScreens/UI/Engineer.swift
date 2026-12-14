@@ -1,82 +1,8 @@
 import SwiftUI
 import AVFoundation
 
-// Engineer mode is the patch bay: every physical and network port, what it is connected to, and
-// whether signal is there. Screens, looks and canvases are made in Programmer; here a screen gets a port.
-
-struct EngineerWorkspace: View {
-    @Bindable var ui = UIState.shared
-    var store = Store.shared
-    var deckLink = DeckLinkOutputs.shared
-
-    var body: some View {
-        HStack(spacing: 0) {
-            PageNav(title: "Setup", footnote: "App settings (library, account, connections) stay in Settings.") {
-                ForEach(UIState.EngineerPage.allCases) { p in
-                    let st = status(p)
-                    Button { ui.engineerPage = p } label: {
-                        HStack(spacing: 10) {
-                            Circle().fill(st.tone == .off ? .clear : (st.tone == .warn ? Signal.warning : Signal.success))
-                                .overlay(Circle().stroke(st.tone == .off ? Signal.lineStrong : .clear))
-                                .frame(width: 8, height: 8)
-                            Text(p.rawValue).font(Signal.sans(13, ui.engineerPage == p ? .semibold : .regular))
-                            Spacer(minLength: 4)
-                            Text(st.note).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
-                        }
-                        .foregroundStyle(ui.engineerPage == p ? Signal.accent : Signal.ink)
-                        .padding(.horizontal, 8).frame(height: 32)
-                        .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(ui.engineerPage == p ? Signal.accentSoft : .clear))
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            Group {
-                switch ui.engineerPage {
-                case .videoOut: VideoOutPage()
-                case .videoIn: VideoInPage()
-                case .audio: AudioPage()
-                case .midi: MIDIPage()
-                case .network: NetworkPage()
-                case .sync: SyncPage()
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Signal.bg)
-        }
-    }
-
-    /// Each page's dot and a word or two beside it in the menu.
-    private func status(_ p: UIState.EngineerPage) -> (note: String, tone: StatusChip.Tone) {
-        let c = store.show.control
-        switch p {
-        case .videoOut:
-            let n = store.show.screens.filter { $0.enabled && $0.output != .none }.count
-            return ("\(n) on", n > 0 ? .good : .off)
-        case .videoIn:
-            return (Broadcast.shared.enabled ? "stream on" : "inputs", Broadcast.shared.enabled ? .good : .off)
-        case .audio:
-            let out = AudioOutput.shared
-            if out.missing { return ("not connected", .warn) }
-            return (out.chosenName.lowercased().contains("dante") ? "Dante" : (out.chosenName.isEmpty ? "Mac" : "set"), .good)
-        case .midi:
-            return (c.midiEnabled ? "listening" : "off", c.midiEnabled ? .good : .off)
-        case .network:
-            let on = NetworkPage.list.filter { (ControlServices.shared.status[$0.key] ?? "").lowercased().hasPrefix("listening") || ($0.key == "Sync" && c.syncEnabled) }.count
-            return ("\(on) on", c.remotePassword.isEmpty ? .warn : (on > 0 ? .good : .off))
-        case .sync:
-            let any = c.followPlayback || c.midiSectionsEnabled || c.guideEnabled || c.vocalEnabled
-            return (any ? "following" : "off", any ? .good : .off)
-        }
-    }
-
-    private func embedded<Content: View>(eyebrow: String, title: String, subtitle: String, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PageHeader(eyebrow: "Setup", title: title, subtitle: subtitle).padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 4)
-            content().environment(\.embeddedPage, true)
-        }
-    }
-}
+// The patch bay, Settings, Screens, Ports: every physical and network port, what it is connected to, and
+// whether signal is there. Screens are made on the Screens tab beside it; here a screen gets a port.
 
 /// Words for an output target, shared by Engineer and Programmer's screen inspector.
 @MainActor
@@ -101,7 +27,6 @@ struct VideoOutPage: View {
     var store = Store.shared
     var deckLink = DeckLinkOutputs.shared
     @State private var pick: Port?
-    @State private var allSettings = false
     @State private var unpatching: ScreenConfig?
 
     enum Port: Hashable { case deck(Int), screen(UUID) }
@@ -176,8 +101,8 @@ struct VideoOutPage: View {
         HStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    PageHeader(eyebrow: "Setup", title: "Video out", subtitle: "Output ports. Changes apply immediately.") {
-                        Button("All screen settings…") { allSettings = true }
+                    PageHeader(eyebrow: "Settings", title: "Ports", subtitle: "Output ports. Changes apply immediately.") {
+                        Button("Screen settings…") { UIState.shared.openSettings(.video, tab: "Screens") }
                     }
                     HStack(spacing: 10) {
                         let sending = (deckRows + otherRows).filter { $0.status.1 == .good }.count
@@ -223,16 +148,6 @@ struct VideoOutPage: View {
             PortInspector(row: (deckRows + otherRows).first { $0.id == pick }, unpatching: $unpatching)
         }
         .onAppear { deckLink.refreshDevices() }
-        .sheet(isPresented: $allSettings) {
-            VStack(spacing: 0) {
-                HStack { PageHeader(eyebrow: "Video out", title: "All screen settings"); Button("Done") { allSettings = false }.keyboardShortcut(.defaultAction) }
-                    .padding(20)
-                Hairline()
-                ScreenSetupView().environment(\.embeddedPage, true)
-            }
-            .frame(width: 980, height: 720)
-            .background(Signal.bg)
-        }
         .confirmationDialog("Unpatch \(unpatching?.name ?? "this screen")?", isPresented: Binding(get: { unpatching != nil }, set: { if !$0 { unpatching = nil } })) {
             Button("Unpatch", role: .destructive) {
                 if let id = unpatching?.id { store.editShow { s in if let i = s.screens.firstIndex(where: { $0.id == id }) { s.screens[i].output = .none } }; OutputWindows.shared.sync() }

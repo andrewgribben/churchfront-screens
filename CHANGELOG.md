@@ -6,6 +6,24 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- Help, Remote Commands (also Help's second tab, "help remote commands", and links in Settings, Control): how to
+  connect Companion's ProPresenter module and the other ways in, with this library's ports; every text command a
+  remote can send, in the words on the buttons, with its F-key and the older words that still work; and the
+  Presentation API requests the app answers. Click a command to copy it. The self-tests run every example through
+  the command parser and every listed API request against the app, so the page never lists a word that doesn't work.
+- A remote indicator in the top bar: grey while a remote could connect, green while one is connected (Companion keeps
+  the Presentation API's status stream open) or sent a command in the last two minutes, a flash as each command
+  arrives, amber when one was refused or not understood. A click lists who is connected per service and the last
+  commands. Presentation API requests now show as last commands too.
+- Let remotes go live (Settings, Control, Network), off by default: "go live", "stream start" and a stream toggle
+  from TCP, UDP, OSC, HTTP or RossTalk are refused with a reason (TCP answers "ERR going live from a remote is off",
+  HTTP 403) until the operator turns it on. Ending the stream always works; macros and triggers set up on this Mac,
+  and the Presentation API (which never reached the stream), are unchanged. The connector reads it and can't change it.
+- Remote words that match the buttons: props <name> (prop, overlay, overlays still work), looks, macros, timers,
+  section <name> (group still works), stage message <text> (stage <text> still works). Also settings [page],
+  help [remote commands] and edit macro <name>, for remotes and the connector. The connector's get_object setting
+  remote returns the reference and the remotes' state.
+
 - From the upstream project: a shape's box can show a website (Add > Website, or Fill with > A website…, then the
   address in the inspector or the shape bar), and stage layouts have a Website item. A hidden browser draws the page
   and its picture is refreshed about once a second. The page loads only on the live screens and outputs (editors and
@@ -203,6 +221,17 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   file is ordinary video for the media layer, not a source on the video input layer.
 
 ### Changed
+- One home per setting. Settings holds everything set up per Mac, in this order: Screens (with a Ports tab, Setup's
+  patch bay), Video Inputs (Setup's Video in), Audio (Setup's Audio), Control (MIDI and Network tabs, Setup's pages),
+  Sync and Timecode, Connections, Library and Backups, General, then Timers, Messages, Props. Setup is no longer a
+  mode: Control-Command-4 ("Setup in Settings"), "setup <page>", a saved Setup mode and every old link open the
+  Settings page that holds it. The Screen Setup window is gone; the toolbar's Screens button and the screen
+  inspector's "Patch in Settings" open Settings, Screens. The audio browser's output menu and the mixer's output,
+  guide input and record input menus now name the device and open Settings, Audio (listening for the guide is still
+  switched in the mixer). The Settings window is a little wider, so the Network and Ports tables fit.
+- One macro editor, Edit mode's Macros workspace. Settings' Macros page and the macro sheet from the Macros tab are
+  gone; their links (the pencil on a macro, New macro, the Macros row in Settings) open the editor on that macro.
+
 - The Show profile can lock Messages, Timers, Stage, Props and Macros but no longer hides them: a locked tab stays
   visible, greyed, with a note saying why, so an operator can see what is on air. A profile saved with one of them
   hidden reads as locked. The Standard profile now opens Timers and Macros in Show mode.

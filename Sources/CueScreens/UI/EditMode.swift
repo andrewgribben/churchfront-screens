@@ -180,7 +180,7 @@ struct MacroDetail: View {
                     HStack(spacing: 12) {
                         ColorPicker("Color", selection: Binding(get: { macro.color.color }, set: { macro.color = RGBA($0) })).fixedSize()
                         Menu {
-                            ForEach(MacrosSettings.icons, id: \.self) { i in Button { macro.icon = i } label: { Label(i, systemImage: i) } }
+                            ForEach(MacroIcons.all, id: \.self) { i in Button { macro.icon = i } label: { Label(i, systemImage: i) } }
                         } label: { Label("Icon", systemImage: macro.icon ?? "bolt.fill") }
                         .fixedSize().help("The icon on its button in Show mode")
                     }

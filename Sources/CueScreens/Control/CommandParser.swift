@@ -1,28 +1,33 @@
 import Foundation
 
-/// Text commands, shared by TCP, UDP, RossTalk, OSC and HTTP.
+/// Text commands, shared by TCP, UDP, RossTalk, OSC and HTTP. Help, Remote Commands lists them for operators
+/// (RemoteCommands.swift); every word there is checked against this parser by the self-tests.
 ///
 ///     next | prev | previous | back
-///     go to <command or group>               (go to slide 3, go to the bridge)
+///     go to <command or section>             (go to slide 3, go to the bridge)
 ///     next item | prev item
-///     clear [all] | clear slide|media|props|messages|announcements|logo|stage
+///     clear [all] | clear slide|media|props|audio|messages|announcements|logo|stage|input
 ///     logo
 ///     bible <reference>                      (KJV slides, first one shown)
 ///     camera [name] | ndi [source]           (a live source on the video input layer; add "on media" for the media layer)
 ///     window <app>                           (another app's window on the media layer; add "on input" for the video input layer)
 ///     clear input                            (the video input layer; also "clear video input", "clear camera")
-///     look <name> (or mode)   macro <name>   prop <name> (or overlay, the old word; toggles)
+///     look <name>      (also looks, and mode, the old word)
+///     macro <name>     (also macros)
+///     props <name>     (also prop, and overlay or overlays, the old words; toggles)
 ///     message <name> key=value;key=value     (one token: message <name> <value>)
 ///     hide message | hide stage
-///     stage <text>
-/// show mode [on|off|toggle] | edit mode | show|edit|stream|setup [page] (the operator window, as in CueStack)
-///     timer start|stop|reset <name>
-///     group <name>
+///     stage message <text> | stage <text>
+///     show mode [on|off|toggle] | edit mode | show|edit|stream [page] (the operator window, as in CueStack)
+///     setup [page] | settings [page] | help [remote commands]   (Settings and Help windows)
+///     edit macro <name>                      (the macro editor, Edit mode's Macros workspace)
+///     timer start|stop|reset|restart <name>  (also timers)
+///     section <name>                         (also group, the old word)
 ///     slide <n>                              (1 based, live or focused presentation)
 ///     item <n> [slide <m>]                   (1 based, focused or first playlist)
 ///     playlist <name> item <n> [slide <m>]   (a spot in a named playlist)
 ///     media <name>                           (a media bin item)
-/// canvas <canvas> <media> (a media bin item on a canvas)
+///     canvas <canvas> <media>                (a media bin item on a canvas)
 ///     canvas <canvas> clear                  (back to the main media layer)
 ///     presentation <name> [<n>]
 ///     pause | play | resume                  (media)
@@ -32,6 +37,7 @@ import Foundation
 ///     go live | end stream | start stream | stop stream
 ///     ("stream on|off" turns Broadcast mode on or off, as before; it doesn't go live)
 ///
+/// Going live from a remote needs Settings, Control, Network, "Let remotes go live" (TextCommand.run).
 /// Case insensitive. Names match exactly first, then by prefix; a UUID
 /// matches by id.
 @MainActor
@@ -162,11 +168,12 @@ enum CommandParser {
             let (source, layer) = layerSuffix(rest)
             let input = layer.map { $0 == .videoInput } ?? (kind != "window")
             return (try? AssistantTools.mediaRef(kind + " " + source)).map { [input ? .playVideoInput($0) : .playMedia($0)] } ?? []
-        case "look", "mode":
+        // The words on the buttons (Looks, Macros, Props) work, and so do the older ones (mode, overlay).
+        case "look", "looks", "mode":
             return find(store.show.looks, rest, name: \.name, id: \.id).map { [.setLook($0.id)] } ?? []
-        case "macro":
+        case "macro", "macros":
             return find(store.show.macros, rest, name: \.name, id: \.id).map { [.macro($0.id)] } ?? []
-        case "prop", "overlay":
+        case "prop", "props", "overlay", "overlays":
             return find(store.show.props, rest, name: \.name, id: \.id).map { [.toggleProp($0.id)] } ?? []
         case "message":
             if lower == "hide" || lower == "clear" { return [.hideMessage] }
@@ -191,6 +198,11 @@ enum CommandParser {
                     }
                 }
                 return find(store.show.stageLayouts, name, name: \.name, id: \.id).map { [.setStageLayout(screen: screen, layout: $0.id)] } ?? []
+            }
+            // stage message <text>, as the Stage tab says it; stage <text> as before.
+            if words.first == "message" {
+                let text = String(rest.dropFirst("message".count)).trimmingCharacters(in: .whitespaces)
+                return text.isEmpty ? [.hideStageMessage] : [.stageMessage(text)]
             }
             return rest.isEmpty ? [.hideStageMessage] : [.stageMessage(rest)]
         case "show", "edit", "stream", "setup", "engineer", "broadcast", "operator", "programmer":
@@ -230,6 +242,10 @@ enum CommandParser {
                         case "timers", "messages": ui.editTab = .tools; ui.tool = page == "timers" ? .timers : .messages
                         case "design window", "design separate window": DesignWindow.open(); DesignWindow.popOut()
                         case "design back", "design here": DesignWindow.bringBack()
+                        case _ where page.hasPrefix("macro "):
+                            // edit macro <name>: the one macro editor, on that macro.
+                            let name = String(page.dropFirst("macro ".count))
+                            if let m = find(Store.shared.show.macros, name, name: \.name, id: \.id) { ui.editMacro(m.id) } else { ui.editMacro(nil) }
                         default:
                             // edit design [looks|themes|stage layouts|lower thirds|canvases], or one of those alone.
                             let section = page.hasPrefix("design") ? String(page.dropFirst(6)).trimmingCharacters(in: .whitespaces) : page
@@ -244,8 +260,10 @@ enum CommandParser {
                         ui.mode = .broadcast
                         if let p = UIState.BroadcastPage.allCases.first(where: { $0.rawValue.lowercased() == page }) { ui.broadcastPage = p }
                     case .engineer:
-                        ui.mode = .engineer
-                        if !page.isEmpty, let p = UIState.EngineerPage.allCases.first(where: { $0.rawValue.lowercased().hasPrefix(page) }) { ui.engineerPage = p }
+                        // Setup's pages are in Settings now: setup [video out|video in|audio|midi|network|sync] opens
+                        // the Settings page that holds it.
+                        let p = page.isEmpty ? nil : UIState.EngineerPage.allCases.first { $0.rawValue.lowercased().hasPrefix(page) }
+                        ui.openSetup(p ?? ui.engineerPage)
                     }
                 } }
                 switch mode {
@@ -263,7 +281,7 @@ enum CommandParser {
             case "toggle": return [.showMode(nil)]
             default: return []
             }
-        case "timer":
+        case "timer", "timers":
             guard let verb = words.first else { return [] }
             let name = String(rest.dropFirst(verb.count)).trimmingCharacters(in: .whitespaces)
             let timers = store.show.timers
@@ -277,7 +295,7 @@ enum CommandParser {
             case "restart": return [.resetTimer(t.id), .startTimer(t.id)]
             default: return []
             }
-        case "group":
+        case "group", "section":
             guard !rest.isEmpty else { return [] }
             return [.triggerGroup(name: groupName(rest) ?? rest)]
         case "slide":
@@ -297,6 +315,18 @@ enum CommandParser {
             return [.triggerPlaylistItem(playlist: pl.id, item: n - 1, slide: slide - 1)]
         case "presentation", "song":
             return presentation(rest)
+        case "settings", "preferences":
+            // settings [screens|ports|inputs|audio|control|midi|network|sync|connections|library|general|items]
+            let home = SettingsView.Page.named(lower) ?? (lower.isEmpty ? (page: SettingsView.Page.video, tab: nil) : nil)
+            guard let home else { return [] }
+            DispatchQueue.main.async { MainActor.assumeIsolated { UIState.shared.openSettings(home.page, tab: home.tab) } }
+            return [.wait(0)]
+        case "help":
+            // help [keys|remote commands]: the Help window on that page.
+            let tab: HelpView.Tab? = lower.isEmpty || lower == "keys" ? .keys : lower.hasPrefix("remote") || lower == "commands" ? .remote : nil
+            guard let tab else { return [] }
+            DispatchQueue.main.async { MainActor.assumeIsolated { UIState.shared.openHelp(tab) } }
+            return [.wait(0)]
         case "pause":
             return rest.isEmpty || lower == "media" ? [.pauseMedia] : []
         case "play", "resume":
@@ -412,7 +442,7 @@ enum CommandParser {
 enum TextCommand {
     /// Ways in from the network. Their commands can't put this Mac's other windows or its cameras on a screen:
     /// that would let anyone who can reach the port show the operator's mail or files to the room (security
-    /// review). The operator still can, from Setup, a macro or the assistant.
+    /// review). The operator still can, from Settings, a macro or the assistant.
     static let networkSources: Set<String> = ["TCP", "UDP", "OSC", "HTTP", "RossTalk", "Playback"]
 
     /// Puts another app's window or a camera on a layer. Judged on what a command does, not how it's
@@ -425,25 +455,54 @@ enum TextCommand {
         }
     }
 
+    /// Starts the live stream when run now: go live, stream start, or a toggle while off the air.
+    static func startsStream(_ a: Action) -> Bool {
+        if case .stream(let on) = a { return on ?? !Broadcast.shared.streaming }
+        return false
+    }
+
+    /// What a remote is told when it may not go live.
+    static let goLiveRefusal = "going live from a remote is off (Settings, Control, Network)"
+
+    /// Runs a line and says how it went: "OK", or "ERR" and why, as the TCP port answers.
+    static func reply(_ line: String, source: String) -> String {
+        switch outcome(line, source: source) {
+        case .ok: return "OK"
+        case .unknown: return "ERR unknown command"
+        case .refused(let why): return "ERR " + why
+        }
+    }
+
+    enum Outcome: Equatable { case ok, unknown, refused(String) }
+
     @discardableResult
-    static func run(_ line: String, source: String) -> Bool {
+    static func run(_ line: String, source: String) -> Bool { outcome(line, source: source) == .ok }
+
+    static func outcome(_ line: String, source: String) -> Outcome {
         let t = line.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return false }
+        guard !t.isEmpty else { return .unknown }
         let fromNetwork = networkSources.contains(source)
-        // A text mapping is the operator's own (Setup), so it may show what it was set up to show.
-        if ControlRouter.handle(.text(t), source: source) { ControlServices.shared.note(t, source: source, ok: true); return true }
+        // A text mapping is the operator's own (Settings, Control), so it may show what it was set up to show.
+        if ControlRouter.handle(.text(t), source: source) { ControlServices.shared.note(t, source: source, ok: true); return .ok }
         let actions = CommandParser.parse(t)
         if fromNetwork, actions.contains(where: capturesThisMac) {
             ControlServices.shared.note(t, source: source, ok: false)
             Live.shared.log("\(source): windows and cameras go on screen only from this Mac (or a macro set up here)")
-            return false
+            return .refused("windows and cameras go on screen only from this Mac")
+        }
+        // Going live from a remote waits for the operator's yes in Settings (off by default): one mis-pressed
+        // Stream Deck key must not put the church on air. Ending the stream always works.
+        if fromNetwork, !Store.shared.show.control.allowRemoteGoLive, actions.contains(where: startsStream) {
+            ControlServices.shared.note(t, source: source, ok: false)
+            Live.shared.log("\(source): \(goLiveRefusal)")
+            return .refused(goLiveRefusal)
         }
         ControlServices.shared.note(t, source: source, ok: !actions.isEmpty)
         guard !actions.isEmpty else {
             Live.shared.log("\(source): unknown command \"\(t)\"")
-            return false
+            return .unknown
         }
         for a in actions { Live.shared.perform(a, source: source) }
-        return true
+        return .ok
     }
 }

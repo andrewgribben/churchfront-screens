@@ -13,6 +13,7 @@ struct MainView: View {
     @Bindable var ui = UIState.shared
     var store = Store.shared
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         VStack(spacing: 0) {
@@ -24,12 +25,10 @@ struct MainView: View {
             GoLiveWarning()
             // Outputs off (Command 1 or the Outputs switch) blanks every screen: say so across the window.
             OutputsOffBanner()
-            // What runs by itself, in reach everywhere but Engineer (which is only the I/O).
-            if ui.mode != .engineer && !ui.customizingShow { ClockStrip() }
+            // What runs by itself, in reach in every mode.
+            if !ui.customizingShow { ClockStrip() }
             CustomizeShowBanner()
-            if ui.mode == .engineer {
-                EngineerWorkspace()
-            } else if ui.mode == .broadcast {
+            if ui.mode == .broadcast {
                 BroadcastWorkspace()
             } else if ui.mode == .program && ui.editTab == .design && !ui.customizingShow {
                 // Looks, themes, stage layouts, lower thirds and canvases, with their own source list.
@@ -82,6 +81,9 @@ struct MainView: View {
         .tint(Signal.accent)
         .onChange(of: store.show.screens) { OutputWindows.shared.sync() }
         .onAppear { SidebarWidth.openNarrow(); DesignWindow.shared.opener = openWindow }
+        // Settings and Help, asked for by a command, a menu or a link anywhere in the app.
+        .onChange(of: ui.settingsRequest) { openSettings() }
+        .onChange(of: ui.helpRequest) { openWindow(id: "help") }
         // Back from Design, the service and inspector columns open at the widths left before.
         .onChange(of: ui.editTab) { old, new in if old == .design && new != .design { SidebarWidth.openNarrow() } }
         .sheet(isPresented: $ui.showLyricPaste) { NewSongSheet(startOnWords: ui.newSongOnWords) }
@@ -143,6 +145,8 @@ struct Toolbar: View {
             HStack(spacing: 12) {
                 paneButtons
                 Hairline(vertical: true).frame(height: 16)
+                // Whether Companion or a Stream Deck is there, and what it last sent.
+                RemoteIndicator(compact: compact)
                 monitorsButton.showGate(.monitors, compact: true)
                 screensButton.showGate(.screensButton, compact: true)
                 outputs(label: !compact).showGate(.outputsSwitch, compact: true)
@@ -215,20 +219,19 @@ struct Toolbar: View {
     }
 
     private var screensButton: some View {
-        Button { openWindow(id: "screens") } label: {
+        Button { ui.openSettings(.video, tab: "Screens") } label: {
             HStack(spacing: 6) {
                 Image(systemName: "display.2").font(.system(size: 12))
-                // The word goes when four modes need the room; the icon and its help stay.
-                if UIState.Mode.visible.count < 4 { LabelText("Screens", size: 11) }
+                LabelText("Screens", size: 11)
                 if !hasPresentationScreen || DisplayCheck.needsLook { Circle().fill(Signal.warning).frame(width: 6, height: 6) }
             }
             .foregroundStyle(Signal.inkMuted)
         }
         .buttonStyle(.plain)
         .help(!hasPresentationScreen ? "Choose your presentation screen"
-              : !DisplayCheck.missing.isEmpty ? "Not connected: \(DisplayCheck.missing.map(\.name).joined(separator: ", ")). Click for Screen setup."
-              : !DisplayCheck.swappable.isEmpty ? "Two identical displays: check they haven't swapped. Click for Screen setup."
-              : "Screen setup")
+              : !DisplayCheck.missing.isEmpty ? "Not connected: \(DisplayCheck.missing.map(\.name).joined(separator: ", ")). Click for Settings, Screens."
+              : !DisplayCheck.swappable.isEmpty ? "Two identical displays: check they haven't swapped. Click for Settings, Screens."
+              : "Screens, in Settings")
     }
 
     private var hasPresentationScreen: Bool {

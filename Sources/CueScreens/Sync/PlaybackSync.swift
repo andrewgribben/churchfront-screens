@@ -243,7 +243,7 @@ final class PlaybackSync {
         udpSource = src
     }
 
-    /// Drops connections the access settings no longer allow (Setup changed them).
+    /// Drops connections the access settings no longer allow (Settings changed them).
     func revalidate() {
         for (id, c) in connections where c.state == .ready && !NetAccess.allows(c) {
             trusted.remove(id)

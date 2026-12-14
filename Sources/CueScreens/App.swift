@@ -34,17 +34,7 @@ struct CueScreensApp: App {
         .windowStyle(.hiddenTitleBar)
         .commands { CueScreensCommands(); EditCommands() }
 
-        Window("Screen Setup", id: "screens") {
-            ScreenSetupView()
-                .preferredColorScheme(.dark)
-                // Fill the window: with contentSize the page would otherwise sit at its ideal width, centred.
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // Same cap as the page (980 pt, ScreenSetupView): any wider and the page sits centred with empty bands.
-                // Taller is fine: more screens without scrolling.
-                .frame(minWidth: 860, maxWidth: 980, minHeight: 640)
-        }
-        .defaultSize(width: 980, height: 820)
-        .windowResizability(.contentSize)
+        // Screen setup is a page of Settings (Settings, Screens): one home for the screens and their ports.
 
         // Edit mode's Design area, moved to a window of its own for a second display.
         Window(DesignWindow.title, id: "design") {
@@ -58,12 +48,12 @@ struct CueScreensApp: App {
         Window("\(AppIdentity.name) Help", id: "help") {
             HelpView().preferredColorScheme(.dark)
         }
-        .windowResizability(.contentSize)
+        .windowResizability(.contentMinSize)
 
         Settings {
             SettingsView()
                 .preferredColorScheme(.dark)
-                .frame(minWidth: 1120, idealWidth: 1220, minHeight: 640, idealHeight: 840)   // room for the sidebar and a screen card
+                .frame(minWidth: 1240, idealWidth: 1400, minHeight: 640, idealHeight: 860)   // room for the sidebar, a page's rows and its inspector
         }
         .windowResizability(.contentMinSize)     // the stage editor and mappings want room
     }
@@ -357,8 +347,9 @@ struct CueScreensCommands: Commands {
                 .keyboardShortcut("s")
         }
         CommandGroup(replacing: .help) {
-            Button("\(AppIdentity.name) Help") { openWindow(id: "help") }
+            Button("\(AppIdentity.name) Help") { UIState.shared.helpTab = .keys; openWindow(id: "help") }
                 .keyboardShortcut("?", modifiers: [.command])
+            Button("Remote Commands") { UIState.shared.helpTab = .remote; openWindow(id: "help") }
         }
         CommandGroup(replacing: .appTermination) {
             Button("Relaunch \(AppIdentity.name)") { ScreensEngineLink.relaunch() }
@@ -460,6 +451,9 @@ struct ShowModeMenuItem: View {
             Button(m.rawValue) { ui.mode = m }
                 .keyboardShortcut(KeyEquivalent(Character(String(m.number))), modifiers: [.command, .control])
         }
+        // Setup's pages are in Settings now; its key still takes the operator there.
+        Button("Setup in Settings") { ui.openSetup(ui.engineerPage) }
+            .keyboardShortcut("4", modifiers: [.command, .control])
         Button(ui.showMode ? "Switch to Edit" : "Switch to Show") {
             Live.shared.perform(.showMode(!ui.showMode), source: "menu")
         }
@@ -483,30 +477,58 @@ struct HelpView: View {
         ("Delete", "Delete the selected slide (Command Z brings it back)"),
         ("Command F", "Search the library"),
         ("Double click the top bar", "Zoom the window, as System Settings, Desktop and Dock says"),
-        ("Control Command 1 to 4", "Show, Edit, Stream or Setup mode"),
+        ("Control Command 1 to 3", "Show, Edit or Stream mode"),
+        ("Control Command 4", "Settings, on the setup page last used (screens, inputs, audio, MIDI, network)"),
         ("Command M", "Minimize the window"),
         ("Command Comma", "Settings"),
     ]
+    /// Help's two pages: the keys an operator uses, and the commands a remote (Companion, a Stream Deck) sends.
+    enum Tab: String, CaseIterable { case keys = "Keys", remote = "Remote commands" }
+    @Bindable var ui = UIState.shared
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("\(AppIdentity.name) Help").font(Signal.sans(20, .bold))
-            Text("Ask Claude to do it for you: add \(AppIdentity.name) to the Claude app (Settings, Connections, Add to Claude), then ask it to build a Sunday, fix a slide or change a look.")
-                .font(Signal.sans(13)).fixedSize(horizontal: false, vertical: true)
-            Text("Keys").font(Signal.sans(13, .semibold)).foregroundStyle(Signal.inkMuted)
-            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {
-                ForEach(keys, id: \.0) { k in
-                    GridRow {
-                        Text(k.0).font(Signal.mono(12))
-                        Text(k.1).font(Signal.sans(12))
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                Text("\(AppIdentity.name) Help").font(Signal.sans(20, .bold))
+                Spacer()
+                Picker("", selection: $ui.helpTab) {
+                    ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
+            .padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 12)
+            Hairline()
+            switch ui.helpTab {
+            case .keys: keysPage
+            case .remote: RemoteCommandsHelp()
+            }
+        }
+        .frame(width: ui.helpTab == .keys ? 600 : 820)
+        .frame(minHeight: 520, idealHeight: 720)
+        .background(Signal.bg)
+    }
+
+    private var keysPage: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Ask Claude to do it for you: add \(AppIdentity.name) to the Claude app (Settings, Connections, Add to Claude), then ask it to build a Sunday, fix a slide or change a look.")
+                    .font(Signal.sans(13)).fixedSize(horizontal: false, vertical: true)
+                Text("Keys").font(Signal.sans(13, .semibold)).foregroundStyle(Signal.inkMuted)
+                Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {
+                    ForEach(keys, id: \.0) { k in
+                        GridRow {
+                            Text(k.0).font(Signal.mono(12))
+                            Text(k.1).font(Signal.sans(12))
+                        }
                     }
                 }
+                Text("Closed an output window? Screens, Reopen Output Windows brings it back. Closed the operator window? Window, \(AppIdentity.name) brings it back.")
+                    .font(Signal.sans(12)).foregroundStyle(Signal.inkMuted).fixedSize(horizontal: false, vertical: true)
+                Link("Churchfront support: churchfront.com", destination: URL(string: "https://churchfront.com")!)
+                    .font(Signal.sans(13, .semibold))
             }
-            Text("Closed an output window? Screens, Reopen Output Windows brings it back. Closed the operator window? Window, \(AppIdentity.name) brings it back.")
-                .font(Signal.sans(12)).foregroundStyle(Signal.inkMuted).fixedSize(horizontal: false, vertical: true)
-            Link("Churchfront support: churchfront.com", destination: URL(string: "https://churchfront.com")!)
-                .font(Signal.sans(13, .semibold))
+            .padding(24)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(24)
-        .frame(width: 560)
     }
 }

@@ -48,13 +48,13 @@ struct SetupPage<Body: View, Side: View, Trailing: View>: View {
         HStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    PageHeader(eyebrow: "Setup", title: title, subtitle: subtitle) { trailing }
+                    PageHeader(eyebrow: "Settings", title: title, subtitle: subtitle) { trailing }
                     content
                 }
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            InspectorColumn(width: 420) { inspector }
+            InspectorColumn(width: 340) { inspector }
         }
     }
 }
@@ -99,7 +99,7 @@ struct VideoInPage: View {
     }
 
     var body: some View {
-        SetupPage(title: "Video in", subtitle: "Every picture this Mac can take in: cameras, capture card inputs and NDI on the network.") {
+        SetupPage(title: "Video inputs", subtitle: "Every picture this Mac can take in: cameras, capture card inputs and NDI on the network.") {
             Button("Look again") { refresh() }
         } content: {
             group("Cameras and capture cards", note: cameras.isEmpty ? "None found" : "Found on this Mac", items: sources.filter { $0.kind != "NDI" },
@@ -571,6 +571,14 @@ struct NetworkPage: View {
             }
             KitPanel {
                 VStack(alignment: .leading, spacing: 8) {
+                    Toggle("Let remotes go live", isOn: bind(\.allowRemoteGoLive)).toggleStyle(.switch).controlSize(.small)
+                    Text("Off, a remote's \"go live\" is refused, so a mis-pressed Stream Deck key can't start the stream. Ending it always works. Macros and triggers set up here are not affected.")
+                        .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            KitPanel {
+                VStack(alignment: .leading, spacing: 8) {
                     Toggle("Accept control from other computers", isOn: bind(\.allowRemoteControl)).toggleStyle(.switch).controlSize(.small)
                     Text("Off, only apps on this Mac (Companion, a Stream Deck, Claude) can control the screens. On, so can other computers and devices on this network: list their addresses to allow only them.")
                         .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
@@ -597,8 +605,13 @@ struct NetworkPage: View {
                     .padding(.horizontal, 14).frame(height: 32)
                     .overlay(alignment: .bottom) { Hairline() }
                     ForEach(Self.list, id: \.key) { s in row(s) }
-                    Text("Every service takes the same words: next, previous, clear all, look Service, macro Sermon, slide 3, stage Two minutes. OSC uses addresses: /next, /look/Service.")
-                        .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Every service takes the same words: next, clear all, look Service, macro Walk-in, props Corner Bug, stage message Two minutes. OSC uses addresses: /next, /look/Service.")
+                            .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 8)
+                        Button("Remote commands…") { UIState.shared.openHelp(.remote) }.buttonStyle(.link).font(Signal.sans(12))
+                    }
+                    .padding(14).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         } inspector: {
@@ -748,7 +761,7 @@ struct SyncPage: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("LISTENS TO").font(Signal.sans(9, .bold)).tracking(1.2).foregroundStyle(Signal.inkSubtle)
-                    Button(from) { UIState.shared.engineerPage = page }.buttonStyle(.link).font(Signal.sans(12)).lineLimit(1)
+                    Button(from) { UIState.shared.openSetup(page) }.buttonStyle(.link).font(Signal.sans(12)).lineLimit(1)
                 }
                 .frame(width: 230, alignment: .leading)
                 StatusChip(on.wrappedValue ? (state.count > 16 ? "On" : state) : "Off", on.wrappedValue ? .good : .off)
