@@ -7,7 +7,8 @@ import AVFoundation
 /// timers, messages, overlays) sits below, on its way to its own windows.
 struct SettingsView: View {
     enum Page: String, CaseIterable, Identifiable {
-        case video, cameras, audio, automation, connections, library, general, looks, macros, items
+        // Looks and themes live in Edit mode's Design area; a saved "looks" page opens on the first page.
+        case video, cameras, audio, automation, connections, library, general, macros, items
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -18,7 +19,6 @@ struct SettingsView: View {
             case .connections: "Connections"
             case .library: "Library and Backups"
             case .general: "General"
-            case .looks: DesignWindow.title
             case .macros: "Macros"
             case .items: "Timers, Messages, Props"
             }
@@ -32,21 +32,19 @@ struct SettingsView: View {
             case .connections: "link"
             case .library: "externaldrive"
             case .general: "gearshape"
-            case .looks: "square.3.layers.3d"
             case .macros: "bolt"
             case .items: "timer"
             }
         }
         static let system: [Page] = [.video, .cameras, .audio, .automation, .connections, .library, .general]
-        static let show: [Page] = [.looks, .macros, .items]
+        static let show: [Page] = [.macros, .items]
     }
 
     /// Opens on the page last shown (Video Outputs at first), or the one a "Change in Settings" link asks
     /// for; the window says Settings whatever the page.
     @AppStorage("settingsPage") private var pageName = Page.video.rawValue
     private var page: Page {
-        // Looks, Themes and Stage is a window of its own, not a page: a saved "looks" opens on the first page.
-        get { Page(rawValue: pageName).flatMap { $0 == .looks ? nil : $0 } ?? .video }
+        get { Page(rawValue: pageName) ?? .video }
         nonmutating set { pageName = newValue.rawValue }
     }
 
@@ -63,7 +61,6 @@ struct SettingsView: View {
                 case .connections: ConnectionsSettings()
                 case .library: LibrarySettings()
                 case .general: GeneralSettings()
-                case .looks: ScreenSetupView()     // never shown: its row opens the window (see `row`)
                 case .macros: MacrosSettings()
                 case .items: ItemsSettings()
                 }
@@ -93,8 +90,7 @@ struct SettingsView: View {
 
     private func row(_ p: Page) -> some View {
         let on = page == p
-        // Looks, Themes and Stage opens its own window straight away; Settings stays on its page.
-        return Button { if p == .looks { DesignWindow.open() } else { page = p } } label: {
+        return Button { page = p } label: {
             HStack(spacing: 10) {
                 Image(systemName: p.icon).font(.system(size: 13)).frame(width: 18)
                     .foregroundStyle(on ? Signal.accent : Signal.inkMuted)
@@ -103,10 +99,6 @@ struct SettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(on ? Signal.ink : Signal.inkMuted)
                 Spacer(minLength: 0)
-                if p == .looks {
-                    Image(systemName: "arrow.up.forward.app").font(.system(size: 11)).foregroundStyle(Signal.inkSubtle)
-                        .help("Opens in its own window (Shift Command L)")
-                }
             }
             .padding(.horizontal, 10).padding(.vertical, 6).frame(minHeight: 30)
             .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(on ? Signal.accentSoft : .clear))

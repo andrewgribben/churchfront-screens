@@ -50,6 +50,7 @@ struct SlidePanel: View {
                     }
                 }
                 words(p, ps)
+                themeRow(p)
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Caps("Actions")
@@ -70,6 +71,19 @@ struct SlidePanel: View {
     }
 
     private func slide(_ id: UUID, in p: Presentation) -> Slide? { p.groups.flatMap(\.slides).first { $0.id == id } }
+
+    /// The theme the words use, with a link that opens it in Design.
+    private func themeRow(_ p: Presentation) -> some View {
+        let theme = store.theme(for: p)
+        return HStack(spacing: 8) {
+            Caps("Theme")
+            Spacer()
+            Text(theme.name).font(Signal.sans(12)).lineLimit(1)
+            Button("Edit theme") { DesignWindow.open(.themes(theme.id), from: p.id) }
+                .buttonStyle(.plain).font(Signal.sans(12)).foregroundStyle(Signal.accent)
+                .help("Open the \(theme.name) theme in Design")
+        }
+    }
 
     @ViewBuilder private func words(_ p: Presentation, _ ps: PlaySlide) -> some View {
         let sid = ps.slide.id

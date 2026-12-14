@@ -205,7 +205,9 @@ enum CommandParser {
             }
             // show mode [on|off|toggle], edit mode (named as in CueStack).
             // The modes by name, each with an optional page (the older names still work):
-            //   show [clock] | edit [slides|macros|tools|service|library|looks|canvases|clock]
+            //   show [clock|messages|timers|stage|props|macros]
+            //   edit [slides|design|macros|timers and messages|service|library|clock|timers|messages]
+            //   edit design [looks|themes|stage layouts|lower thirds|canvases|window|back]
             //   stream [on|off|live|setup] | setup [video out|video in|audio|midi|network|sync]
             let mode: UIState.Mode? = words.first == "mode" ? nil : UIState.Mode.named(head)
             if let mode {
@@ -216,15 +218,26 @@ enum CommandParser {
                     case .operate:
                         ui.mode = .operate
                         if page == "clock" || page == "schedule" { ui.clockPanel = true }
+                        // show messages|timers|stage|props|macros: that tab of the operator panel.
+                        if let t = UIState.ShowTab.named(page) { ui.showTab = t }
                     case .program:
                         ui.mode = .program
                         switch page {
-                        case "slides": ui.sidebar = .playlists; ui.inspector = .slide
-                        case "macros": ui.sidebar = .playlists; ui.bottom = .macros; ui.browserOff = false; ui.inspector = .macro
+                        case "slides": ui.sidebar = .playlists; ui.editTab = .slides
+                        case "macros": ui.sidebar = .playlists; ui.editTab = .macros
                         case "clock", "schedule": ui.sidebar = .playlists; ui.bottom = .clock; ui.browserOff = false
-                        case "tools", "screens": ui.sidebar = .playlists; ui.inspector = .tools
+                        case "tools", "screens", "timers and messages": ui.sidebar = .playlists; ui.editTab = .tools
+                        case "timers", "messages": ui.editTab = .tools; ui.tool = page == "timers" ? .timers : .messages
+                        case "design window", "design separate window": DesignWindow.open(); DesignWindow.popOut()
+                        case "design back", "design here": DesignWindow.bringBack()
                         default:
-                            if let m = UIState.SidebarMode.allCases.first(where: { $0.rawValue.lowercased() == page }) { ui.sidebar = m }
+                            // edit design [looks|themes|stage layouts|lower thirds|canvases], or one of those alone.
+                            let section = page.hasPrefix("design") ? String(page.dropFirst(6)).trimmingCharacters(in: .whitespaces) : page
+                            if page.hasPrefix("design") || DesignWindow.Pick.named(section) != nil {
+                                DesignWindow.open(DesignWindow.Pick.named(section))
+                            } else if let m = UIState.SidebarMode.allCases.first(where: { $0.rawValue.lowercased() == page }) {
+                                ui.sidebar = m; ui.editTab = .slides
+                            }
                         }
                     case .broadcast:
                         if page == "on" || page == "off" { Broadcast.shared.enabled = page == "on"; return }

@@ -17,8 +17,8 @@ struct Inspector: View {
     @AppStorage("mixerOpen") private var mixerOpen = false
 
     var body: some View {
-        // Show mode gives the whole column to a stacked multiview.
-        if ui.showMode { ShowMultiview() } else { editBody }
+        // Show mode gives the whole column to the outputs strip and the operator panel's tabs.
+        if ui.showMode { ShowOperatorPanel() } else { editBody }
     }
 
     private var editBody: some View {
@@ -47,9 +47,6 @@ struct Inspector: View {
             }
             PlayheadStrip()     // what is timed on the outputs, under the previews and above the mixer
             if mixerOpen { MixerPanel(); Hairline() }
-            if ui.showMode {
-                OperatorPanel()     // show mode runs the service from one panel, clear pinned at the top
-            } else {
             IconTabs(items: UIState.Tool.visible.map { ($0, $0.rawValue, $0.icon) }, selection: $ui.tool)
                 .background(Signal.surfaceHeader)
             GateChips(gates: UIState.Tool.allCases.map(\.gate))
@@ -68,7 +65,6 @@ struct Inspector: View {
                 }
                 .padding(.horizontal, 12).padding(.bottom, 12)
                 .disabled(ui.gate(ui.tool.gate) == .locked)   // a locked tool shows, but nothing in it changes
-            }
             }
         }
         .background(Brand.panel)

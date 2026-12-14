@@ -14,6 +14,20 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 - From the upstream project: the Figtree typeface ships with the app (SIL Open Font License 1.1, in
   Resources/Fonts with its licence; see NOTICE), so the UI, themes and graphics no longer fall back to the system
   font on a Mac without it installed.
+- Show mode has an operator panel on the right: the screens strip on top (one tile per output, "N on", a screen
+  picker), the meters, then tabs for Messages, Timers, Stage, Props and Macros. A tab with something on air carries a
+  red dot. Messages fill their blanks in place with a live preview (typed text bold, empty blanks marked) and go up
+  with one Show press, saying which screens they reach; a showing message offers Hide (F6) and Update text. Timers
+  show their kind, a progress bar, the big value, Start or Pause, Reset and +1 min, and which stage layouts show them.
+  Stage sends a stage message or a quick phrase and picks each stage screen's layout. Props list every prop with its
+  thumbnail and a Show or Hide button; Clear props (F4) always works. The connector reaches each tab with
+  "show messages|timers|stage|props|macros"; "timer add 1" now banks the minute the same way +1 min does.
+- Edit mode has a second row under the toolbar with four workspaces: Slides, Design, Macros, and Timers and messages,
+  plus "Open in separate window" (Shift-Command-L). Design holds Looks, Themes, Stage layouts, Lower thirds and
+  Canvases in one sidebar, can move to its own window and back, and marks the look on air. A presentation's theme is
+  a link in the editor header and the slide panel; following it opens the theme in Design with a Back button to the
+  presentation and a note when the theme is on air. The connector reaches these with "edit slides|design|macros|timers
+  and messages" and "edit design <section>|window|back".
 - Bible versions beyond the built-in KJV. Bible > Versions lists the versions github.com/arron-taylor/bible-versions
   publishes (read from the repository each time; today the World English Bible besides the KJV, both public domain),
   downloads one and converts it from that repository's book, chapter and verse JSON to the app's own Bible format.
@@ -189,6 +203,11 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   file is ordinary video for the media layer, not a source on the video input layer.
 
 ### Changed
+- The Show profile can lock Messages, Timers, Stage, Props and Macros but no longer hides them: a locked tab stays
+  visible, greyed, with a note saying why, so an operator can see what is on air. A profile saved with one of them
+  hidden reads as locked. The Standard profile now opens Timers and Macros in Show mode.
+- Looks and Canvases left the Edit sidebar and the Settings window for Design; the sidebar keeps Service and Library.
+  The Inspector's Macros and Tools tabs are now the Macros, and Timers and messages, workspaces.
 - The clear keys follow ProPresenter 7's layout, from Renewed Vision's public "Keyboard Shortcuts in ProPresenter"
   article: F1 Clear all, F2 Slide, F3 Media, F4 Props, F5 Audio (fades the music, new as a key), F6 Messages, F7
   Announcements, F12 Clear to logo. F5 used to clear messages and F6 cleared to the logo, so an operator dropping a

@@ -187,6 +187,7 @@ struct EditorView: View {
     @ViewBuilder private var headerIdentity: some View {
         TextField("Name", text: p.name).textFieldStyle(.plain).font(Brand.font(18, .bold)).frame(minWidth: 180, maxWidth: 280)
         if !full && !asText { summaryMenu } else { headerPickers }
+        ThemeLink(presentation: p.wrappedValue)
     }
 
     /// Type, theme and arrangement in one quiet menu, shown as a one-line summary.
@@ -1037,5 +1038,30 @@ struct AdvanceMenu: View {
         for g in presentation.groups.indices {
             for i in presentation.groups[g].slides.indices { presentation.groups[g].slides[i].autoAdvance = s }
         }
+    }
+}
+
+/// The theme a presentation's words use, as a link: one click opens it in Edit's Design area, which
+/// offers the way back to this presentation.
+struct ThemeLink: View {
+    var presentation: Presentation
+    var store = Store.shared
+
+    var body: some View {
+        let theme = store.theme(for: presentation)
+        Button { DesignWindow.open(.themes(theme.id), from: presentation.id) } label: {
+            HStack(spacing: 4) {
+                Text(theme.name).font(Signal.sans(12)).lineLimit(1)
+                Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Signal.accent)
+            }
+            .foregroundStyle(Signal.ink)
+            .padding(.horizontal, 8).frame(height: 22)
+            .background(Capsule().fill(Signal.surfaceRaised))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .help("Open the \(theme.name) theme in Design")
+        .accessibilityLabel("Theme \(theme.name). Open in Design.")
     }
 }
