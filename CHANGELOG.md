@@ -6,6 +6,10 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- Stream panel, Setup: a Recording section (Record when streaming, recording quality, the recordings folder, and a
+  link to Settings for the folder and going live by the clock) and a Remotes section (Let remotes go live, which
+  asks before turning on). They are the same settings as Settings, Library and backups, and Settings, Control,
+  Network.
 - Settings, Shortcuts: every menu command with its key. Click a key and type a new one (Command or Control with a
   letter, number or punctuation key; Escape stops). A key another command already has, or one the Mac keeps (Quit,
   Minimize, Copy and the like), is refused with the reason. Each changed key has its own reset, and Reset to
@@ -94,6 +98,10 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   "two modes and one Settings, with Stream as a panel".
 
 ### Fixed
+- The Stream panel shows its Live and Setup pages with streaming off on this Mac too, under a "Streaming is off on
+  this Mac" line with Turn on, so every option can be seen and set first. Before, it showed only Turn on Stream,
+  which hid every option on a Mac where streaming had not been turned on. Live and Setup are now tabs with the
+  accent fill and outline on the page shown.
 - A service item's Edit button in Show mode (and Edit on a slide's menu) switches to Edit mode and opens that item
   in the editor. Before, it opened the editor in place and stayed in Show, or only beeped with Edit slides locked.
 - The Show and Edit switch marks the current mode with the accent fill and outline, and no longer keeps a focus
