@@ -77,6 +77,7 @@ enum BugfixSelfTest {
             await settingsHomesAndRemotes(check)
             await oneTransitionsControl(check)
             await streamPanel(check)
+            await layoutGrammar(check)
             await recordingControls(check)
             await mediaSlides(check)
             await placedPictures(check)

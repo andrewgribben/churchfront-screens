@@ -5,6 +5,7 @@ import SwiftUI
 struct LowerThirdEditor: View {
     @Binding var design: LowerThird
     var store = Store.shared
+    @Environment(\.columnWidths) private var columns
     @State private var sample = Sample.song
     @State private var playStart: Date?
     @State private var playEnd: Date?
@@ -58,7 +59,7 @@ struct LowerThirdEditor: View {
                 }
                 .padding(16)
             }
-            .frame(width: 330)
+            .frame(width: columns.right)   // the right column's width in Show and Edit
             .background(Signal.surface)
         }
     }

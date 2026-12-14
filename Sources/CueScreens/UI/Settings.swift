@@ -100,7 +100,9 @@ struct SettingsView: View {
             sidebar
             Rectangle().fill(Signal.line).frame(width: 1)
             VStack(spacing: 0) {
-                if !page.tabs.isEmpty { tabBar; Hairline() }
+                // Every page has the same header row, so the pages start at the same height: its tabs when it
+                // has them (Screens and Ports; MIDI and Network), else empty (the page names itself below).
+                tabBar; Hairline()
                 Group {
                     switch page {
                     case .video: if screensTab == "Ports" { VideoOutPage() } else { ScreenSetupView() }
@@ -128,7 +130,8 @@ struct SettingsView: View {
         .background(WindowTitle(title: "\(AppIdentity.name) Settings", tick: page.rawValue))
     }
 
-    /// A page's tabs, in a row across its top (Screens and Ports; MIDI and Network).
+    /// A page's header row: its tabs (Screens and Ports; MIDI and Network), or empty when it has none. The
+    /// operator window's mode row has the same height and gutter (Columns).
     private var tabBar: some View {
         let selected = Binding(get: { page == .video ? screensTab : controlTab },
                                set: { v in if page == .video { screensTab = v } else { controlTab = v } })
@@ -150,7 +153,7 @@ struct SettingsView: View {
                     .help("Every command Companion, a Stream Deck or a script can send, and how to connect")
             }
         }
-        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
+        .padding(.horizontal, Columns.gutter).frame(height: Columns.rowHeight)
     }
 
     private var sidebar: some View {
@@ -175,7 +178,7 @@ struct SettingsView: View {
             Spacer()
         }
         .padding(.horizontal, 8)
-        .frame(width: 220)
+        .frame(width: Columns.leftOpening)   // the operator window's service column width
         .background(Signal.surface)
     }
 

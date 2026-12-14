@@ -56,7 +56,8 @@ enum VisualShots {
             /// A window of the app's own, found by a test on it, drawn into a PNG.
             func windowShot(_ name: String, _ which: (NSWindow) -> Bool) async {
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
-                guard let w = NSApp.windows.first(where: { $0.isVisible && which($0) }), let v = w.contentView?.superview ?? w.contentView,
+                // Visible or not: a test copy launched hidden still draws its windows off screen.
+                guard let w = NSApp.windows.first(where: { which($0) }), let v = w.contentView?.superview ?? w.contentView,
                       let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
                 v.cacheDisplay(in: v.bounds, to: rep)
                 try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent(name + ".png"))
@@ -84,6 +85,15 @@ enum VisualShots {
             for page in UIState.BroadcastPage.allCases {
                 ui.broadcastPage = page
                 await mainShot("06-stream-\(page.rawValue.lowercased())")
+            }
+            // On a narrow window the Stream panel opens over the right column instead of beside it.
+            if let w = NSApp.windows.first(where: { $0.title == TestCopy.mainWindowTitle }) {
+                ui.broadcastPage = .live
+                w.setContentSize(NSSize(width: 1280, height: 860))
+                await mainShot("07-stream-narrow-window")
+                ui.streamPanel = false
+                await mainShot("07-show-narrow-window")
+                w.setContentSize(NSSize(width: 1560, height: 940))
             }
             ui.mode = .operate
 
