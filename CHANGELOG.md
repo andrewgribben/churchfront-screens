@@ -5,6 +5,16 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 
 ## Unreleased
 
+### Fixed
+- A screen on a canvas that follows the main media layer now honours the picture's own adjust (fit, fill, stretch,
+  zoom, offsets, flips, brightness, contrast, saturation, blur). It always filled the canvas before, so a portrait
+  picture set to Fit showed whole on a screen with no canvas but cropped on one on a canvas. The adjust is laid
+  across the whole canvas, so on a canvas the screen's size the picture looks exactly as it does with no canvas, and
+  on a canvas across several screens it fits (or zooms, or moves) across all of them as one picture. Both the screen
+  windows and the frame outputs (Blackmagic, NDI, the recorder) take this path. Videos from the media layer already
+  carried their adjust and are unchanged; a video's adjust is still worked out at 16:9, so on a canvas of another
+  shape the adjusted 16:9 frame then fills the canvas, cropped.
+
 ## 0.2.0 - 2026-12-01
 
 ### Added
