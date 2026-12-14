@@ -235,7 +235,7 @@ enum CommandParser {
                         ui.mode = .operate
                         if page == "clock" || page == "schedule" { ui.clockPanel = true }
                         // show messages|timers|stage|props|macros: that tab of the operator panel.
-                        if let t = UIState.ShowTab.named(page) { ui.showTab = t }
+                        if let t = UIState.ShowTab.named(page), ui.shows(t.gate) { ui.showTab = t }
                     case .program:
                         ui.mode = .program
                         switch page {
@@ -297,6 +297,13 @@ enum CommandParser {
             case "toggle": return [.showMode(nil)]
             default: return []
             }
+        case "previews":
+            // The Outputs previews, in Show and Edit alike: which screens they show and how tall they are.
+            //   previews all | only <screen> | add <screen> | remove <screen> | bigger | smaller | reset | <points>
+            let w = words.first?.lowercased() ?? ""
+            let name = words.dropFirst().joined(separator: " ")
+            DispatchQueue.main.async { MainActor.assumeIsolated { previews(w, name) } }
+            return [.wait(0)]   // done above; a step that does nothing, so the reply isn't "unknown command"
         case "open", "reveal":
             // open live [presentation|announcement] and reveal [in library]: what Command L, Shift Command L and
             // Option Command L do (KeyMap), in the operator window.
@@ -374,6 +381,27 @@ enum CommandParser {
 
     /// True when `text` would go live (stream start, go live, a stream toggle). Parsed only for the commands
     /// that can, since parsing others has effects of its own (a Bible passage is made into slides as it's read).
+    /// previews <word> [screen]: the screens the Outputs previews show (kept between launches) or their height.
+    @MainActor static func previews(_ word: String, _ name: String) {
+        let ui = UIState.shared
+        let screens = Store.shared.show.screens.filter(\.enabled)
+        var hidden = Set((UserDefaults.standard.string(forKey: OutputPreviews.hiddenKey) ?? "").split(separator: ",").map(String.init))
+        let screen = find(screens, name, name: \.name, id: \.id)
+        switch word {
+        case "all", "every": hidden = []
+        case "only": guard let screen else { return }; hidden = Set(screens.filter { $0.id != screen.id }.map(\.id.uuidString))
+        case "add", "show": guard let screen else { return }; hidden.remove(screen.id.uuidString)
+        case "remove", "hide": guard let screen else { return }; hidden.insert(screen.id.uuidString)
+        case "bigger", "taller": ui.outputsHeight = min(900, ui.outputsHeight + 60); return
+        case "smaller", "shorter": ui.outputsHeight = max(UIState.outputsMin, ui.outputsHeight - 60); return
+        case "reset": ui.outputsHeight = UIState.outputsDefault; return
+        default:
+            guard let h = Double(word), h.isFinite else { return }
+            ui.outputsHeight = min(900, max(UIState.outputsMin, h)); return
+        }
+        UserDefaults.standard.set(hidden.sorted().joined(separator: ","), forKey: OutputPreviews.hiddenKey)
+    }
+
     static func goesLive(_ text: String) -> Bool {
         let words = text.lowercased().split(whereSeparator: \.isWhitespace)
         guard let head = words.first, ["go", "golive", "start", "toggle", "stream"].contains(head),

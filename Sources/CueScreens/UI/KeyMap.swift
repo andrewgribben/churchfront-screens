@@ -316,7 +316,7 @@ enum KeyMap {
         } else {
             if ui.mode != .program { ui.mode = .program }
             ui.editTab = .tools
-            if let t = UIState.Tool(rawValue: tab.rawValue) { ui.tool = t }
+            ui.showTab = tab
         }
     }
 }

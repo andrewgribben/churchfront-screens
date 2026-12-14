@@ -13,7 +13,8 @@ struct EditRail<Top: View>: View {
             ScrollView { top.padding(14).frame(maxWidth: .infinity, alignment: .leading) }
                 .frame(maxHeight: .infinity)
             Hairline()
-            ChangesPanel().frame(height: 260)
+            // Shorter than it was on its own: the output previews sit above this column now.
+            ChangesPanel().frame(height: 150)
         }
         .background(Signal.surface)
     }
@@ -149,7 +150,7 @@ struct MacroDetail: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Macro").font(Signal.sans(12, .semibold)).foregroundStyle(Signal.accent)
                     TextField("Name", text: $macro.name).textFieldStyle(.plain).font(Signal.title)
-                    Text(MacroTile.summary(macro)).font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).lineLimit(2)
+                    Text(MacroRow.summary(macro)).font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).lineLimit(2)
                 }
                 Spacer()
                 ByBadge(by: macro.actions.isEmpty ? nil : macro.stepsBy)

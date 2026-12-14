@@ -1,8 +1,36 @@
 import SwiftUI
 import AppKit
 
-/// The right column: where it is going, what is on each layer, and the tools.
-struct Inspector: View {
+/// The operator window's right column, one view in Show and Edit so its width and order hold across modes: the
+/// output previews, what is timed on the outputs, the mixer when open, then the tabs (Messages, Timers, Stage,
+/// Props, Macros, Sync). Edit puts only its inspector in place of the tabs: the slide in Slides and Design, the
+/// macro in Macros. Timers and messages shows the tabs, with each item's editor in place.
+struct RightColumn: View {
+    var ui = UIState.shared
+    @AppStorage("mixerOpen") private var mixerOpen = false
+    /// Room kept under the previews however far they are dragged down.
+    static let belowKeeps: CGFloat = 400
+
+    var body: some View {
+        GeometryReader { geo in
+            VStack(spacing: 0) {
+                OutputPreviews(most: max(UIState.outputsMin, Double(geo.size.height - Self.belowKeeps)))
+                PlayheadStrip()     // what is timed on the outputs, under the previews and above the mixer
+                if mixerOpen { MixerPanel(); Hairline() }
+                if ui.mode == .program && !ui.customizingShow { ProgrammerInspector() } else { ShowOperatorPanel() }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Signal.surface)
+    }
+}
+
+/// The Outputs previews: any set of screens, picked from the menu and kept between launches; one picked shows
+/// large, several share a grid. The meter stands beside them with the mixer button, and a divider under them sets
+/// their height (also kept). The same view in Show and Edit.
+struct OutputPreviews: View {
+    /// The tallest the previews may be now, so what is under them keeps its room.
+    var most: Double = 900
     @Bindable var ui = UIState.shared
     var store = Store.shared
     var live = Live.shared
@@ -11,20 +39,26 @@ struct Inspector: View {
     private var scrollerGutter: CGFloat {
         scrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
     }
-    /// The Outputs previews show one screen, picked by name, unless the operator asks for all of them.
-    @AppStorage("outputsShowAll") private var outputsShowAll = false
-    @AppStorage("outputsScreen") private var outputsScreen = ""
-    @AppStorage("mixerOpen") private var mixerOpen = false
+    /// Screens left out of the previews, by id: Show mode's old strip's setting, so its choice carries over.
+    @AppStorage(OutputPreviews.hiddenKey) private var hiddenRaw = ""
+    static let hiddenKey = "multiviewHidden"
 
-    var body: some View {
-        // Show mode gives the whole column to the outputs strip and the operator panel's tabs.
-        if ui.showMode { ShowOperatorPanel() } else { editBody }
+    private var hidden: Set<String> { Set(hiddenRaw.split(separator: ",").map(String.init)) }
+    /// How tall the pictures are at this width: the area stops there, so a grid that fills less than the height
+    /// dragged to leaves its room to what is below instead of an empty band.
+    @State private var contentHeight: CGFloat = .infinity
+
+    /// The screens the previews show, in the screen order.
+    @MainActor static func shown(hiddenRaw: String = UserDefaults.standard.string(forKey: hiddenKey) ?? "") -> [ScreenConfig] {
+        let hidden = Set(hiddenRaw.split(separator: ",").map(String.init))
+        return Store.shared.show.screens.filter { $0.enabled && !hidden.contains($0.id.uuidString) }
     }
 
-    private var editBody: some View {
+    var body: some View {
+        let height = min(min(ui.outputsHeight, max(UIState.outputsMin, most)), max(UIState.outputsMin, Double(contentHeight)))
         VStack(spacing: 0) {
             PanelHeader(title: "Outputs")   // the meter stands beside the previews now
-            // The previews' height drags, so a wide inspector can show them big.
+            // The previews' height drags, so a wide column can show them big.
             if ui.shows(.outputPreviews) {
                 // The grid's width is fixed from the space outside the scroll view, with room
                 // kept for a classic scroll bar. Letting the bar's coming and going narrow the
@@ -35,54 +69,37 @@ struct Inspector: View {
                         ScrollView {
                             outputs.padding(.leading, 16).padding(.trailing, max(4, 16 - scrollerGutter)).padding(.bottom, 8)
                                 .frame(width: max(0, geo.size.width - scrollerGutter))
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
                         }
                     }
                 }
-                    .frame(height: CGFloat(ui.outputsHeight))
+                    .frame(height: CGFloat(height))
                     .onReceive(NotificationCenter.default.publisher(for: NSScroller.preferredScrollerStyleDidChangeNotification)) { _ in
                         scrollerStyle = NSScroller.preferredScrollerStyle
                     }
                     .showGate(.outputPreviews)
-                ResizeHandle(value: $ui.outputsHeight, range: UIState.outputsMin...900, reset: UIState.outputsDefault, growsDown: true)
-            }
-            PlayheadStrip()     // what is timed on the outputs, under the previews and above the mixer
-            if mixerOpen { MixerPanel(); Hairline() }
-            IconTabs(items: UIState.Tool.visible.map { ($0, $0.rawValue, $0.icon) }, selection: $ui.tool)
-                .background(Signal.surfaceHeader)
-            GateChips(gates: UIState.Tool.allCases.map(\.gate))
-                .padding(.bottom, 12)
-            ScrollView {
-                Group {
-                    switch ui.tool {
-                    case .timers: TimersTool()
-                    case .messages: MessagesTool()
-                    case .props: PropsTool()
-                    case .macros: MacrosTool()
-                    case .stage: StageTool()
-                    case .sync: SyncTool()
-                    case .record: BroadcastTool()
-                    }
-                }
-                .padding(.horizontal, 12).padding(.bottom, 12)
-                .disabled(ui.gate(ui.tool.gate) == .locked)   // a locked tool shows, but nothing in it changes
+                // It drags from the height shown, so a window made shorter since doesn't leave a dead stretch.
+                ResizeHandle(value: Binding(get: { height }, set: { ui.outputsHeight = $0 }),
+                             range: UIState.outputsMin...max(UIState.outputsMin, min(900, most)),
+                             reset: UIState.outputsDefault, growsDown: true)
+                    .accessibilityLabel("Outputs height")
             }
         }
-        .background(Signal.surface)
     }
 
     // MARK: Outputs
 
     private var outputs: some View {
         let screens = store.show.screens.filter(\.enabled)
-        let shown = shownScreen(in: screens)
+        let shown = screens.filter { !hidden.contains($0.id.uuidString) }
         return VStack(alignment: .leading, spacing: 8) {
             if screens.count > 1 { outputsPicker(screens, shown: shown) }
             // The meter stands right beside the pictures, as tall as they are, with even gaps.
             Group {
-            if outputsShowAll {
+            if shown.count > 1 {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                     // Drag a preview onto another to reorder the screens; right-click to move one.
-                    ForEach(screens) { s in
+                    ForEach(shown) { s in
                         preview(s, uniform: true)
                             .draggable("screen:" + s.id.uuidString)
                             .dropDestination(for: String.self) { items, _ in
@@ -90,47 +107,57 @@ struct Inspector: View {
                                 ScreenOrder.move(id, before: s.id)
                                 return true
                             }
-                            .contextMenu { ScreenOrder.menu(s.id) }
+                            .contextMenu {
+                                Button("Leave out of Outputs") { toggle(s) }
+                                Divider()
+                                ScreenOrder.menu(s.id)
+                            }
                             .help("\(s.name). Drag onto another screen to reorder them, or right-click to move it.")
                     }
                 }
-            } else if let s = shown {
+            } else if let s = shown.first {
                 preview(s)
+            } else {
+                Text("Every screen is left out. Pick screens from the menu above.")
+                    .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
+                    .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
             }
             }
-            // The pictures take the width left of a fixed meter column, which sits under the grid
-            // toggle and is exactly as tall as the pictures, in one-screen and all-screens views alike.
+            // The pictures take the width left of a fixed meter column, which sits under the
+            // picker and is exactly as tall as the pictures, with one screen or several.
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .padding(.trailing, 34)
             .overlay(alignment: .topTrailing) { MeterColumn().frame(width: 24) }
         }
     }
 
-    /// The screen the single preview shows: the one picked, else the main audience screens
-    /// (a screen named Side or Main with an output), else the first audience screen with an output.
-    private func shownScreen(in screens: [ScreenConfig]) -> ScreenConfig? {
-        if let s = screens.first(where: { $0.id.uuidString == outputsScreen }) { return s }
-        let audience = screens.filter { $0.role == .audience }
-        // A screen on real outputs before a network copy of it (NDI Side Screens).
-        let physical = audience.filter { s in if case .ndi = s.output { return false }; return s.output != .none }
-        let named = physical.first { s in ["side", "main"].contains { s.name.lowercased().contains($0) } }
-            ?? audience.first { s in s.output != .none && ["side", "main"].contains { s.name.lowercased().contains($0) } }
-        return named ?? physical.first ?? audience.first { $0.output != .none } ?? audience.first ?? screens.first
+    private func toggle(_ s: ScreenConfig) {
+        var h = hidden
+        let id = s.id.uuidString
+        if h.contains(id) { h.remove(id) } else { h.insert(id) }
+        hiddenRaw = h.sorted().joined(separator: ",")
     }
 
-    private func outputsPicker(_ screens: [ScreenConfig], shown: ScreenConfig?) -> some View {
-        HStack(spacing: 4) {
-            // A menu rather than a row of buttons: the inspector is narrow, and a fourth or fifth
+    /// Picks any set of screens: tick each one in or out, or show them all. Kept between launches.
+    private func outputsPicker(_ screens: [ScreenConfig], shown: [ScreenConfig]) -> some View {
+        HStack(spacing: 8) {
+            // A menu rather than a row of buttons: the column is narrow, and a fourth or fifth
             // screen's name ran off the edge.
             Menu {
-                ForEach(screens) { s in
-                    Button { outputsScreen = s.id.uuidString; outputsShowAll = false } label: {
-                        if !outputsShowAll && s.id == shown?.id { Label(s.name, systemImage: "checkmark") } else { Text(s.name) }
+                Section("Show in Outputs") {
+                    ForEach(screens) { s in
+                        Toggle(s.name, isOn: Binding(get: { !hidden.contains(s.id.uuidString) }, set: { _ in toggle(s) }))
                     }
+                }
+                Divider()
+                Button("Show every screen") { hiddenRaw = "" }
+                if let only = shown.first, shown.count > 1 {
+                    Button("Only \(only.name)") { hiddenRaw = screens.filter { $0.id != only.id }.map(\.id.uuidString).sorted().joined(separator: ",") }
                 }
             } label: {
                 HStack(spacing: 4) {
-                    Text(outputsShowAll ? "All screens" : (shown?.name ?? "Screen"))
+                    Text(shown.count == screens.count ? "All screens" : shown.count == 1 ? shown[0].name
+                         : shown.isEmpty ? "No screens" : "\(shown.count) screens")
                         .font(Signal.sans(12, .semibold)).lineLimit(1)
                     Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
                     Spacer(minLength: 0)
@@ -141,17 +168,32 @@ struct Inspector: View {
                 .contentShape(Rectangle())
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden)
-            .help("Which screen to preview")
-            Button { outputsShowAll.toggle() } label: {
-                Image(systemName: outputsShowAll ? "rectangle" : "square.grid.2x2")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(outputsShowAll ? Signal.ink : Signal.inkMuted)
-                    .frame(width: 24, height: 22)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(outputsShowAll ? Signal.accentSoft : Signal.surfaceRaised))
-            }
-            .buttonStyle(.plain)
-            .help(outputsShowAll ? "Show one screen" : "Show every screen")
+            .help("Which screens to preview: pick any of them")
+            .accessibilityLabel("Screens in Outputs")
+            let on = screens.filter { $0.output != .none && live.showScreens }.count
+            Text(live.showScreens ? "\(on) on" : "Outputs off").font(Signal.sans(11))
+                .foregroundStyle(live.showScreens ? Signal.inkSubtle : Signal.program).fixedSize()
         }
+    }
+
+    /// On air only when this screen puts something out: one of the layers its look shows has something
+    /// up (a lower-third look ignores an empty slide), or for a stage screen, a slide is live.
+    @MainActor static func showsSomething(_ s: ScreenConfig) -> Bool {
+        let store = Store.shared, live = Live.shared
+        guard live.showScreens, s.output != .none else { return false }
+        if s.role == .stage { return live.currentSlide != nil }
+        let look = store.liveLook(for: s.id)
+        let l = look.layers
+        if l.contains(.media) {
+            if live.media != nil || (live.logo && store.show.logo != nil) { return true }
+            if let c = store.mediaCanvas(forScreen: s.id), live.canvasMedia[c.id] != nil { return true }
+        }
+        if live.bottomPicture(forScreen: s.id) != nil { return true }
+        if ShownSlide.live(look: look) != nil { return true }
+        if l.contains(.announcements), live.announcement != nil { return true }
+        if l.contains(.props), !live.props.isEmpty { return true }
+        if l.contains(.messages), live.message != nil { return true }
+        return false
     }
 
     private func preview(_ s: ScreenConfig, uniform: Bool = false) -> some View {
@@ -166,7 +208,11 @@ struct Inspector: View {
                 }
             }
                 .clipShape(RoundedRectangle(cornerRadius: 3))
-                .overlay(RoundedRectangle(cornerRadius: 3).stroke(Signal.line))
+                // A red edge while the screen puts something out.
+                .overlay {
+                    let onAir = OutputPreviews.showsSomething(s)
+                    RoundedRectangle(cornerRadius: 3).stroke(onAir ? Signal.program : Signal.line, lineWidth: onAir ? 2 : 1)
+                }
             HStack(spacing: 4) {
                 Circle().fill(s.output == .none || !live.showScreens ? Signal.inkSubtle : Signal.success).frame(width: 6, height: 6)
                 Text(s.name).font(Signal.sans(12, .semibold)).lineLimit(1)

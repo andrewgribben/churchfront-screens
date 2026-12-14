@@ -24,6 +24,24 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   in setting shortcuts ({value: {sections: {verse2: "Q"}}}); go to <section> and section <name> are unchanged.
 
 ### Changed
+- One right column in Show and Edit, drawn by the same code in the same order. At the top, the Outputs previews:
+  Edit's (one screen large, several in a 2-column grid, the meter and mixer button beside them, a drag divider for
+  their height) with Show's multi-select picker, so any set of screens can be shown; the choice and the height are
+  kept between launches, and Show's earlier choice carries over. The area stops at the pictures' bottom instead of
+  leaving an empty band, and the divider never takes the room the panel below needs. On-air screens get a red edge.
+  Then what is timed on the outputs and the mixer, then one tab bar in Show's order and style: Messages, Timers,
+  Stage, Props, Macros and Sync. In Edit the tabs also make and change things in place (New timer, New message, New
+  prop in Design, New macro; an edit button on each timer, message and prop, and Edit macro on a macro's right-click).
+  Edit's Slides and Design show the slide inspector in place of the tabs, Macros the macro editor. Sync is a tab in
+  both modes, hidden in Show mode unless the church's Show profile opens it. Remote words and the connector's live
+  tool: previews all | only <screen> | add <screen> | remove <screen> | bigger | smaller | reset | <points>, and
+  show sync. Older names still work: a request for the Record tool opens the Stream panel.
+- Changes today, under the slide and macro inspectors, is shorter (150 pt) to leave room for the previews above.
+- Removed Edit's Record tab. The Stream panel (GO LIVE) does everything it did: the stream screen, sound and channels,
+  Record and its quality, destinations with server and key, Go live and End, the ffmpeg warning and the meter; the
+  next scheduled go-live is in the Schedule strip. The connector's recording and stream tools are unchanged.
+- Removed the separate Edit tool views (timers, messages, props, macros and stage lists) and Show's old outputs strip and
+  meter bar, replaced by the shared views above.
 - One home for timers, messages and props. Settings no longer has a Timers, messages and props page. Timers and
   messages are made and changed in Edit mode's Timers and messages workspace: New timer and New message sit over each
   list, and each card's edit button opens its editor in the tools column (a timer's kind, length or time, overrun and
