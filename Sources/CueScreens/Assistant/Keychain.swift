@@ -1,12 +1,54 @@
 import Foundation
 import Security
 
+/// Whether this process is the installed app or a copy made to try something. Only the installed app's bundle id,
+/// run without a CUESCREENS_*TEST (or CUESCREENS_SNAPSHOT) setting, is the real app. Anything else (a copy built with
+/// its own bundle id, `swift run`, the self-tests) is a test copy: it never reads the real keychain entries and
+/// streams only to this Mac.
+enum TestCopy {
+    static let productionBundleID = "com.churchfront.cuescreens"
+    static let isTestCopy = isTestCopy(bundleID: Bundle.main.bundleIdentifier, environment: ProcessInfo.processInfo.environment)
+
+    /// A test copy that is an app of its own (built with BUNDLE_ID), which an operator could mistake for the real
+    /// one: its window title and top bar say what it is. Self-test runs (no bundle) don't show it.
+    static let isMarked = isTestCopy && Bundle.main.bundleIdentifier != nil
+    static let appName = "Churchfront Screens"
+    static let mainWindowTitle = isMarked ? "\(appName) (TEST COPY, streams only to this Mac)" : appName
+
+    static func isTestCopy(bundleID: String?, environment: [String: String]) -> Bool {
+        if environment.keys.contains(where: { ($0.hasPrefix("CUESCREENS_") && $0.hasSuffix("TEST")) || $0 == "CUESCREENS_SNAPSHOT" }) { return true }
+        return bundleID != productionBundleID
+    }
+}
+
 /// API keys live in the login keychain, never in the library or show.json.
 enum Keychain {
-    private static let service = "com.churchfront.cuescreens"
+    /// Every copy but the installed app keeps to its own entries and never reads this Mac's real keys: a test copy
+    /// that could read the saved stream key could go live to the real destination. A self-test run (a debug build
+    /// reading them also waits on a keychain prompt, which stopped the suite on a Mac with keys saved) and a copy
+    /// built with another bundle id are both test copies (`TestCopy`).
+    static let isTest = TestCopy.isTestCopy
+    static let productionService = TestCopy.productionBundleID
+    static let testService = "com.churchfront.cuescreens.selftest"
+    static let service = service(testCopy: isTest)
+    static func service(testCopy: Bool) -> String { testCopy ? testService : productionService }
+
+    #if DEBUG
+    /// A headless test copy (CUESCREENS_*TEST, CUESCREENS_SNAPSHOT) keeps keys in memory: it never reads the
+    /// operator's login keychain (a fresh debug build waits there on a keychain prompt nobody is at the Mac to
+    /// answer) and never writes over the running app's keys.
+    nonisolated(unsafe) private static var testKeys: [String: String]? = {
+        let env = ProcessInfo.processInfo.environment.keys
+        return env.contains { ($0.hasPrefix("CUESCREENS_") && $0.hasSuffix("TEST")) || $0 == "CUESCREENS_SNAPSHOT" } ? [:] : nil
+    }()
+    #endif
 
     static func get(_ account: String) -> String? {
+        #if DEBUG
+        if let keys = testKeys { return keys[account].flatMap { $0.isEmpty ? nil : $0 } }
+        #endif
         if let s = read(account, service: service) { return s }
+        if isTest { return nil }
         // Saved before the rename: copy it under the new name, once (the old entry stays,
         // and a key cleared later doesn't come back from it).
         let flag = "keychainMigrated." + account
@@ -32,6 +74,9 @@ enum Keychain {
     }
 
     static func set(_ account: String, _ value: String) {
+        #if DEBUG
+        if testKeys != nil { testKeys![account] = value.trimmingCharacters(in: .whitespacesAndNewlines); return }
+        #endif
         let base: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,

@@ -17,7 +17,7 @@ else
   swift build
   BIN=.build/debug/CueScreens
 fi
-APP=${APP:-"Release/Churchfront Screens.app"}   # APP=... builds a second copy to try, leaving the one in use alone
+APP=${APP:-"Release/Churchfront Screens.app"}   # APP=... builds a second copy to try, leaving the one in use alone (with BUNDLE_ID=..., below)
 # Replacing the app while it runs pulls its files out from under it: it crashes,
 # relaunches, and macOS asks for the keychain password again. Quit it first,
 # or FORCE=1 to replace it anyway. Show edits through the MCP never need a rebuild.
@@ -29,6 +29,11 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/CueScreens"   # built as the CueScreens module (kept for compatibility); the executable keeps the CueScreens name
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+# BUNDLE_ID=com.churchfront.cuescreens.<name>test makes a test copy: its own preferences, and it never reads the
+# installed app's keychain entries (so not the stream key) and streams only to this Mac (TestCopy in Keychain.swift).
+if [[ -n "$BUNDLE_ID" ]]; then
+  /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BUNDLE_ID" "$APP/Contents/Info.plist"
+fi
 # A fresh build number each build, so macOS refreshes its cached icon and info.
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(date +%Y%m%d.%H%M%S)" "$APP/Contents/Info.plist"
 [[ -f Resources/AppIcon.icns ]] && cp Resources/AppIcon.icns "$APP/Contents/Resources/"

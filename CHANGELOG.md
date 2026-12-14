@@ -5,6 +5,14 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 
 ## Unreleased
 
+### Changed
+- Test copies keep away from the installed app. A debug build, `swift run`, a self-test run or a copy built with
+  `BUNDLE_ID=... Tools/make_app.sh` reads its own keychain entries (headless runs keep keys in memory, so a suite
+  never waits on a keychain prompt), uses its own connector bridge file (`CUESCREENS_BRIDGE_FILE`, also understood by
+  `cuescreens-mcp`) and screens engine folder, and goes live only to an address on this Mac (127.0.0.1, localhost or
+  ::1). A bundled test copy says TEST COPY in its top bar and window title. `Tools/dev/run_selftests.sh` gives each
+  suite its own bridge file and engine folder.
+
 ## 0.2.0 - 2026-12-01
 
 ### Added
