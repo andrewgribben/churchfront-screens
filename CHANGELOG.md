@@ -6,6 +6,16 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- One broadcast button at the left of the top bar, in every mode: GO LIVE, LIVE and the time, REC and the time,
+  both together, or STREAM FAILED with the reason (ffmpeg's error put in words). A click opens one popover to go
+  live, end the stream, start or stop recording, or dismiss a failure; nothing changes until it's confirmed there.
+- Record when streaming (Settings, Library and Backups): going live starts a recording, and ending the stream stops
+  it. A recording already running is left alone, and one the stream started keeps going if the stream fails.
+- Recording quality, separate from the stream's: High (1080p, 20 Mbps), Standard (1080p, 12 Mbps, as before) or
+  Small (720p, 5 Mbps). The connector's broadcast tool takes `record_with_stream`, `record_quality` and
+  `record_toggle`, and its `stream_stop` after a failed stream clears the failure and stops the recording it started.
+- Quitting while recording finishes the file first, and the quit question says the stream ends and the recording is
+  saved.
 - Settings, Audio, the Record tool and Broadcast's Stream sound choose which of the input's channels the recording
   and stream take: a stereo pair (any two channels) or one or two mono channels mixed into the middle, saved with
   the device. The connector's broadcast tool takes `audio_channels` ("13-14", "mono 3", "mono 3,4"), lists each
@@ -27,6 +37,8 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   leaves the picture going with silence, and the log says why.
 
 ### Fixed
+- In a narrow window the top bar ran off both edges. The broadcast button and Settings now keep their place and only
+  the middle gives way: the layer clears drop their labels, then fold into one menu.
 - ffmpeg stopping while frames were still being sent to it (a failed stream, a lost server) could end the whole
   app with SIGPIPE. The app now ignores SIGPIPE and the stream's pipe reports the error instead, so the stream
   shows as failed and everything else keeps running.

@@ -40,6 +40,15 @@ struct BroadcastTool: View {
                 Spacer()
                 if let t = b.recordStarted, b.recording { Text(elapsed(t)).font(Signal.mono(13)).foregroundStyle(Signal.program) }
             }
+            if b.recording, b.recordingStarter == .stream {
+                Text("Started with the stream; stops when it ends.").font(Signal.sans(11)).foregroundStyle(Signal.inkMuted)
+            }
+            HStack(spacing: 6) {
+                Text("\(b.recordQuality.rawValue) quality" + (b.recordWithStream ? ", records when streaming" : ""))
+                    .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
+                Spacer(minLength: 0)
+                OpenSettingsButton(title: "Change", page: .library)
+            }
             if let u = b.recordingURL, !b.recording {
                 Button("Show the last recording") { NSWorkspace.shared.activateFileViewerSelecting([u]) }.buttonStyle(.link).font(Signal.sans(11))
             }
@@ -59,7 +68,7 @@ struct BroadcastTool: View {
             .disabled(b.streaming)
             HStack {
                 if b.streaming {
-                    PillButton(title: "End stream", active: true) { b.stopStreaming() }
+                    PillButton(title: "End stream", active: true) { b.endStream() }
                 } else if confirmLive {
                     PillButton(title: "Go live now", prominent: true) {
                         confirmLive = false
@@ -103,10 +112,17 @@ enum BroadcastTools {
             encoded and dropped, out_kbps) and audio_running (rate, seconds read, failed reads, peak dB). \
             Sound: audio picks the input; audio_channels picks which of its channels both the recording and the stream \
             take (status lists each input's channel count): a stereo pair as "13-14" (left 13, right 14) or "1,4", or \
-            mono as "mono 3" or "mono 3,4" (mixed into the middle). Saved with that input.
+            mono as "mono 3" or "mono 3,4" (mixed into the middle). Saved with that input. \
+            Recording settings (kept on this Mac): record_with_stream starts a recording whenever a stream starts and \
+            stops it when the stream ends (a recording already running is left alone); record_quality is the file's \
+            own quality, separate from the stream's: High (1080p, 20 Mbps), Standard (1080p, 12 Mbps, the default) or \
+            Small (720p, 5 Mbps). record_toggle starts or stops. stream_stop after a failed stream clears the failure \
+            and stops the recording the stream started.
             """,
         "input_schema": ["type": "object", "properties": [
-            "action": ["type": "string", "enum": ["status", "record_start", "record_stop", "stream_start", "stream_stop"]],
+            "action": ["type": "string", "enum": ["status", "record_start", "record_stop", "record_toggle", "stream_start", "stream_stop"]],
+            "record_with_stream": ["type": "boolean"],
+            "record_quality": ["type": "string", "enum": Broadcast.RecordQuality.allCases.map(\.rawValue)],
             "screen": ["type": "string"],
             "destination": ["type": "string", "enum": ["YouTube", "Facebook", "Custom RTMP"]],
             "server": ["type": "string", "description": "RTMP address, for Custom RTMP"],
@@ -141,15 +157,22 @@ enum BroadcastTools {
             guard p.left <= n, p.right <= n else { throw AssistantTools.ToolError(message: "That input has \(n) channels.") }
             b.channelPicks[id] = p
         }
+        if let v = input["record_with_stream"] as? Bool { b.recordWithStream = v }
+        if let q = input["record_quality"] as? String {
+            guard let quality = Broadcast.RecordQuality.named(q) else { throw AssistantTools.ToolError(message: "record_quality is High, Standard or Small.") }
+            guard !b.recording || quality == b.recordQuality else { throw AssistantTools.ToolError(message: "Stop recording before changing its quality.") }
+            b.recordQuality = quality
+        }
         switch input["action"] as? String ?? "status" {
         case "record_start": try b.startRecording(ask: false)
         case "record_stop": b.stopRecording()
+        case "record_toggle": if b.recording { b.stopRecording() } else { try b.startRecording(ask: false) }
         case "stream_start": try b.startStreaming()
-        case "stream_stop": b.stopStreaming()
+        case "stream_stop": b.endStream()
         default: break
         }
         var d: [String: Any] = ["screen": b.screen?.name ?? "none", "recording": b.recording, "streaming": b.streaming,
-                                "destination": b.destination.rawValue, "stream_key_saved": b.hasStreamKey,
+                                "destination": b.destinationText, "broadcast_mode": b.enabled, "stream_key_saved": b.hasStreamKey,
                                 "ffmpeg": Broadcast.ffmpeg ?? "not installed",
                                 "audio_inputs": Broadcast.audioDevices.map { d -> [String: Any] in
                                     ["name": d.localizedName, "channels": Broadcast.channelCount(d.uniqueID),
@@ -158,6 +181,13 @@ enum BroadcastTools {
         if let u = b.recordingURL { d["recording_file"] = u.path }
         if let e = b.lastError { d["error"] = e }
         if let f = b.streamFailure { d["stream_failed"] = f }
+        d["record_with_stream"] = b.recordWithStream
+        d["record_quality"] = b.recordQuality.rawValue + ": " + b.recordQuality.text
+        if b.recording {
+            d["recording_started_by"] = b.recordingStarter?.rawValue ?? "operator"
+            if let t = b.recordStarted { d["recording_for_seconds"] = Int(Date().timeIntervalSince(t)) }
+        }
+        if b.streaming, let t = b.streamStarted { d["streaming_for_seconds"] = Int(Date().timeIntervalSince(t)) }
         if b.streaming {
             var s = b.streamStats
             s["out_kbps"] = Int(b.outKbps)

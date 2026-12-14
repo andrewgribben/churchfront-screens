@@ -58,12 +58,13 @@ extension BugfixSelfTest {
         // An old stream's failure arriving late (its ffmpeg ending after a new stream started) leaves the new one.
         let b = Broadcast.shared, store = Store.shared
         let saved = (destination: b.destination, destinations: b.destinations, server: b.customServer, screen: b.screenID,
-                     audio: b.audioDeviceID, enabled: b.enabled)
+                     audio: b.audioDeviceID, enabled: b.enabled, withStream: b.recordWithStream)
         let screen = ScreenConfig(name: "Stream lifecycle test")
         store.editShow { $0.screens.append(screen) }
         b.screenID = screen.id
         b.audioDeviceID = nil
         b.enabled = false
+        b.recordWithStream = false
         if Broadcast.ffmpeg != nil {
             b.destination = .custom
             b.customServer = "rtmp://127.0.0.1:9/selftest"
@@ -74,7 +75,7 @@ extension BugfixSelfTest {
             b.streamFailed("Connection refused", generation: first)
             check("stream.oldFailureIgnored", b.streaming && b.streamFailure == nil)
             b.streamFailed("Connection refused", generation: b.currentStreamGeneration)
-            check("stream.ownFailureStops", !b.streaming && b.streamFailure == "Connection refused")
+            check("stream.ownFailureStops", !b.streaming && b.streamFailure?.hasPrefix("The stream server refused the connection.") == true)
             b.clearStreamFailure()
         }
 
@@ -98,6 +99,7 @@ extension BugfixSelfTest {
 
         b.destination = saved.destination; b.destinations = saved.destinations; b.customServer = saved.server
         b.screenID = saved.screen; b.audioDeviceID = saved.audio; b.enabled = saved.enabled
+        b.recordWithStream = saved.withStream
         store.editShow { $0.screens.removeAll { $0.id == screen.id } }
     }
 }

@@ -60,6 +60,7 @@ struct LibrarySettings: View {
                 .disabled(Broadcast.shared.recording)
                 Text("Where Record saves its .mov files. Kept on this Mac, so each Mac can record to its own drive. A folder on an external drive that isn't plugged in when recording starts is asked about, like the library.")
                     .font(.caption).foregroundStyle(.secondary)
+                RecordingOptions()
             }
 
             Section {
@@ -223,5 +224,24 @@ struct LibrarySettings: View {
             note = "Couldn't move it: \(error.localizedDescription)"
         }
         check()
+    }
+}
+
+/// Record when streaming, and the recording's quality: kept on this Mac, beside its recordings folder.
+struct RecordingOptions: View {
+    var b = Broadcast.shared
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { b.recordWithStream }, set: { b.recordWithStream = $0 })) {
+            Text("Record when streaming")
+            Text("Going live starts a recording too, and ending the stream stops it. A recording already running is left alone. If the stream drops, the recording keeps going.")
+        }
+        Picker(selection: Binding(get: { b.recordQuality }, set: { b.recordQuality = $0 })) {
+            ForEach(Broadcast.RecordQuality.allCases) { q in Text("\(q.rawValue): \(q.text)").tag(q) }
+        } label: {
+            Text("Recording quality")
+            Text(b.recordQuality.about + ". The stream has its own quality, set in Stream, Setup; this one is only the file on disk.")
+        }
+        .disabled(b.recording)
     }
 }
