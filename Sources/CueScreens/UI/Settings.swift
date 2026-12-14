@@ -712,7 +712,7 @@ struct GeneralSettings: View {
                 }
             }
             Section("Keys") {
-                Text("Right, down or space: next slide. Left or up: previous. Clear keys, as in ProPresenter 7: F1 all (the video input stays up), F2 slide, F3 media, F4 props, F5 audio, F6 messages, F7 announcements, F12 logo. Section keys, as in ProPresenter: A S D F G H Verse 1 to 6, C X Z Chorus 1 to 3, B N M Bridge 1 to 3, P Pre-Chorus, T Tag, I Intro, E Ending, O Outro. Command up and down change playlist item. Command 1 shows or hides screens.")
+                Text("Right, down or space: next slide. Left or up: previous. Clear keys, as in ProPresenter 7: F1 all (the video input stays up), F2 slide, F3 media, F4 props, F5 audio, F6 messages, F7 announcements, F12 logo. Section keys, as in ProPresenter: A S D F G H Verse 1 to 6, C X Z Chorus 1 to 3, B N M Bridge 1 to 3, P Pre-Chorus, T Tag, I Intro, E Ending, O Outro. Command up and down change playlist item. Menu keys, as in ProPresenter 7: Control S Show mode, Control E Edit mode, Command 1 shows or hides screens, Command L opens what is live, Shift Command N a new slide. Help lists every key.")
                     .foregroundStyle(.secondary)
             }
         }

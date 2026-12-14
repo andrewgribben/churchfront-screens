@@ -210,7 +210,8 @@ final class UIState {
             default: nil
             }
         }
-        /// Control-Command and this number switches to it, whether or not Stream is showing.
+        /// Control-Command and this number switches to it, whether or not Stream is showing. Show and Edit also
+        /// have ProPresenter's Control-S and Control-E (KeyMap).
         var number: Int { switch self { case .operate: 1; case .program: 2; case .broadcast: 3; case .engineer: 4 } }
         var id: String { rawValue }
         /// Stream shows only on a Mac that encodes the stream (Settings, Video Inputs). Setup is no longer a mode:
@@ -226,8 +227,8 @@ final class UIState {
         }
         var help: String {
             switch self {
-            case .operate: "Show: run the service (Control-Command-1)"
-            case .program: "Edit: slides, macros, looks and canvases (Control-Command-2)"
+            case .operate: "Show: run the service (Control-S)"
+            case .program: "Edit: slides, macros, looks and canvases (Control-E)"
             case .broadcast: "Stream: the live stream from this Mac (Control-Command-3)"
             case .engineer: "Setup: video, audio, MIDI and network, in Settings (Control-Command-4)"
             }

@@ -21,6 +21,8 @@ import Foundation
 ///     show mode [on|off|toggle] | edit mode | show|edit|stream [page] (the operator window, as in CueStack)
 ///     setup [page] | settings [page] | help [remote commands]   (Settings and Help windows)
 ///     edit macro <name>                      (the macro editor, Edit mode's Macros workspace)
+///     open live [presentation|announcement]  (open what is live in the slide grid, as Command L)
+///     reveal [in library]                    (the open presentation in the Library, as Option Command L)
 ///     timer start|stop|reset|restart <name>  (also timers)
 ///     section <name>                         (also group, the old word)
 ///     slide <n>                              (1 based, live or focused presentation)
@@ -281,6 +283,19 @@ enum CommandParser {
             case "toggle": return [.showMode(nil)]
             default: return []
             }
+        case "open", "reveal":
+            // open live [presentation|announcement] and reveal [in library]: what Command L, Shift Command L and
+            // Option Command L do (KeyMap), in the operator window.
+            let c: KeyMap.Command?
+            switch (head, lower) {
+            case ("open", "live"), ("open", "live presentation"): c = .showLivePresentation
+            case ("open", "live announcement"): c = .showLiveAnnouncement
+            case ("reveal", ""), ("reveal", "in library"): c = .revealInLibrary
+            default: c = nil
+            }
+            guard let c else { return [] }
+            DispatchQueue.main.async { MainActor.assumeIsolated { KeyMap.perform(c) } }
+            return [.wait(0)]   // done above; a step that does nothing, so the reply isn't "unknown command"
         case "timer", "timers":
             guard let verb = words.first else { return [] }
             let name = String(rest.dropFirst(verb.count)).trimmingCharacters(in: .whitespaces)
