@@ -73,7 +73,7 @@ struct HMeter: View {
 
     private func channel(_ name: String, _ db: Float) -> some View {
         HStack(spacing: 4) {
-            Text(name).font(Signal.mono(8)).foregroundStyle(Signal.inkSubtle).frame(width: 7)
+            Text(name).font(Signal.sans(8)).foregroundStyle(Signal.inkSubtle).frame(width: 7)
             GeometryReader { g in
                 let segs = max(12, Int(g.size.width / 5))
                 let lit = Int(((Double(db) + 60) / 60 * Double(segs)).rounded(.down))

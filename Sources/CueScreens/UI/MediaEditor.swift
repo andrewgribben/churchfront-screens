@@ -55,7 +55,7 @@ struct MediaEditorSheet: View {
                     media = m
                     dismiss()
                 }
-                .keyboardShortcut(.defaultAction)
+                .keyboardShortcut(.defaultAction).buttonStyle(.signalPrimary)
             }
         }
         .padding(20)
@@ -108,10 +108,10 @@ struct MediaEditorSheet: View {
                 Button("Set in here") { draft.inPoint = preview.time; if let o = draft.outPoint, o <= draft.inPoint { draft.outPoint = nil } }
                 Button("Set out here") { if preview.time > draft.inPoint + 0.1 { draft.outPoint = preview.time } }
                 Text("Plays " + time(draft.inPoint) + " to " + time(draft.outPoint ?? preview.duration))
-                    .font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle)
+                    .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
                 Spacer()
                 if draft.inPoint > 0.01 || draft.outPoint != nil {
-                    Button("Clear trim") { draft.inPoint = 0; draft.outPoint = nil }.buttonStyle(.link)
+                    Button("Clear trim") { draft.inPoint = 0; draft.outPoint = nil }.buttonStyle(.signalLink)
                 }
             }
             .font(Signal.sans(11))
@@ -134,7 +134,7 @@ struct MediaEditorSheet: View {
                 Toggle("Flip across", isOn: $draft.flipH).toggleStyle(.checkbox)
                 Toggle("Flip upside down", isOn: $draft.flipV).toggleStyle(.checkbox)
                 Spacer()
-                Button("Centre") { draft.offsetX = 0; draft.offsetY = 0; draft.zoom = 1 }.buttonStyle(.link)
+                Button("Centre") { draft.offsetX = 0; draft.offsetY = 0; draft.zoom = 1 }.buttonStyle(.signalLink)
             }
             .font(Signal.sans(11))
         }

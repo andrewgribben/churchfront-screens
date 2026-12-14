@@ -12,11 +12,11 @@ struct ActionListEditor: View {
                     VStack {
                         Button { if i > 0 { actions.swapAt(i, i - 1) } } label: { Image(systemName: "chevron.up") }
                         Button { if i < actions.count - 1 { actions.swapAt(i, i + 1) } } label: { Image(systemName: "chevron.down") }
-                    }.buttonStyle(.borderless).font(.system(size: 9))
+                    }.buttonStyle(.signalQuiet).font(.system(size: 9))
                     Button(role: .destructive) { actions.remove(at: i) } label: { Image(systemName: "minus.circle") }
-                        .buttonStyle(.borderless)
+                        .buttonStyle(.signalQuiet)
                 }
-                .padding(8).background(RoundedRectangle(cornerRadius: 6).fill(Brand.raised))
+                .padding(8).background(RoundedRectangle(cornerRadius: 6).fill(Signal.surfaceRaised))
             }
             AddActionMenu { actions.append($0) }
         }
@@ -94,8 +94,8 @@ struct ActionEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(action.title).font(Brand.font(12, .semibold)).lineLimit(1)
-            fields.font(Brand.font(11)).textFieldStyle(.roundedBorder)
+            Text(action.title).font(Signal.sans(12, .semibold)).lineLimit(1)
+            fields.font(Signal.sans(11)).textFieldStyle(.roundedBorder)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -182,7 +182,7 @@ struct ActionEditor: View {
             onOffToggle(on, start: "Go live", stop: "End") { action = .stream($0) }
             if on != false {
                 Text("Goes live with no question asked, to the destinations set in the Record tab or Stream setup.")
-                    .foregroundStyle(Brand.dim).fixedSize(horizontal: false, vertical: true)
+                    .foregroundStyle(Signal.inkMuted).fixedSize(horizontal: false, vertical: true)
             }
         case .wait(let s):
             HStack {
@@ -256,7 +256,7 @@ struct ActionEditor: View {
 
     private func intField(_ label: String, _ v: Int, set: @escaping (Int) -> Void) -> some View {
         HStack(spacing: 3) {
-            Text(label).foregroundStyle(Brand.dim)
+            Text(label).foregroundStyle(Signal.inkMuted)
             TextField("", value: Binding(get: { v }, set: set), format: .number).frame(width: 56)
         }
     }

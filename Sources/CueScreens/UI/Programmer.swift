@@ -66,7 +66,7 @@ struct MacroDrawer: View {
                 Text("Drag onto a slide. Click to edit.").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
                 TextField("Find a macro", text: $search).textFieldStyle(.roundedBorder).frame(width: 170)
                 Button { newMacro() } label: { Label("New macro", systemImage: "plus") }
-                    .buttonStyle(.borderless).font(Signal.sans(12, .semibold))
+                    .buttonStyle(.signalQuiet).font(Signal.sans(12, .semibold))
             }
             .padding(.horizontal, 16).frame(height: 40)
             Hairline()
@@ -174,7 +174,7 @@ struct LooksPage: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(l.name).font(Signal.sans(13, .bold)).foregroundStyle(ui.lookCell?.look == l.id ? Signal.accent : Signal.ink)
                                     if l.id == store.currentLook.id { StatusChip("Live", .live) }
-                                    else { Button("Take live") { live.perform(.setLook(l.id)) }.buttonStyle(.borderless).font(Signal.sans(11)) }
+                                    else { Button("Take live") { live.perform(.setLook(l.id)) }.buttonStyle(.signalQuiet).font(Signal.sans(11)) }
                                 }
                                 .frame(width: 120, alignment: .leading)
                                 ForEach(screens) { s in cell(l, s) }
@@ -287,7 +287,7 @@ struct LookPicture: View {
                 }
             }
             if look.layers.isEmpty {
-                Text("NOTHING").font(Signal.sans(9, .bold)).tracking(1).foregroundStyle(Signal.lineStrong)
+                Text("Nothing").font(Signal.caption).foregroundStyle(Signal.lineStrong)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: Signal.rSM))
@@ -378,7 +378,7 @@ struct LookCellInspector: View {
     /// "Open": the theme, lower third or stage layout this cell uses, in the Design source list.
     private func openLink(_ pick: DesignWindow.Pick) -> some View {
         Button("Open") { DesignWindow.shared.pick = pick.resolved }
-            .buttonStyle(.plain).font(Signal.sans(12)).foregroundStyle(Signal.accent).fixedSize()
+            .buttonStyle(.signalLink).font(Signal.sans(12)).fixedSize()
             .help("Open it in Design")
     }
 
@@ -589,7 +589,7 @@ struct CanvasScreenInspector: View {
                         Text(EngineerText.output(s.output)).font(Signal.sans(12)).lineLimit(2)
                     }
                     Button("Patch in Settings") { ui.openSettings(.video, tab: "Ports") }
-                        .buttonStyle(.borderless).font(Signal.sans(12))
+                        .buttonStyle(.signalQuiet).font(Signal.sans(12))
                 }
                 .padding(12)
                 .background(RoundedRectangle(cornerRadius: Signal.rMD).fill(Signal.surfaceRaised))

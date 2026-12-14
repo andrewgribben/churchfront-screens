@@ -58,22 +58,22 @@ struct NewSongSheet: View {
         let library = SongSearch.inLibrary(query, within: true)
         let blank = query.trimmingCharacters(in: .whitespaces).isEmpty
         return VStack(alignment: .leading, spacing: 12) {
-            Text("Add a song").font(Brand.font(18, .bold))
+            Text("Add a song").font(Signal.sans(18, .bold))
             Text("Search for the song first. You'll check how it splits into slides before it's added.")
-                .font(Brand.font(12)).foregroundStyle(Brand.dim)
+                .font(Signal.sans(12)).foregroundStyle(Signal.inkMuted)
             HStack(spacing: 8) {
                 HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(Brand.dim)
+                    Image(systemName: "magnifyingglass").foregroundStyle(Signal.inkMuted)
                     TextField("Search for a song by title or artist", text: $query)
-                        .textFieldStyle(.plain).font(Brand.font(15))
+                        .textFieldStyle(.plain).font(Signal.sans(15))
                         .focused($searchFocused)
                         .onSubmit(search)
                 }
                 .padding(.horizontal, 10).padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Brand.raised))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(searchFocused ? Brand.refresh : Brand.line))
+                .background(RoundedRectangle(cornerRadius: 8).fill(Signal.surfaceRaised))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(searchFocused ? Signal.accent : Signal.line))
                 Button("Search", action: search)
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(.defaultAction).buttonStyle(.signalPrimary)
                     .disabled(searching || blank)
                     .help("Looks the words up on LRCLIB, a free open lyrics database. Project them under your church's CCLI licence.")
             }
@@ -81,12 +81,12 @@ struct NewSongSheet: View {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text(searching ? "Searching LRCLIB for \u{201C}\(query.trimmingCharacters(in: .whitespaces))\u{201D}\u{2026}" : "Loading the words\u{2026}")
-                        .font(Brand.font(12)).foregroundStyle(Brand.dim)
+                        .font(Signal.sans(12)).foregroundStyle(Signal.inkMuted)
                 }
             } else if !status.isEmpty {
                 Label(status, systemImage: statusIsProblem ? "exclamationmark.triangle.fill" : "info.circle")
-                    .font(Brand.font(12, statusIsProblem ? .semibold : .regular))
-                    .foregroundStyle(statusIsProblem ? Color.orange : Brand.dim)
+                    .font(Signal.sans(12, statusIsProblem ? .semibold : .regular))
+                    .foregroundStyle(statusIsProblem ? Color.orange : Signal.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if !library.isEmpty {
@@ -94,9 +94,9 @@ struct NewSongSheet: View {
                     Caps("In your library")
                     ForEach(library) { p in
                         HStack {
-                            Image(systemName: "music.note.list").foregroundStyle(Brand.refresh)
-                            Text(p.name).font(Brand.font(13, .semibold))
-                            if !p.ccli.author.isEmpty { Text(p.ccli.author).font(Brand.font(12)).foregroundStyle(Brand.dim) }
+                            Image(systemName: "music.note.list").foregroundStyle(Signal.accent)
+                            Text(p.name).font(Signal.sans(13, .semibold))
+                            if !p.ccli.author.isEmpty { Text(p.ccli.author).font(Signal.sans(12)).foregroundStyle(Signal.inkMuted) }
                             Spacer()
                             Button("Open") { open(p) }
                         }
@@ -116,7 +116,7 @@ struct NewSongSheet: View {
             }
             Divider()
             HStack(spacing: 10) {
-                Text("Have the words already?").font(Brand.font(12)).foregroundStyle(Brand.dim)
+                Text("Have the words already?").font(Signal.sans(12)).foregroundStyle(Signal.inkMuted)
                 Button("Paste lyrics") { startWords(.paste) }
                 Button("Type it in") { startWords(.type) }
                 Spacer()
@@ -133,24 +133,24 @@ struct NewSongSheet: View {
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(m.title).font(Brand.font(13, .semibold))
-                        if !m.artist.isEmpty { Text(m.artist).font(Brand.font(12)).foregroundStyle(Brand.grey) }
+                        Text(m.title).font(Signal.sans(13, .semibold))
+                        if !m.artist.isEmpty { Text(m.artist).font(Signal.sans(12)).foregroundStyle(Signal.ink) }
                     }
                     if !preview.isEmpty {
-                        Text(preview).font(Brand.font(11)).foregroundStyle(Brand.dim).lineLimit(2)
+                        Text(preview).font(Signal.sans(11)).foregroundStyle(Signal.inkMuted).lineLimit(2)
                     }
                     // The album only when it says something the title doesn't (a single is often named after it).
                     Text([m.album, m.source].filter { !$0.isEmpty && !SongSearch.loose($0).hasPrefix(SongSearch.loose(m.title)) }
                         .joined(separator: " · "))
-                        .font(Brand.font(10)).foregroundStyle(Brand.dim)
+                        .font(Signal.sans(10)).foregroundStyle(Signal.inkMuted)
                 }
                 Spacer()
                 if loadingID == m.id { ProgressView().controlSize(.small) }
-                else { Image(systemName: "chevron.right").foregroundStyle(Brand.dim) }
+                else { Image(systemName: "chevron.right").foregroundStyle(Signal.inkMuted) }
             }
             .padding(8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Brand.raised))
+            .background(RoundedRectangle(cornerRadius: 6).fill(Signal.surfaceRaised))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -234,12 +234,12 @@ struct NewSongSheet: View {
                 Button { step = .search } label: { Label("Back to search", systemImage: "chevron.left") }
                 Spacer()
             }
-            Text(heading).font(Brand.font(18, .bold))
+            Text(heading).font(Signal.sans(18, .bold))
             if let m = picked {
                 Text("Words from \(m.source): \(m.title)\(m.artist.isEmpty ? "" : " by \(m.artist)"). Project them under your church's CCLI licence.")
-                    .font(Brand.font(12)).foregroundStyle(Brand.dim)
+                    .font(Signal.sans(12)).foregroundStyle(Signal.inkMuted)
             }
-            Text(hint).font(Brand.font(12)).foregroundStyle(Brand.dim).fixedSize(horizontal: false, vertical: true)
+            Text(hint).font(Signal.sans(12)).foregroundStyle(Signal.inkMuted).fixedSize(horizontal: false, vertical: true)
             HStack {
                 TextField("Song title", text: $name).textFieldStyle(.roundedBorder)
                 TextField("Artist or author", text: $author).textFieldStyle(.roundedBorder).frame(width: 240)
@@ -247,8 +247,8 @@ struct NewSongSheet: View {
             }
             if let have = existing.first {
                 HStack {
-                    Image(systemName: "music.note.list").foregroundStyle(Brand.refresh)
-                    Text("\(have.name) is already in your library.").font(Brand.font(12, .semibold))
+                    Image(systemName: "music.note.list").foregroundStyle(Signal.accent)
+                    Text("\(have.name) is already in your library.").font(Signal.sans(12, .semibold))
                     Button("Open it") { open(have) }
                     Spacer()
                 }
@@ -257,7 +257,7 @@ struct NewSongSheet: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Caps("Words")
                     TextEditor(text: $text).font(.custom("Figtree", size: 14)).frame(minHeight: 340)
-                        .scrollContentBackground(.hidden).padding(6).background(RoundedRectangle(cornerRadius: 6).fill(Brand.raised))
+                        .scrollContentBackground(.hidden).padding(6).background(RoundedRectangle(cornerRadius: 6).fill(Signal.surfaceRaised))
                     Button("Write the sections into the words") { text = shaped.text }
                         .disabled(empty || shaped.text == text)
                         .help("Puts the section names and slide breaks into the words, to rename a section or move a line before adding the song.")
@@ -265,23 +265,23 @@ struct NewSongSheet: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Caps("Slides")
                     if !song.groups.isEmpty {
-                        Text(SongShaper.order(song).joined(separator: ", ")).font(Brand.font(11)).foregroundStyle(Brand.dim)
+                        Text(SongShaper.order(song).joined(separator: ", ")).font(Signal.sans(11)).foregroundStyle(Signal.inkMuted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     ScrollView {
                         VStack(alignment: .leading, spacing: 8) {
                             if song.groups.isEmpty {
-                                Text("The slides show here as you add words.").font(Brand.font(11)).foregroundStyle(Brand.dim)
+                                Text("The slides show here as you add words.").font(Signal.sans(11)).foregroundStyle(Signal.inkMuted)
                             }
                             ForEach(song.groups) { g in
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack(spacing: 6) {
                                         Circle().fill(g.color.color).frame(width: 8, height: 8)
-                                        Text(g.name).font(Brand.font(12, .semibold))
+                                        Text(g.name).font(Signal.sans(12, .semibold))
                                     }
                                     ForEach(g.slides) { s in
-                                        Text(s.plainText).font(Brand.font(11)).frame(maxWidth: .infinity, alignment: .leading)
-                                            .padding(6).background(RoundedRectangle(cornerRadius: 4).fill(Brand.raised))
+                                        Text(s.plainText).font(Signal.sans(11)).frame(maxWidth: .infinity, alignment: .leading)
+                                            .padding(6).background(RoundedRectangle(cornerRadius: 4).fill(Signal.surfaceRaised))
                                     }
                                 }
                             }
@@ -295,11 +295,11 @@ struct NewSongSheet: View {
                     ForEach(2...6, id: \.self) { Text("\($0)").tag($0) }
                     Text("As written").tag(99)
                 }.frame(width: 240)
-                Text("\(song.groups.count) sections, \(song.groups.reduce(0) { $0 + $1.slides.count }) slides").font(Brand.font(12)).foregroundStyle(Brand.dim)
+                Text("\(song.groups.count) sections, \(song.groups.reduce(0) { $0 + $1.slides.count }) slides").font(Signal.sans(12)).foregroundStyle(Signal.inkMuted)
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(existing.isEmpty ? "Add song" : "Add another copy") { create(shaped) }
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(.defaultAction).buttonStyle(.signalPrimary)
                     .disabled(empty)
             }
         }

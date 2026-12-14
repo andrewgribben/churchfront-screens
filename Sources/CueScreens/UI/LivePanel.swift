@@ -9,20 +9,20 @@ struct TimersTool: View {
         VStack(spacing: 8) {
             // Clock
             HStack {
-                Text("Clock").font(Brand.font(12, .semibold)).foregroundStyle(Brand.dim)
+                Text("Clock").font(Signal.sans(12, .semibold)).foregroundStyle(Signal.inkMuted)
                 Spacer()
-                Text(StageItemView.clock("h:mm:ss").string(from: live.now)).font(Brand.font(20, .bold).monospacedDigit())
+                Text(StageItemView.clock("h:mm:ss").string(from: live.now)).font(Signal.sans(20, .bold).monospacedDigit())
             }
-            .padding(10).background(RoundedRectangle(cornerRadius: 6).fill(Brand.raised))
+            .padding(10).background(RoundedRectangle(cornerRadius: 6).fill(Signal.surfaceRaised))
             ForEach(store.show.timers) { t in
                 let v = live.timerValue(t.id)
                 let running = live.timers[t.id]?.running ?? false
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text(t.name).font(Brand.font(12, .semibold)).foregroundStyle(Brand.dim)
+                        Text(t.name).font(Signal.sans(12, .semibold)).foregroundStyle(Signal.inkMuted)
                         Spacer()
-                        Text(Live.format(seconds: v)).font(Brand.font(22, .bold).monospacedDigit())
-                            .foregroundStyle(v < 0 ? Color.red : Brand.grey)
+                        Text(Live.format(seconds: v)).font(Signal.sans(22, .bold).monospacedDigit())
+                            .foregroundStyle(v < 0 ? Color.red : Signal.ink)
                     }
                     HStack(spacing: 6) {
                         PillButton(title: running ? "Stop" : "Start", active: running) {
@@ -33,10 +33,10 @@ struct TimersTool: View {
                             .help("Put this timer back to its starting time")
                         Spacer()
                         Text(t.kind == .elapsed ? "Elapsed" : (t.kind == .countdown ? "Countdown" : "To time"))
-                            .font(Brand.font(10)).foregroundStyle(Brand.dim)
+                            .font(Signal.sans(10)).foregroundStyle(Signal.inkMuted)
                     }
                 }
-                .padding(10).background(RoundedRectangle(cornerRadius: 6).fill(Brand.raised))
+                .padding(10).background(RoundedRectangle(cornerRadius: 6).fill(Signal.surfaceRaised))
                 .slideCommand(SlideCommand(title: "Start \(t.name)", actions: [.startTimer(t.id)]))
             }
             if !store.show.timers.isEmpty { dragHint }
@@ -60,13 +60,13 @@ struct MessagesTool: View {
             ForEach(store.show.messages) { m in
                 let showing = live.message?.id == m.id
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(m.name).font(Brand.font(12, .semibold))
+                    Text(m.name).font(Signal.sans(12, .semibold))
                     ForEach(m.tokens, id: \.self) { tok in
                         TextField(tok, text: Binding(get: { values[m.id]?[tok] ?? m.start(tok) },
                                                      set: { values[m.id, default: [:]][tok] = $0 }))
                             .textFieldStyle(.roundedBorder)
                     }
-                    Text(m.render(values[m.id] ?? [:])).font(Brand.font(11)).foregroundStyle(Brand.dim)
+                    Text(m.render(values[m.id] ?? [:])).font(Signal.sans(11)).foregroundStyle(Signal.inkMuted)
                     HStack {
                         PillButton(title: showing ? "Update" : "Show", active: showing) {
                             live.perform(.showMessage(m.id, values[m.id] ?? [:]))
@@ -76,7 +76,7 @@ struct MessagesTool: View {
                     }
                 }
                 .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Brand.raised))
+                .background(RoundedRectangle(cornerRadius: 6).fill(Signal.surfaceRaised))
                 .slideCommand(SlideCommand(title: "Show \(m.name)", actions: [.showMessage(m.id, values[m.id] ?? [:])]))
             }
             if !store.show.messages.isEmpty { dragHint }
@@ -97,7 +97,7 @@ struct PropsTool: View {
         Text("Drop a picture or video here to make it a prop.")
             .font(Signal.sans(11)).foregroundStyle(dropping ? Signal.ink : Signal.inkSubtle)
             .frame(maxWidth: .infinity, minHeight: 36)
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(dropping ? Brand.refresh : Signal.line, style: StrokeStyle(lineWidth: dropping ? 2 : 1, dash: [4])))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(dropping ? Signal.accent : Signal.line, style: StrokeStyle(lineWidth: dropping ? 2 : 1, dash: [4])))
             .padding(.top, 6)
             .dropDestination(for: SlideCommand.self) { items, _ in makeProps(items) } isTargeted: { dropping = $0 }
     }
@@ -137,16 +137,16 @@ struct PropGrid: View {
                         .overlay(alignment: .topLeading) { if collection != nil { CollectionNumber(n: i + 1).padding(4) } }
                         .overlay(alignment: .topTrailing) {
                             if on {
-                                Text("ON").font(Signal.mono(9, .bold)).foregroundStyle(.white)
+                                Text("On").font(Signal.sans(10, .semibold)).foregroundStyle(Signal.onAction)
                                     .padding(.horizontal, 5).frame(height: 15)
-                                    .background(Capsule().fill(Brand.refresh)).padding(4)
+                                    .background(Capsule().fill(Signal.accent)).padding(4)
                             }
                         }
-                        Text(p.name).font(Brand.font(11, .semibold)).lineLimit(1)
+                        Text(p.name).font(Signal.sans(11, .semibold)).lineLimit(1)
                     }
                     .padding(6)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(on ? Brand.refresh.opacity(0.25) : Brand.raised))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(on ? Brand.refresh : .clear, lineWidth: 2))
+                    .background(RoundedRectangle(cornerRadius: Signal.rMD).fill(on ? Signal.accent.opacity(0.25) : Signal.surfaceRaised))
+                    .overlay(RoundedRectangle(cornerRadius: Signal.rMD).stroke(on ? Signal.accent : .clear, lineWidth: 2))
                 }
                 .buttonStyle(.plain)
                 .help(on ? "Showing now. Click to take this prop off the screens" : "Show this prop on the screens")
@@ -203,7 +203,7 @@ struct MacrosTool: View {
                 ForEach(Array(store.show.looks.enumerated()), id: \.element.id) { i, l in
                     let on = store.show.lookID == l.id
                     Button { live.perform(.setLook(l.id)) } label: {
-                        Text(l.name).font(Signal.sans(11, .bold)).textCase(.uppercase).lineLimit(1).minimumScaleFactor(0.8)
+                        Text(l.name).font(Signal.sans(11, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                             .foregroundStyle(on ? Signal.onAction : Signal.ink)
                             .frame(maxWidth: .infinity).frame(height: 30)
                             .background(on ? Signal.action : .clear)
@@ -355,12 +355,12 @@ struct ClearPanel: View {
                 if compact {
                     VStack(spacing: 4) {
                         Image(systemName: "xmark.circle.fill").font(.system(size: 16))
-                        Text("Clear all").font(Signal.sans(11, .bold)).textCase(.uppercase)
+                        Text("Clear all").font(Signal.sans(11, .semibold))
                     }
                 } else {
                     HStack(spacing: 8) {
                         Image(systemName: "xmark.circle.fill").font(.system(size: 13))
-                        Text("Clear all").font(Signal.sans(12, .bold)).textCase(.uppercase)
+                        Text("Clear all").font(Signal.sans(12, .semibold))
                     }
                 }
             }
@@ -669,7 +669,7 @@ struct StageTool: View {
     @State private var text = ""
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Stage message").font(Brand.font(12, .semibold))
+            Text("Stage message").font(Signal.sans(12, .semibold))
             TextField("Message to the stage", text: $text, axis: .vertical)
                 .textFieldStyle(.roundedBorder).lineLimit(2...4)
                 .onSubmit { live.perform(.stageMessage(text)) }
@@ -680,7 +680,7 @@ struct StageTool: View {
                     .help("Take the message off the stage screens")
             }
             ForEach(["Wrap it up", "Two minutes", "Go to chorus", "Stretch", "Watch me"], id: \.self) { q in
-                Button(q) { text = q; live.perform(.stageMessage(q)) }.buttonStyle(.link).font(Brand.font(12))
+                Button(q) { text = q; live.perform(.stageMessage(q)) }.buttonStyle(.signalLink).font(Signal.sans(12))
                     .help("Send “\(q)” to the stage screens")
                     .slideCommand(SlideCommand(title: "Stage: \(q)", actions: [.stageMessage(q)]))
             }

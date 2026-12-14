@@ -1,77 +1,90 @@
 import SwiftUI
 
-/// Churchfront Signal, the design system for Churchfront software, dark theme. Build with these semantic tokens;
-/// the brand core (Midnight, Grey, Refresh) is never tinted.
+/// Churchfront Signal: every colour, type size, radius and control height the app's own screens use, in one place.
+/// Slide themes, stage layouts and graphics keep their own colours; these tokens are only for the app around them.
+///
+/// The rules the tokens carry:
+/// - Darks are true neutral greys, and areas are told apart by a lightness step, so content colour reads true.
+/// - Colour marks where you are and what state a thing is in: Refresh blue for the selection and the one primary
+///   fill per view, red for on air, teal for next up and a good connection, amber for a warning.
+/// - One primary control per view, filled. Everything else is the secondary outline or a quiet text button.
+/// - One type scale, in sentence case, without letter spacing. Monospaced type is for numbers and timecode only.
 enum Signal {
     static func hex(_ s: String) -> Color { (RGBA(hex: s) ?? .black).color }
 
-    // Areas are told apart by steps of neutral grey, lighter nearer the controls
-    //. No tint, so content
-    // colour reads true; colour is kept for meaning: accent, tally, status.
+    // Surfaces, darkest to lightest
+    static let surfaceSunken = hex("#0A0A0A")   // wells: video, meters
     static let bg = hex("#121212")              // ground: the slide grid, the darkest area
     static let surface = hex("#1C1C1C")         // panels: sidebars, inspector, monitors, dock
-    static let surfaceHeader = hex("#262626")   // tab bars and section headers inside panels
     static let chrome = hex("#232323")          // the toolbar along the top
+    static let surfaceHeader = hex("#262626")   // tab bars and section headers inside panels
     static let surfaceRaised = hex("#2E2E2E")   // menus, inputs, hovered rows
-    static let surfaceSunken = hex("#0A0A0A")   // wells: video, meters
     static let line = hex("#333333")            // hairlines, decorative
     static let lineStrong = hex("#6B6B6B")      // control borders, 3:1
+
+    // Text
     static let ink = hex("#E6E7E8")             // Grey, primary text
     static let inkMuted = hex("#ABABAB")        // secondary text
     static let inkSubtle = hex("#8A8A8A")       // metadata, placeholders
-    static let accent = hex("#CAE7F9")          // Refresh: where you are
+
+    // Where you are
+    static let accent = hex("#CAE7F9")          // Refresh: the selection, the current tab, an on toggle
     static let accentStrong = hex("#7CC2EE")
     static let accentSoft = hex("#2B3A45")      // selected rows, active chips
-    static let action = hex("#CAE7F9")          // the one primary fill per view
+    static let focus = hex("#7CC2EE")
+
+    // The one primary fill per view
+    static let action = hex("#CAE7F9")
     static let actionHover = hex("#A6D6F4")
     static let onAction = hex("#121212")
-    static let focus = hex("#7CC2EE")
+
+    // Tally
+    static let program = hex("#EF4136")         // on air: a screen, the program monitor, recording
+    static let programSoft = hex("#3A1412")
+    static let onProgram = hex("#FFFFFF")
+    static let preview = hex("#4FD8C4")         // next up
+    static let live = hex("#3DBE63")            // the Go live button while the stream is live
+    static let glow = Color(.sRGB, red: 239 / 255, green: 65 / 255, blue: 54 / 255, opacity: 0.28)
+
+    // Status
     static let success = hex("#4FD8C4")
     static let successSoft = hex("#0A2B28")
     static let warning = hex("#F2B84B")
     static let warningSoft = hex("#2E2208")
+    static let onWarning = hex("#121212")
     static let danger = hex("#FF6B5E")
     static let dangerSoft = hex("#34120F")
     static let onDanger = hex("#121212")
-    static let program = hex("#EF4136")         // tally: on air only
-    static let preview = hex("#4FD8C4")         // tally: next up
-    static let glow = Color(.sRGB, red: 239 / 255, green: 65 / 255, blue: 54 / 255, opacity: 0.28)
 
-    // Radii and heights
+    // One radius per size of thing, one border weight
     static let rXS: CGFloat = 2, rSM: CGFloat = 4, rMD: CGFloat = 6, rLG: CGFloat = 10
+    static let border: CGFloat = 1
     static let controlSM: CGFloat = 28, controlMD: CGFloat = 36, controlLG: CGFloat = 44
 
-    // Type. Figtree only (bundled, see BundledFonts); system monospace for data.
-    static func sans(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .custom("Figtree", size: size).weight(weight) }
-    static let title = sans(28, .bold)          // ALL CAPS, five words at most
-    static let heading = sans(20, .bold)
-    static let subheading = sans(16, .semibold)
-    static let statement = sans(20, .semibold)
-    static let body = sans(14)
-    static let bodySm = sans(13)
-    static let label = sans(12, .bold)          // ALL CAPS, 0.09em
-    static let eyebrow = sans(11, .bold)        // ALL CAPS, 0.14em
+    // Type: Figtree (bundled, see BundledFonts), one scale of six steps. Any size asked for lands on the nearest
+    // step, so a view can't start a seventh; bold comes out semibold. Sizes of 40 and up are output-screen
+    // signs (the identify number), not app type, and pass through.
+    static let scale: [CGFloat] = [10, 11, 12, 13, 15, 20]
+    static func step(_ size: CGFloat) -> CGFloat {
+        size >= 40 ? size : scale.min { abs($0 - size) < abs($1 - size) }!
+    }
+    static func weight(_ w: Font.Weight) -> Font.Weight {
+        w == .bold || w == .heavy || w == .black ? .semibold : w
+    }
+    static func sans(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+        .custom("Figtree", size: step(size)).weight(Self.weight(weight))
+    }
+    static let title = sans(20, .semibold)      // a page or window's name
+    static let heading = sans(15, .semibold)    // a section or inspector's name
+    static let body = sans(13)
+    static let bodySm = sans(12)
+    static let label = sans(12, .medium)        // a field's name beside its control
+    static let caption = sans(11)               // metadata, help under a control
+    /// Numbers and timecode only: counts, clocks, durations, sizes, channel and port numbers. Never words.
     static func mono(_ size: CGFloat = 13, _ weight: Font.Weight = .regular) -> Font {
-        .system(size: size, weight: weight, design: .monospaced).monospacedDigit()
+        .system(size: step(size), weight: Self.weight(weight), design: .monospaced).monospacedDigit()
     }
     static let readout = Font.system(size: 32, weight: .medium, design: .monospaced).monospacedDigit()
-}
-
-/// The names the views were first written with, now pointing at Signal.
-enum Brand {
-    static let midnight = Signal.bg
-    static let grey = Signal.ink
-    static let refresh = Signal.accent
-    static let well = Signal.surfaceSunken
-    static let panel = Signal.surface
-    static let raised = Signal.surfaceRaised
-    static let hover = Signal.surfaceRaised
-    static let line = Signal.line
-    static let dim = Signal.inkMuted
-    static let faint = Signal.inkSubtle
-    static let live = Signal.accent
-    static func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { Signal.sans(size, weight) }
-    static func mono(_ size: CGFloat, _ weight: Font.Weight = .medium) -> Font { Signal.mono(size, weight) }
 }
 
 /// Figtree ships in the app (Resources/Fonts, SIL OFL 1.1) and is registered for this process only,
@@ -93,23 +106,25 @@ enum BundledFonts {
     }
 }
 
-/// Eyebrow: 11px, bold, ALL CAPS, tracked 0.14em. Accent by default.
+/// A group's name above its controls: sentence case, small and muted. The name is kept from when it was set in caps.
 struct Caps: View {
     var text: String
     var color: Color = Signal.inkSubtle
     init(_ text: String, color: Color = Signal.inkSubtle) { self.text = text; self.color = color }
     var body: some View {
-        Text(text.uppercased()).font(Signal.eyebrow).tracking(11 * 0.14).foregroundStyle(color)
+        Text(Self.sentence(text)).font(Signal.sans(12, .semibold)).foregroundStyle(color)
     }
+    /// The first letter capitalised and the rest left alone, for names kept in lower case ("song", "announcement").
+    static func sentence(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
 }
 
-/// Label: 12px, bold, ALL CAPS, tracked 0.09em. Buttons, tabs, field labels.
+/// A short label on a button, tab or field: sentence case, medium weight.
 struct LabelText: View {
     var text: String
     var size: CGFloat = 12
     init(_ text: String, size: CGFloat = 12) { self.text = text; self.size = size }
     var body: some View {
-        Text(text.uppercased()).font(Signal.sans(size, .bold)).tracking(size * 0.09).lineLimit(1)
+        Text(text).font(Signal.sans(size, .medium)).lineLimit(1)
     }
 }
 
@@ -518,20 +533,132 @@ struct PanelHeader: View {
     }
 }
 
-/// The signature shape: a true semicircle on the left, a straight edge
-/// slanted about 12 degrees on the right (bottom right inset 0.211 x height).
-struct SignatureShape: Shape {
-    func path(in r: CGRect) -> Path {
-        let h = r.height, rad = h / 2, inset = h * 0.211
-        var p = Path()
-        p.move(to: CGPoint(x: r.minX + rad, y: r.minY))
-        p.addLine(to: CGPoint(x: r.maxX, y: r.minY))
-        p.addLine(to: CGPoint(x: r.maxX - inset, y: r.maxY))
-        p.addLine(to: CGPoint(x: r.minX + rad, y: r.maxY))
-        p.addArc(center: CGPoint(x: r.minX + rad, y: r.midY), radius: rad, startAngle: .degrees(90), endAngle: .degrees(270), clockwise: false)
-        p.closeSubpath()
-        return p
+// MARK: Buttons
+// Three kinds and no more: the primary (Refresh fill, at most one per view), the secondary (an outline, the
+// default for every other action) and the quiet one (text only, for a minor or repeated action). All are
+// sentence case on the same radius. A plain Button("…") anywhere in the app's windows takes the secondary
+// look, because the windows set it as their button style.
+
+/// The look of the one primary action in a view.
+struct PrimaryButtonStyle: ButtonStyle {
+    var height: CGFloat = Signal.controlSM
+    func makeBody(configuration: Configuration) -> some View { Styled(configuration: configuration, height: height) }
+    private struct Styled: View {
+        let configuration: Configuration
+        let height: CGFloat
+        @Environment(\.isEnabled) private var enabled
+        @State private var hovering = false
+        var body: some View {
+            configuration.label
+                .font(Signal.sans(height >= Signal.controlMD ? 13 : 12, .semibold))
+                .lineLimit(1)
+                .foregroundStyle(Signal.onAction)
+                .padding(.horizontal, height >= Signal.controlMD ? 16 : 12)
+                .frame(height: height)
+                .background(RoundedRectangle(cornerRadius: Signal.rMD)
+                    .fill(hovering && enabled ? Signal.actionHover : Signal.action))
+                .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
+                .contentShape(RoundedRectangle(cornerRadius: Signal.rMD))
+                .onHover { hovering = $0 }
+                .animation(.easeOut(duration: 0.12), value: hovering)
+        }
     }
+}
+
+/// The look of every other action: an outline that fills a step lighter under the pointer. `active` marks a
+/// picked choice in a row of them, with the accent wash rather than a second primary.
+struct SecondaryButtonStyle: ButtonStyle {
+    var height: CGFloat = Signal.controlSM
+    var active = false
+    var fill = false
+    func makeBody(configuration: Configuration) -> some View { Styled(configuration: configuration, height: height, active: active, fill: fill) }
+    private struct Styled: View {
+        let configuration: Configuration
+        let height: CGFloat
+        let active: Bool
+        let fill: Bool
+        @Environment(\.isEnabled) private var enabled
+        @Environment(\.controlSize) private var controlSize
+        @State private var hovering = false
+        var body: some View {
+            let h = controlSize == .small || controlSize == .mini ? min(height, 22) : height
+            configuration.label
+                .font(Signal.sans(h < Signal.controlSM ? 11 : 12, .medium))
+                .lineLimit(1)
+                .foregroundStyle(active ? Signal.accent : Signal.ink)
+                .padding(.horizontal, h < Signal.controlSM ? 8 : 12)
+                .frame(minHeight: h)
+                .frame(minWidth: 28, maxWidth: fill ? .infinity : nil)
+                .background(RoundedRectangle(cornerRadius: Signal.rMD)
+                    .fill(active ? Signal.accentSoft : (hovering && enabled ? Signal.surfaceRaised : .clear)))
+                .overlay(RoundedRectangle(cornerRadius: Signal.rMD)
+                    .strokeBorder(active ? .clear : (hovering && enabled ? Signal.inkSubtle : Signal.lineStrong), lineWidth: Signal.border))
+                .opacity(enabled ? (configuration.isPressed ? 0.75 : 1) : 0.4)
+                .contentShape(RoundedRectangle(cornerRadius: Signal.rMD))
+                .onHover { hovering = $0 }
+                .animation(.easeOut(duration: 0.12), value: hovering)
+        }
+    }
+}
+
+/// The look of a minor action: muted text that brightens under the pointer, no outline.
+struct QuietButtonStyle: ButtonStyle {
+    var height: CGFloat = 22
+    func makeBody(configuration: Configuration) -> some View { Styled(configuration: configuration, height: height) }
+    private struct Styled: View {
+        let configuration: Configuration
+        let height: CGFloat
+        @Environment(\.isEnabled) private var enabled
+        @State private var hovering = false
+        var body: some View {
+            configuration.label
+                .font(Signal.sans(12, .medium))
+                .lineLimit(1)
+                .foregroundStyle(hovering && enabled ? Signal.ink : Signal.inkMuted)
+                .padding(.horizontal, 6)
+                .frame(minHeight: height)
+                .background(RoundedRectangle(cornerRadius: Signal.rMD).fill(hovering && enabled ? Signal.surfaceRaised : .clear))
+                .opacity(enabled ? (configuration.isPressed ? 0.75 : 1) : 0.4)
+                .contentShape(RoundedRectangle(cornerRadius: Signal.rMD))
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
+/// The look of a link: accent text that underlines under the pointer. For going somewhere (another page,
+/// a file in Finder, a help topic), not for changing something.
+struct LinkStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Styled(configuration: configuration) }
+    private struct Styled: View {
+        let configuration: Configuration
+        @Environment(\.isEnabled) private var enabled
+        @State private var hovering = false
+        var body: some View {
+            configuration.label
+                .foregroundStyle(enabled ? Signal.accent : Signal.inkSubtle)
+                .underline(hovering && enabled)
+                .opacity(configuration.isPressed ? 0.7 : 1)
+                .contentShape(Rectangle())
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
+extension ButtonStyle where Self == LinkStyle {
+    static var signalLink: LinkStyle { LinkStyle() }
+}
+extension ButtonStyle where Self == PrimaryButtonStyle {
+    static var signalPrimary: PrimaryButtonStyle { PrimaryButtonStyle() }
+    static func signalPrimary(height: CGFloat) -> PrimaryButtonStyle { PrimaryButtonStyle(height: height) }
+}
+extension ButtonStyle where Self == SecondaryButtonStyle {
+    static var signalSecondary: SecondaryButtonStyle { SecondaryButtonStyle() }
+    static func signalSecondary(height: CGFloat = Signal.controlSM, active: Bool = false, fill: Bool = false) -> SecondaryButtonStyle {
+        SecondaryButtonStyle(height: height, active: active, fill: fill)
+    }
+}
+extension ButtonStyle where Self == QuietButtonStyle {
+    static var signalQuiet: QuietButtonStyle { QuietButtonStyle() }
 }
 
 /// The primary action, at most once per view.
@@ -540,68 +667,52 @@ struct PrimaryButton: View {
     var icon: String? = nil
     var height: CGFloat = Signal.controlMD
     var action: () -> Void
-    @State private var hovering = false
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
-                LabelText(title, size: height <= Signal.controlSM ? 11 : 12)
+            HStack(spacing: 6) {
                 if let icon { Image(systemName: icon).font(.system(size: 10, weight: .semibold)) }
+                Text(title)
             }
-            .foregroundStyle(Signal.onAction)
-            .padding(.leading, height * 0.5)
-            .padding(.trailing, height * 0.211 + 16)
-            .frame(height: height)
-            .background(SignatureShape().fill(hovering ? Signal.actionHover : Signal.action))
-            .contentShape(SignatureShape())
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.12), value: hovering)
+        .buttonStyle(PrimaryButtonStyle(height: height))
+        .accessibilityLabel(title)
     }
 }
 
-/// Secondary (the default) and quiet buttons. `active` marks a selected
-/// choice with the accent wash, not a second primary.
+/// Secondary (the default) and quiet buttons, as a view. `active` marks a picked choice with the accent
+/// wash, not a second primary. `prominent` is kept for older call sites and looks the same as secondary.
 struct PillButton: View {
     var title: String
     var active = false
-    var prominent = false          // secondary with a strong border
+    var prominent = false
     var quiet = false
     var height: CGFloat = Signal.controlSM
     var fill = false               // take the full width of a grid cell
     var action: () -> Void
-    @State private var hovering = false
     var body: some View {
-        Button(action: action) {
-            LabelText(title, size: 11)
-                .padding(.horizontal, 12)
-                .frame(height: height)
-                .frame(minWidth: 40, maxWidth: fill ? .infinity : nil)
-                .contentShape(Rectangle())
-                .foregroundStyle(active ? Signal.accent : (quiet ? (hovering ? Signal.ink : Signal.inkMuted) : Signal.ink))
-                .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(active ? Signal.accentSoft : (hovering ? Signal.surfaceRaised : .clear)))
-                .overlay(RoundedRectangle(cornerRadius: Signal.rSM)
-                    .stroke(quiet || active ? .clear : (hovering ? Signal.inkSubtle : Signal.lineStrong), lineWidth: 1))
+        Group {
+            if quiet && !active {
+                Button(title, action: action).buttonStyle(QuietButtonStyle(height: height))
+            } else {
+                Button(title, action: action).buttonStyle(SecondaryButtonStyle(height: height, active: active, fill: fill))
+            }
         }
-        .buttonStyle(.plain)
         .accessibilityLabel(title)
-        .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.12), value: hovering)
     }
 }
 
-/// Tabs: ALL CAPS labels, the active one in accent with a 2px underline.
+/// Tabs: sentence case, the current one in accent with a 2px underline.
 struct Segments<T: Hashable>: View {
     var items: [(T, String)]
     @Binding var selection: T
     var spacing: CGFloat = 20
-    var size: CGFloat = 11
+    var size: CGFloat = 12
     var body: some View {
         HStack(spacing: spacing) {
             ForEach(items, id: \.0) { item in
                 let on = selection == item.0
                 Button { selection = item.0 } label: {
-                    LabelText(item.1, size: size)
+                    Text(item.1).font(Signal.sans(size, on ? .semibold : .medium))
                         .lineLimit(1).fixedSize()
                         .foregroundStyle(on ? Signal.accent : Signal.inkSubtle)
                         .frame(height: 36)
@@ -624,7 +735,7 @@ struct Tally: View {
     var body: some View {
         HStack(spacing: 6) {
             Circle().fill(state == .program ? Signal.onDanger : (state == .preview ? Signal.preview : Signal.inkSubtle)).frame(width: 7, height: 7)
-            Text(label.uppercased()).font(Signal.sans(10, .bold)).tracking(10 * 0.12)
+            Text(label).font(Signal.sans(11, .semibold))
         }
         .foregroundStyle(state == .program ? Signal.onDanger : (state == .preview ? Signal.preview : Signal.inkSubtle))
         .padding(.leading, 7).padding(.trailing, 10).frame(height: 20)
@@ -652,7 +763,7 @@ struct Badge: View {
         }()
         HStack(spacing: 4) {
             if dot { Circle().fill(fg).frame(width: 6, height: 6) }
-            Text(text.uppercased()).font(Signal.sans(10, .bold)).tracking(10 * 0.09)
+            Text(text).font(Signal.sans(11, .medium))
         }
         .foregroundStyle(fg)
         .padding(.horizontal, 7).frame(height: 20)

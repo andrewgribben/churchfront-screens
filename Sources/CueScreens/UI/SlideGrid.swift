@@ -23,8 +23,8 @@ struct SlideArea: View {
             SlideGrid(presentationID: id).id(id)
         } else {
             VStack(spacing: 10) {
-                Image(systemName: "rectangle.stack").font(.system(size: 40)).foregroundStyle(Brand.dim)
-                Text("Choose a presentation from the library or a playlist").font(Brand.font(14)).foregroundStyle(Brand.dim)
+                Image(systemName: "rectangle.stack").font(.system(size: 40)).foregroundStyle(Signal.inkMuted)
+                Text("Choose a presentation from the library or a playlist").font(Signal.sans(14)).foregroundStyle(Signal.inkMuted)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -186,7 +186,7 @@ struct SlideGrid: View {
                 .padding(.horizontal, 14).padding(.vertical, 8)
                 .background(Signal.warning.opacity(0.08))
             }
-            Divider().overlay(Brand.line)
+            Divider().overlay(Signal.line)
             ScrollViewReader { proxy in
                 ScrollView {
                     cells(p, slides, times)
@@ -461,7 +461,7 @@ struct SlideGrid: View {
                 .transition(.opacity)
             }
         }
-        .font(Brand.font(12))
+        .font(Signal.sans(12))
     }
 
     /// One quiet line of what the folded settings are: arrangement and key.
@@ -476,7 +476,7 @@ struct SlideGrid: View {
         VStack(alignment: .leading, spacing: 1) {
             Caps(p.kind.rawValue)
             // Double-click the title to rename the presentation.
-            RenamableName(id: p.id, name: p.name, font: Signal.subheading,
+            RenamableName(id: p.id, name: p.name, font: Signal.heading,
                           editing: Binding(get: { renamingTitle == p.id }, set: { renamingTitle = $0 ? p.id : nil }))
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { if renamingTitle != p.id, ui.allows(.editLibrary) { renamingTitle = p.id } }
@@ -604,7 +604,7 @@ extension RGBA {
     /// Midnight on light colors, Grey on dark ones.
     var textOn: Color {
         let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
-        return lum > 0.6 ? Brand.midnight : .white
+        return lum > 0.6 ? Signal.bg : .white
     }
 }
 

@@ -24,7 +24,7 @@ struct ConnectionsSettings: View {
                 HStack {
                     PillButton(title: Connector.claudeAppReady && Connector.claudeConnectorOutOfDate ? "Update in Claude" : "Add to Claude",
                                height: Signal.controlMD) { addToClaude() }
-                    Button("Show the file") { revealConnector() }.buttonStyle(.link)
+                    Button("Show the file") { revealConnector() }.buttonStyle(.signalLink)
                 }
                 if let n = connectorNote { Text(n).font(.caption).foregroundStyle(.secondary) }
                 Text("Run \(AppIdentity.name) from the Claude app on your own Claude account. Claude opens an install window; choose Install. Then ask Claude things like \"build Sunday's service\" and it works in \(AppIdentity.name). When Claude wants to delete something, \(AppIdentity.name) asks you first.")
@@ -89,7 +89,7 @@ struct ClaudeKeyCard: View {
             Text("Get a key at console.anthropic.com: add credit under Billing, then create a key under API keys.")
                 .font(Signal.bodySm).foregroundStyle(Signal.inkMuted).fixedSize(horizontal: false, vertical: true)
             SecureField("sk-ant-...", text: $key)
-                .textFieldStyle(.plain).font(Signal.mono(12))
+                .textFieldStyle(.plain).font(Signal.sans(12))
                 .padding(.horizontal, 10).frame(height: Signal.controlMD)
                 .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(Signal.surfaceRaised))
                 .overlay(RoundedRectangle(cornerRadius: Signal.rSM).stroke(Signal.lineStrong))
@@ -147,7 +147,7 @@ struct OpenAIKeyCard: View {
                 Text("Claude builds the service; OpenAI draws the pictures (title art, backgrounds, announcement graphics). Get a key at platform.openai.com: add credit under Billing, then create a key under API keys. It's OpenAI's developer account, separate from ChatGPT.")
                     .font(Signal.bodySm).foregroundStyle(Signal.inkMuted).fixedSize(horizontal: false, vertical: true)
                 SecureField("sk-...", text: $key)
-                    .textFieldStyle(.plain).font(Signal.mono(12))
+                    .textFieldStyle(.plain).font(Signal.sans(12))
                     .padding(.horizontal, 10).frame(height: Signal.controlMD)
                     .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(Signal.surfaceRaised))
                     .overlay(RoundedRectangle(cornerRadius: Signal.rSM).stroke(Signal.lineStrong))
@@ -217,7 +217,7 @@ struct ImageModelPicker: View {
                 .onChange(of: choice) { _, v in AssistantPrefs.imageModel = v }
                 if loading { ProgressView().controlSize(.small) }
                 Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.borderless).help("Ask OpenAI again which image models this key can use")
+                    .buttonStyle(.signalQuiet).help("Ask OpenAI again which image models this key can use")
             }
             Text(note ?? "Each image is billed to this OpenAI account. Sunburst is OpenAI's higher quality model, Flare its faster one.")
                 .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)

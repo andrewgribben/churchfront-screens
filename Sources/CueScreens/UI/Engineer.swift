@@ -132,7 +132,7 @@ struct VideoOutPage: View {
                     }
                     if !unpatched.isEmpty {
                         HStack(spacing: 8) {
-                            Text("NOT PATCHED").font(Signal.sans(11, .bold)).tracking(1).foregroundStyle(Signal.warning)
+                            Text("Not patched").font(Signal.sans(11, .semibold)).foregroundStyle(Signal.warning)
                             ForEach(unpatched) { s in
                                 Text(s.name + (s.enabled ? "" : " (off)")).font(Signal.sans(12))
                                     .foregroundStyle(s.enabled ? Signal.ink : Signal.inkSubtle)
@@ -175,7 +175,7 @@ struct VideoOutPage: View {
                         HStack {
                             Text("Card \(card + 1)").font(Signal.sans(12, .bold))
                             Spacer()
-                            Text("ports \(card * 4)–\(card * 4 + 3)").font(Signal.mono(10)).foregroundStyle(Signal.inkSubtle)
+                            Text("ports \(card * 4)–\(card * 4 + 3)").font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle)
                         }
                         HStack(spacing: 12) {
                             ForEach(deckRows.filter { portIndex($0.id) / 4 == card }) { r in jack(r) }
@@ -220,7 +220,7 @@ struct VideoOutPage: View {
             Text("FORMAT").frame(width: 110, alignment: .leading)
             Text("SIGNAL").frame(width: 100, alignment: .leading)
         }
-        .font(Signal.sans(10, .bold)).tracking(1).foregroundStyle(Signal.inkSubtle)
+        .font(Signal.sans(11, .semibold)).foregroundStyle(Signal.inkSubtle)
         .padding(.horizontal, 14).frame(height: 32)
         .overlay(alignment: .bottom) { Hairline() }
     }
@@ -270,7 +270,7 @@ struct VideoOutPage: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Text(r.format).font(Signal.mono(11)).foregroundStyle(Signal.inkMuted).frame(width: 110, alignment: .leading)
+                Text(r.format).font(Signal.sans(11)).foregroundStyle(Signal.inkMuted).frame(width: 110, alignment: .leading)
                 StatusChip(r.status.0, r.status.1).frame(width: 100, alignment: .leading)
             }
             .listRow(selected: pick == r.id)
@@ -299,7 +299,7 @@ struct PortInspector: View {
                 }
                 VStack(alignment: .leading, spacing: 10) {
                     FieldRow("Label") { Text(row.label) }
-                    FieldRow("Format") { Text(row.format.isEmpty ? "None" : row.format).font(Signal.mono(12)) }
+                    FieldRow("Format") { Text(row.format.isEmpty ? "None" : row.format).font(Signal.sans(12)) }
                     FieldRow("Signal") { StatusChip(row.status.0, row.status.1) }
                 }
                 if let s = row.feeds.first?.0 {
@@ -323,7 +323,7 @@ struct PortInspector: View {
                             Text(f.0.name).font(Signal.sans(13, .semibold))
                             if !f.1.isEmpty { Text(f.1).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle) }
                             Spacer()
-                            Button("Unpatch") { unpatching = f.0 }.buttonStyle(.borderless).font(Signal.sans(12))
+                            Button("Unpatch") { unpatching = f.0 }.buttonStyle(.signalQuiet).font(Signal.sans(12))
                         }
                     }
                     if case .deck(let i) = row.id {

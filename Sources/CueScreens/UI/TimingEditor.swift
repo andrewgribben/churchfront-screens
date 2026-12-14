@@ -41,7 +41,7 @@ struct TimingEditor: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
                     Caps("Timing")
-                    Text(p.name).font(Signal.subheading)
+                    Text(p.name).font(Signal.heading)
                 }
                 Spacer()
                 Text("\(times.count) of \(slides.count) slides timed").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
@@ -56,7 +56,7 @@ struct TimingEditor: View {
                     .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
                 Spacer()
                 Button("Revert") { revert(p) }.disabled(original == nil || original == p.timeline)
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.signalPrimary)
             }
         }
         .padding(18)
@@ -210,7 +210,7 @@ struct TimingEditor: View {
             }
         }
         .background(RoundedRectangle(cornerRadius: 6).fill(Signal.surface))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Brand.line))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Signal.line))
     }
 
     // MARK: Changes

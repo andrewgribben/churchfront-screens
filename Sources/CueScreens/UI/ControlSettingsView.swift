@@ -71,7 +71,7 @@ struct ControlSettingsView: View {
                 if !embedded {
                     VStack(alignment: .leading, spacing: 4) {
                         Caps("System", color: Signal.accent)
-                        Text("AUTOMATION AND CONTROL").font(Signal.title).tracking(-0.28)
+                        Text("Automation and control").font(Signal.title)
                     }
                 }
                 if part == nil { status }
@@ -113,7 +113,7 @@ struct ControlSettingsView: View {
         HStack(spacing: 10) {
             Circle().fill(on ? Signal.success : Signal.inkSubtle).frame(width: 7, height: 7)
             Text(name).font(Signal.sans(13, .semibold)).frame(width: 150, alignment: .leading)
-            Text(text).font(Signal.mono(12)).foregroundStyle(Signal.inkMuted).lineLimit(1)
+            Text(text).font(Signal.sans(12)).foregroundStyle(Signal.inkMuted).lineLimit(1)
             Spacer(minLength: 0)
         }
     }
@@ -130,7 +130,7 @@ struct ControlSettingsView: View {
                 HStack(spacing: 10) {
                     Circle().fill(Signal.success).frame(width: 7, height: 7)
                     Text("Phone remote").font(Signal.sans(13, .semibold)).frame(width: 150, alignment: .leading)
-                    Link(url, destination: u).font(Signal.mono(12))
+                    Link(url, destination: u).font(Signal.sans(12))
                     Spacer(minLength: 0)
                 }
             }
@@ -186,7 +186,7 @@ struct ControlSettingsView: View {
             if !midi.recent.isEmpty {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Last received").font(Signal.sans(11)).foregroundStyle(Signal.inkMuted)
-                    ForEach(midi.recent.suffix(5), id: \.self) { Text($0).font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle) }
+                    ForEach(midi.recent.suffix(5), id: \.self) { Text($0).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle) }
                 }
             }
         }
@@ -223,7 +223,7 @@ struct ControlSettingsView: View {
                         TriggerEditor(trigger: $m.trigger)
                         Button(learningID == m.id ? "Listening" : "Learn") { learn(m.id) }
                         Button(role: .destructive) { store.editShow { $0.mappings.removeAll { $0.id == m.id } } } label: { Image(systemName: "trash") }
-                            .buttonStyle(.borderless)
+                            .buttonStyle(.signalQuiet)
                     }
                     HStack(alignment: .top) {
                         ActionEditor(action: $m.action)
@@ -275,7 +275,7 @@ struct ControlSettingsView: View {
                         }
                     }
                     Button("Reset to the default numbers") { store.editShow { $0.control.midiMap.notes = [:]; $0.control.midiMap.base = 100 } }
-                        .buttonStyle(.link).padding(.top, 6)
+                        .buttonStyle(.signalLink).padding(.top, 6)
                 }
                 .padding(.top, 6)
             } label: {

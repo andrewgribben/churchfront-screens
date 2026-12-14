@@ -22,7 +22,7 @@ struct LibrarySettings: View {
         Form {
             Section("Library") {
                 LabeledContent("Folder") {
-                    Button(store.root.path) { NSWorkspace.shared.activateFileViewerSelecting([store.root]) }.buttonStyle(.link)
+                    Button(store.root.path) { NSWorkspace.shared.activateFileViewerSelecting([store.root]) }.buttonStyle(.signalLink)
                 }
                 if Store.openedWithoutSaving {
                     Label("Opened without saving: another Mac had this library open. Changes here aren't saved.", systemImage: "lock")
@@ -41,7 +41,7 @@ struct LibrarySettings: View {
                 LabeledContent("Folder") {
                     Button(recordings.path) {
                         if !recordingsMissing { NSWorkspace.shared.activateFileViewerSelecting([recordings]) }
-                    }.buttonStyle(.link)
+                    }.buttonStyle(.signalLink)
                 }
                 if recordingsMissing {
                     Label("That folder can't be found: its drive may be unplugged. Recording asks what to do, and never saves to this Mac instead without asking.", systemImage: "exclamationmark.triangle")
@@ -74,7 +74,7 @@ struct LibrarySettings: View {
                     Button("Show backups in Finder") {
                         try? FileManager.default.createDirectory(at: backups.folder, withIntermediateDirectories: true)
                         NSWorkspace.shared.activateFileViewerSelecting([backups.folder])
-                    }.buttonStyle(.link)
+                    }.buttonStyle(.signalLink)
                 }
                 if let e = backups.lastError { Text(e).font(.caption).foregroundStyle(Signal.warning) }
                 ForEach(backups.entries.prefix(10)) { e in
@@ -288,7 +288,7 @@ struct GoLiveScheduleEditor: View {
                 }
                 Spacer()
                 Button(role: .destructive) { store.editShow { $0.goLiveSchedule.entries.removeAll { $0.id == r.id } } } label: { Image(systemName: "minus.circle") }
-                    .buttonStyle(.borderless).help("Remove this go-live time")
+                    .buttonStyle(.signalQuiet).help("Remove this go-live time")
             }
         }
         HStack {

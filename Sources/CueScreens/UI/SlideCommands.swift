@@ -282,7 +282,7 @@ struct CommandPalette: View {
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 8).padding(.vertical, 4).frame(minHeight: 28)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Brand.raised))
+                .background(RoundedRectangle(cornerRadius: 6).fill(Signal.surfaceRaised))
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { Live.shared.perform(action) }
                 .slideCommand(SlideCommand(title: title, actions: [action]))

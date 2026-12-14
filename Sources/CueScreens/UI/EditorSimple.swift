@@ -167,7 +167,7 @@ struct FormatBar: View {
         Text("Colour")
         ColorPicker("", selection: Binding(get: { st.outlineColor.color }, set: { c in edit { $0.outlineColor = RGBA(c) } })).labelsHidden()
             .help("Outline colour")
-        Button("Off") { edit { $0.outline = 0 }; panel = .none }.buttonStyle(.link)
+        Button("Off") { edit { $0.outline = 0 }; panel = .none }.buttonStyle(.signalLink)
             .help("Take the outline off and close these options")
     }
 
@@ -353,7 +353,7 @@ struct SlideThumbRail: View {
                         VStack(alignment: .leading, spacing: 5) {
                             HStack(spacing: 6) {
                                 RoundedRectangle(cornerRadius: 2).fill(g.color.color).frame(width: 8, height: 8)
-                                Text(g.name).font(Signal.sans(10, .bold)).tracking(0.6).textCase(.uppercase).foregroundStyle(Signal.inkMuted).lineLimit(1)
+                                Text(g.name).font(Signal.sans(11, .semibold)).foregroundStyle(Signal.inkMuted).lineLimit(1)
                                 Button { let s = Slide.text(""); g.slides.append(s); groupID = g.id; slideID = s.id } label: {
                                     Image(systemName: "plus").font(.system(size: 9, weight: .bold))
                                 }.buttonStyle(.plain).foregroundStyle(Signal.inkSubtle).help("Add a slide to \(g.name)")
@@ -393,7 +393,7 @@ struct SlideThumbRail: View {
                     ForEach($presentation.groups) { $g in
                         HStack(spacing: 6) {
                             RoundedRectangle(cornerRadius: 2).fill(g.color.color).frame(width: 8, height: 8)
-                            Text(g.name).font(Signal.sans(10, .bold)).tracking(0.6).textCase(.uppercase).foregroundStyle(Signal.inkMuted).lineLimit(1)
+                            Text(g.name).font(Signal.sans(11, .semibold)).foregroundStyle(Signal.inkMuted).lineLimit(1)
                             Spacer()
                             Button { let s = Slide.text(""); g.slides.append(s); groupID = g.id; slideID = s.id } label: {
                                 Image(systemName: "plus").font(.system(size: 9, weight: .bold))

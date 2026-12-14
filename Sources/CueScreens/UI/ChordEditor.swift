@@ -18,13 +18,13 @@ struct ChordEditor: View {
                 Spacer()
                 if slide.chords != nil {
                     Toggle("Edit as text", isOn: $asText).toggleStyle(.checkbox).font(Signal.bodySm)
-                    Button("Remove") { slide.chords = nil }.buttonStyle(.link).font(Signal.bodySm)
+                    Button("Remove") { slide.chords = nil }.buttonStyle(.signalLink).font(Signal.bodySm)
                 }
             }
             if slide.chords == nil {
                 HStack {
                     Text("This slide has no chords.").font(Signal.bodySm).foregroundStyle(Signal.inkMuted)
-                    Button("Add chords") { slide.chords = slide.plainText }.buttonStyle(.link).font(Signal.bodySm)
+                    Button("Add chords") { slide.chords = slide.plainText }.buttonStyle(.signalLink).font(Signal.bodySm)
                 }
             } else if asText {
                 TextEditor(text: Binding(get: { shown }, set: { store($0) }))
@@ -154,7 +154,7 @@ struct ChordLineEditor: View {
                 .onSubmit { apply(placed: placed, text: text, index: index) }
             HStack {
                 Button(index == nil ? "Add" : "Save") { apply(placed: placed, text: text, index: index) }
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(.defaultAction).buttonStyle(.signalPrimary)
                 if let i = index {
                     Button("Delete", role: .destructive) {
                         var rest = placed; rest.remove(at: i)

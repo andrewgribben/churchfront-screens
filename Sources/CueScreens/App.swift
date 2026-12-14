@@ -33,6 +33,7 @@ struct CueScreensApp: App {
         Window(TestCopy.mainWindowTitle, id: "main") {
             MainView()
                 .connectorConfirmations()   // claude asks before deleting
+                .buttonStyle(.signalSecondary)   // one secondary button look in every window and sheet
                 .preferredColorScheme(.dark)
                 .frame(minWidth: MainView.minWidth, minHeight: 720)
         }
@@ -45,6 +46,7 @@ struct CueScreensApp: App {
         // Edit mode's Design area, moved to a window of its own for a second display.
         Window(DesignWindow.title, id: "design") {
             DesignWindowView()
+                .buttonStyle(.signalSecondary)
                 .preferredColorScheme(.dark)
                 .frame(minWidth: 980, minHeight: 620)
         }
@@ -52,12 +54,13 @@ struct CueScreensApp: App {
 
         // Help > CueScreens Help (the item only said help isn't available).
         Window("\(AppIdentity.name) Help", id: "help") {
-            HelpView().preferredColorScheme(.dark)
+            HelpView().buttonStyle(.signalSecondary).preferredColorScheme(.dark)
         }
         .windowResizability(.contentMinSize)
 
         Settings {
             SettingsView()
+                .buttonStyle(.signalSecondary)
                 .preferredColorScheme(.dark)
                 .frame(minWidth: 1240, idealWidth: 1400, minHeight: 640, idealHeight: 860)   // room for the sidebar, a page's rows and its inspector
         }
@@ -102,6 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             BuildsSelfTest.runIfAsked()
             LibrarySelfTest.runIfAsked()
             BundleSelfTest.runIfAsked()
+            VisualShots.runIfAsked()
             #endif
         }
         // Test copies stay in the background, behind the operator's work.
@@ -553,7 +557,7 @@ struct HelpView: View {
                 Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {
                     ForEach(keys, id: \.0) { k in
                         GridRow {
-                            Text(k.0).font(Signal.mono(12))
+                            Text(k.0).font(Signal.sans(12))
                             Text(k.1).font(Signal.sans(12))
                         }
                     }

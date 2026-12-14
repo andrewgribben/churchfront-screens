@@ -184,7 +184,7 @@ struct MediaPane: View {
                 Hairline()
                 content
             }
-            .background(targeted ? Signal.accentSoft.opacity(0.3) : .clear)
+            .background(targeted ? Signal.accentSoft : .clear)
             .dropDestination(for: URL.self) { urls, _ in add(urls) } isTargeted: { targeted = $0 }
         }
         .sheet(item: Binding(get: { editing.map(EditID.init) }, set: { editing = $0?.id })) { e in

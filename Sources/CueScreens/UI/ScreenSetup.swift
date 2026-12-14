@@ -41,7 +41,7 @@ struct ScreenSetupView: View {
         HStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 4) {
                 Caps("Settings", color: Signal.accent)
-                Text("SCREENS").font(Signal.title).tracking(-0.28)
+                Text("Screens").font(Signal.title)
             }
             Spacer()
             PillButton(title: "Identify displays", height: Signal.controlMD) { OutputWindows.shared.identify() }
@@ -90,7 +90,7 @@ struct ScreenSetupView: View {
                     HStack(spacing: 10) {
                         Circle().fill(deckLinkProblem(s) ? Signal.warning : Signal.success).frame(width: 7, height: 7)
                         Text(s.name).font(Signal.sans(13, .semibold)).frame(width: 150, alignment: .leading).lineLimit(1)
-                        Text(outputLabel(s.output)).font(Signal.mono(12)).foregroundStyle(Signal.inkMuted).lineLimit(1)
+                        Text(outputLabel(s.output)).font(Signal.sans(12)).foregroundStyle(Signal.inkMuted).lineLimit(1)
                         Spacer(minLength: 0)
                     }
                 }
@@ -168,13 +168,13 @@ struct ScreenSetupView: View {
                         .help("Off: each screen on this canvas shows its own media, as if it weren't on a canvas. Live command: span <canvas> on|off|toggle.")
                     Spacer()
                     let on = store.show.screens.filter { $0.canvasID == c.id }.count
-                    Text(on == 0 ? "no screens" : "\(on) screen\(on == 1 ? "" : "s")").font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle)
-                    Button("Split across its screens") { split(c.id) }.buttonStyle(.link).disabled(on == 0)
+                    Text(on == 0 ? "no screens" : "\(on) screen\(on == 1 ? "" : "s")").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
+                    Button("Split across its screens") { split(c.id) }.buttonStyle(.signalLink).disabled(on == 0)
                         .help("Gives each screen on this canvas an equal slice, left to right, in the order they are listed.")
                     Button(role: .destructive) {
                         for k in store.show.screens.indices where store.show.screens[k].canvasID == c.id { store.show.screens[k].canvasID = nil; store.show.screens[k].canvasPart = nil }
                         store.show.canvases.removeAll { $0.id == c.id }; store.showChanged()
-                    } label: { Image(systemName: "trash") }.buttonStyle(.borderless)
+                    } label: { Image(systemName: "trash") }.buttonStyle(.signalQuiet)
                 }
                 .padding(10)
                 .background(RoundedRectangle(cornerRadius: Signal.rMD).fill(Signal.surface))
@@ -493,15 +493,15 @@ struct ScreenRow: View {
                 .overlay(RoundedRectangle(cornerRadius: Signal.rSM).stroke(Signal.line))
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    TextField("Name", text: $screen.name).textFieldStyle(.plain).font(Signal.subheading)
-                    Badge(text: roleTitle, tone: screen.role == .stage ? .neutral : .accent)
+                    TextField("Name", text: $screen.name).textFieldStyle(.plain).font(Signal.heading)
+                    Badge(text: roleTitle)
                     Spacer()
                     SignalSwitch(label: "On", isOn: $screen.enabled)
                     Button(role: .destructive, action: onDelete) { Image(systemName: "trash").foregroundStyle(Signal.inkSubtle) }
                         .buttonStyle(.plain).help("Remove this screen")
                 }
                 HStack(spacing: 8) {
-                    Text("OUTPUT").font(Signal.label).tracking(12 * 0.09).foregroundStyle(Signal.inkMuted).frame(width: 70, alignment: .leading)
+                    Text("Output").font(Signal.label).foregroundStyle(Signal.inkMuted).frame(width: 70, alignment: .leading)
                     Menu(currentLabel) {
                         Button("None") { screen.output = .none }
                         Section("Displays") {
@@ -542,21 +542,21 @@ struct ScreenRow: View {
                 }
                 if case .decklink(let d, let m, let k) = screen.output {
                     HStack(spacing: 8) {
-                        Text("FORMAT").font(Signal.label).tracking(12 * 0.09).foregroundStyle(Signal.inkMuted).frame(width: 70, alignment: .leading)
+                        Text("Format").font(Signal.label).foregroundStyle(Signal.inkMuted).frame(width: 70, alignment: .leading)
                         Picker("", selection: Binding(get: { m }, set: { screen.output = .decklink(device: d, mode: $0, keyer: k) })) {
                             ForEach(DeckLinkOutputs.modes, id: \.self) { Text(DeckLinkOutputs.modeTitle($0)).tag($0) }
                         }.labelsHidden().fixedSize()
-                        if let status = deckLink.running[screen.id] { Text(status).font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle) }
+                        if let status = deckLink.running[screen.id] { Text(status).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle) }
                     }
                 }
                 if case .decklinkFillKey(let f, let k, let m) = screen.output {
                     HStack(spacing: 8) {
-                        Text("FORMAT").font(Signal.label).tracking(12 * 0.09).foregroundStyle(Signal.inkMuted).frame(width: 70, alignment: .leading)
+                        Text("Format").font(Signal.label).foregroundStyle(Signal.inkMuted).frame(width: 70, alignment: .leading)
                         Picker("", selection: Binding(get: { m }, set: { screen.output = .decklinkFillKey(fill: f, key: k, mode: $0) })) {
                             ForEach(DeckLinkOutputs.modes, id: \.self) { Text(DeckLinkOutputs.modeTitle($0)).tag($0) }
                         }.labelsHidden().fixedSize()
-                        Button("Swap fill and key") { screen.output = .decklinkFillKey(fill: k, key: f, mode: m) }.buttonStyle(.link)
-                        if let status = deckLink.running[screen.id] { Text(status).font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle) }
+                        Button("Swap fill and key") { screen.output = .decklinkFillKey(fill: k, key: f, mode: m) }.buttonStyle(.signalLink)
+                        if let status = deckLink.running[screen.id] { Text(status).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle) }
                     }
                 }
                 if case .decklinkGroup = screen.output {
@@ -564,18 +564,18 @@ struct ScreenRow: View {
                 }
                 if case .ndi(let n, let a) = screen.output {
                     HStack(spacing: 8) {
-                        Text("NDI NAME").font(Signal.label).tracking(12 * 0.09).foregroundStyle(Signal.inkMuted).frame(width: 70, alignment: .leading)
+                        Text("NDI name").font(Signal.label).foregroundStyle(Signal.inkMuted).frame(width: 70, alignment: .leading)
                         TextField("", text: Binding(get: { n }, set: { screen.output = .ndi(name: $0, alpha: a) })).frame(width: 180)
                         Toggle("Alpha", isOn: Binding(get: { a }, set: { screen.output = .ndi(name: n, alpha: $0) })).toggleStyle(.checkbox)
                         Text(NDIFeed.runtime == nil ? "NDI isn't installed on this Mac" : "Appears as \"\(NDIOutputs.prefix)\(n)\"")
-                            .font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle)
+                            .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
                         // NDI's license asks for a link to ndi.video wherever NDI is offered.
                         Link("NDI® at ndi.video", destination: URL(string: "https://ndi.video")!)
-                            .font(Signal.mono(11))
+                            .font(Signal.sans(11))
                     }
                     if screen.role == .stage {
                         HStack(spacing: 8) {
-                            Text("FORMAT").font(Signal.label).tracking(12 * 0.09).foregroundStyle(Signal.inkMuted).frame(width: 70, alignment: .leading)
+                            Text("Format").font(Signal.label).foregroundStyle(Signal.inkMuted).frame(width: 70, alignment: .leading)
                             Picker("NDI format", selection: Binding(get: { screen.ndiOrientation }, set: { screen.stageNDIOrientation = $0 })) {
                                 ForEach(StageOrientation.allCases, id: \.self) { Text($0.title).tag($0) }
                             }.labelsHidden().fixedSize().accessibilityLabel("NDI format")
@@ -589,7 +589,7 @@ struct ScreenRow: View {
                 }
                 // Every screen goes to CueLights on this Mac unless turned off here.
                 HStack(spacing: 8) {
-                    Text("CHURCHFRONT LIGHTS").font(Signal.label).tracking(12 * 0.09).foregroundStyle(Signal.inkMuted).lineLimit(2).minimumScaleFactor(0.6).frame(width: 70, alignment: .leading)
+                    Text("Lights").font(Signal.label).foregroundStyle(Signal.inkMuted).lineLimit(2).minimumScaleFactor(0.6).frame(width: 70, alignment: .leading)
                     Picker("", selection: Binding(get: { screen.lightsShare == "words" || screen.lightsShare == "off" ? screen.lightsShare! : "" },
                                                   set: { screen.lightsShare = $0.isEmpty ? nil : $0 })) {
                         Text("Full picture").tag("")
@@ -597,11 +597,11 @@ struct ScreenRow: View {
                         Text("Not shared").tag("off")
                     }.labelsHidden().fixedSize()
                     Text(screen.lightsShare == "off" ? "Churchfront Lights on this Mac won't see this screen (another Mac: NDI)" : "Churchfront Lights on this Mac shows it as \"\(screen.name)\"")
-                        .font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle)
+                        .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
                 }
                 if screen.role == .audience {
                     HStack(spacing: 8) {
-                        Text("CANVAS").font(Signal.label).tracking(12 * 0.09).foregroundStyle(Signal.inkMuted).frame(width: 70, alignment: .leading)
+                        Text("Canvas").font(Signal.label).foregroundStyle(Signal.inkMuted).frame(width: 70, alignment: .leading)
                         Picker("", selection: Binding(get: { screen.canvasID }, set: { screen.canvasID = $0; if $0 == nil { screen.canvasPart = nil } })) {
                             Text("Its own picture").tag(UUID?.none)
                             ForEach(store.show.canvases) { Text("\($0.name) (\($0.sizeText))").tag(Optional($0.id)) }
@@ -610,7 +610,7 @@ struct ScreenRow: View {
                             let p = screen.canvasPart ?? CanvasPart()
                             Text("Part").font(Signal.bodySm).foregroundStyle(Signal.inkSubtle)
                             ForEach([("X", \CanvasPart.x), ("Y", \CanvasPart.y), ("W", \CanvasPart.w), ("H", \CanvasPart.h)], id: \.0) { label, kp in
-                                Text(label).font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle)
+                                Text(label).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
                                 TextField("", value: Binding(get: { (p[keyPath: kp] * 100).rounded() / 100 },
                                                              set: { var q = screen.canvasPart ?? CanvasPart(); q[keyPath: kp] = max(0, min(1, $0)); screen.canvasPart = q }),
                                           format: .number.precision(.fractionLength(0...3))).frame(width: 52)
@@ -621,7 +621,7 @@ struct ScreenRow: View {
                 }
                 if screen.role == .stage {
                     HStack(spacing: 8) {
-                        Text("LAYOUT").font(Signal.label).tracking(12 * 0.09).foregroundStyle(Signal.inkMuted).frame(width: 70, alignment: .leading)
+                        Text("Layout").font(Signal.label).foregroundStyle(Signal.inkMuted).frame(width: 70, alignment: .leading)
                         Picker("", selection: $screen.stageLayoutID) {
                             ForEach(store.show.stageLayouts) { Text($0.name).tag(Optional($0.id)) }
                         }.labelsHidden().fixedSize()
@@ -744,7 +744,7 @@ struct ShapeEditor: View {
                         let p = NSOpenPanel(); p.allowedContentTypes = [.png, .image]
                         if p.runModal() == .OK, let u = p.url { set { $0.maskPath = u.path } }
                     }
-                    if s.maskPath != nil { Button("Remove") { set { $0.maskPath = nil } }.buttonStyle(.link) }
+                    if s.maskPath != nil { Button("Remove") { set { $0.maskPath = nil } }.buttonStyle(.signalLink) }
                 }
                 Text("For an LED wall, a mask image shows the picture where it's white and hides it where it's black or clear. Edge blends fade each projector's overlap so the two add up to even light.")
                     .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
@@ -752,8 +752,8 @@ struct ShapeEditor: View {
             .font(Signal.bodySm)
             .padding(.top, 6)
         } label: {
-            Text(shape == nil ? "SHAPE: whole picture" : "SHAPE: " + regionLabel + (s.needsMask ? ", masked" : ""))
-                .font(Signal.label).tracking(12 * 0.09).foregroundStyle(Signal.inkMuted)
+            Text(shape == nil ? "Shape: whole picture" : "Shape: " + regionLabel + (s.needsMask ? ", masked" : ""))
+                .font(Signal.label).foregroundStyle(Signal.inkMuted)
         }
     }
 
@@ -804,7 +804,7 @@ struct CanvasMap: View {
                     let p = s.canvasPart ?? CanvasPart()
                     Rectangle().fill(Signal.accent.opacity(0.12))
                         .overlay(Rectangle().stroke(Signal.accent, lineWidth: 1))
-                        .overlay(Text(s.name).font(Signal.mono(10)).foregroundStyle(Signal.ink).lineLimit(1).padding(3), alignment: .topLeading)
+                        .overlay(Text(s.name).font(Signal.sans(10)).foregroundStyle(Signal.ink).lineLimit(1).padding(3), alignment: .topLeading)
                         .frame(width: max(2, w * p.w), height: max(2, h * p.h))
                         .offset(x: w * p.x, y: h * p.y)
                 }
@@ -834,7 +834,7 @@ struct OutputGroupEditor: View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Array(tiles.indices), id: \.self) { i in
                 HStack(spacing: 6) {
-                    Text("PART \(i + 1)").font(Signal.label).tracking(12 * 0.09).foregroundStyle(Signal.inkMuted).frame(width: 70, alignment: .leading)
+                    Text("Part \(i + 1)").font(Signal.label).foregroundStyle(Signal.inkMuted).frame(width: 70, alignment: .leading)
                     Picker("", selection: field(i, \.device)) {
                         ForEach(deckLink.devices, id: \.index) { Text($0.name).tag($0.index) }
                     }.labelsHidden().fixedSize()
@@ -846,7 +846,7 @@ struct OutputGroupEditor: View {
                         Text("y"); TextField("", value: field(i, \.y), format: .number).frame(width: 52)
                         Text("w"); TextField("", value: field(i, \.w), format: .number).frame(width: 52)
                         Text("h"); TextField("", value: field(i, \.h), format: .number).frame(width: 52)
-                    }.font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle)
+                    }.font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
                     Button { var t = tiles; t.remove(at: i); t.isEmpty ? (screen.output = .none) : set(t) } label: {
                         Image(systemName: "minus.circle").foregroundStyle(Signal.inkSubtle)
                     }.buttonStyle(.plain).help("Remove this part")
@@ -857,13 +857,13 @@ struct OutputGroupEditor: View {
                     let used = Set(tiles.map(\.device))
                     let next = deckLink.devices.first { !used.contains($0.index) }?.index ?? 0
                     set(tiles + [DeckLinkTile(device: next, mode: tiles.last?.mode ?? "1080p5994", x: 0, y: 0, w: screen.width, h: screen.height)])
-                }.buttonStyle(.link)
+                }.buttonStyle(.signalLink)
                 Button("Split \(screen.width) × \(screen.height) evenly across them") {
                     set(DeckLinkTile.split(width: screen.width, height: screen.height, devices: tiles.map(\.device), mode: tiles.first?.mode ?? "1080p5994"))
-                }.buttonStyle(.link)
+                }.buttonStyle(.signalLink)
             }.padding(.leading, 78)
             if let status = deckLink.running[screen.id] {
-                Text(status).font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle).padding(.leading, 78)
+                Text(status).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).padding(.leading, 78)
             }
         }
     }
