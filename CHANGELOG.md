@@ -15,6 +15,14 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 - Camera tiles in stage layouts: a Camera item shows a chosen camera live, so a Multiview can show cameras beside
   the screens. On NDI and DeckLink stage outputs the camera's frames are laid in every frame under a hole in the
   drawn picture. Also in get_object and set_object (cameraID).
+- Make Prop: any picture or video in the media browser (the media bin, a collection or a folder) becomes an overlay
+  in one step, from its menu or by dropping it on the Overlays panel's drop zone (into the collection shown). The prop
+  is named after the file and holds one media element: a 16:9 file, or one larger than the 1920x1080 canvas, fills
+  the canvas fitted to its own shape; a smaller one keeps its own pixel size, centred. Pictures keep their
+  transparency; videos are muted and loop. It is then an ordinary prop, moved and sized in Settings > Overlays and
+  toggled from the Overlays panel.
+- Assistant and connector: make_prop does the same from a media bin item or a file path, optionally into a prop
+  collection. It makes the prop without showing it.
 
 ### Changed
 - Each camera has one capture session, shared by everything that shows it (the media layer, canvases, object
