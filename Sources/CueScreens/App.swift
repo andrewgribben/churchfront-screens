@@ -61,6 +61,9 @@ struct CueScreensApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ note: Notification) {
+        // A write to a pipe or socket whose reader has gone (ffmpeg that failed) returns an error here instead of
+        // ending the app, as the screens engine already does.
+        signal(SIGPIPE, SIG_IGN)
         NSApp.setActivationPolicy(.regular)
         MainActor.assumeIsolated {
             _ = Store.shared
