@@ -222,7 +222,7 @@ enum ToolSelfTest {
                 ("connections-settings", AnyView(ConnectionsSettings())), ("network-settings", AnyView(NetworkPage())), ("midi-settings", AnyView(MIDIPage())),
                 ("timer-editor", AnyView(ScrollView { TimerEditor(timer: .constant(TimerDef(name: "Timer"))) }.frame(width: 300))),
                 ("message-editor", AnyView(ScrollView { MessageEditor(message: .constant(MessageDef(name: "Message", template: "{Name}"))) }.frame(width: 300))), ("general", AnyView(GeneralSettings())), ("screens", AnyView(ScreenSetupView())),
-                ("new-song", AnyView(NewSongSheet())), ("new-song-words", AnyView(NewSongSheet(startOnWords: true))), ("macros-tool", AnyView(ScrollView { MacrosTool() })),
+                ("new-song", AnyView(NewSongSheet())), ("new-song-words", AnyView(NewSongSheet(startOnWords: true))), ("macros-tool", AnyView(OperatorPanel().frame(height: 600))),
                 ("settings-all", AnyView(SettingsView())), ("main", AnyView(MainView())),
             ]
             if let m = store.show.macros.first { views.append(("macro-editor", AnyView(ScrollView { MacroDetail(macro: .constant(m)) }))) }
@@ -637,7 +637,7 @@ enum ToolSelfTest {
         if let p = store.presentations.first(where: { $0.name.hasPrefix("Sample Song") }) {
             await capture(SlideGrid(presentationID: p.id), CGSize(width: 1000, height: 520), "slide-grid")
         }
-        await capture(ScrollView { MacrosTool().padding(12) }, CGSize(width: 380, height: 900), "commands")
+        await capture(OperatorPanel(), CGSize(width: 380, height: 900), "commands")
         if let p = store.presentations.first(where: { $0.name == "Countdown" }) {
             await capture(SlideGrid(presentationID: p.id), CGSize(width: 700, height: 300), "countdown-grid")
         }

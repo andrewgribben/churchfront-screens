@@ -18,7 +18,7 @@ struct ProgrammerInspector: View {
             switch ui.inspector {
             case .slide: EditRail { SlidePanel() }
             case .macro: EditRail { macroPane }
-            case .tools: Inspector()
+            case .tools: ShowOperatorPanel()   // the same tabs as Show mode, with editing
             }
         }
         .background(Signal.surface)
@@ -118,7 +118,7 @@ struct DrawerMacroTile: View {
                     if macro.stepsBy == "ai" { Image(systemName: "sparkles").font(.system(size: 9)).foregroundStyle(Signal.inkSubtle) }
                     Text("\(macro.actions.count)").font(Signal.mono(10)).foregroundStyle(Signal.inkSubtle)
                 }
-                Text(MacroTile.summary(macro)).font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
+                Text(MacroRow.summary(macro)).font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
             }
             .padding(.horizontal, 10).padding(.vertical, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -128,7 +128,7 @@ struct DrawerMacroTile: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help(MacroTile.summary(macro))
+        .help(MacroRow.summary(macro))
         .contextMenu {
             Button("Run now") { Live.shared.perform(.macro(macro.id)) }
             Button("Edit") { ui.macroToEdit = macro.id; ui.inspector = .macro }

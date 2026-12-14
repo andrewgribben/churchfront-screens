@@ -206,8 +206,8 @@ final class UIState {
     func fitToShowMode() {
         let tabs = SidebarMode.visible
         if !tabs.contains(sidebar), let first = tabs.first { sidebar = first }
-        let tools = Tool.visible
-        if !tools.contains(tool), let first = tools.first { tool = first }
+        let tabs2 = ShowTab.visible
+        if !tabs2.contains(showTab), let first = tabs2.first { showTab = first }
     }
     /// The app's modes. Operator (Show) runs Sunday (Show mode's gates still apply) and Programmer (Edit) builds the
     /// show (slides, macros, looks, canvases). Broadcast (Stream) and Engineer (Setup) are kept as names only, so old
@@ -444,8 +444,11 @@ final class UIState {
     }
     /// Show mode's operator panel: one tab at a time. Messages first: a nursery call is the commonest interruption.
     enum ShowTab: String, CaseIterable, Identifiable {
-        case messages = "Messages", timers = "Timers", stage = "Stage", props = "Props", macros = "Macros"
+        case messages = "Messages", timers = "Timers", stage = "Stage", props = "Props", macros = "Macros", sync = "Sync"
         var id: String { rawValue }
+        /// The tabs on show: all five always (a Show profile locks them, never hides them), and Sync unless the
+        /// Show profile hides it, as it does by default in Show mode.
+        @MainActor static var visible: [ShowTab] { allCases.filter { $0 != .sync || UIState.shared.shows(.sync) } }
         var gate: ShowGate {
             switch self {
             case .messages: .messages
@@ -453,6 +456,7 @@ final class UIState {
             case .stage: .stage
             case .props: .overlays
             case .macros: .macros
+            case .sync: .sync
             }
         }
         static func named(_ s: String) -> ShowTab? {
@@ -542,7 +546,15 @@ final class UIState {
     var collapsed: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "libraryCollapsed") ?? []) {
         didSet { UserDefaults.standard.set(Array(collapsed), forKey: "libraryCollapsed") }
     }
-    var tool: Tool = Mode.named(UserDefaults.standard.string(forKey: "uiMode") ?? "") == .operate || UserDefaults.standard.bool(forKey: "showMode") ? .messages : .macros
+    /// The tools column's tab by its older name. Show and Edit share one tab bar now (showTab); Record moved to the
+    /// Stream panel, so asking for it opens the panel.
+    var tool: Tool {
+        get { Tool(rawValue: showTab.rawValue) ?? .messages }
+        set {
+            if newValue == .record { openStream(); return }
+            if let t = ShowTab(rawValue: newValue.rawValue) { showTab = t }
+        }
+    }
     var bottom: Bottom = .media
     /// The service is its own strip. Programmer's drawer adds the macros (drag onto slides)
     /// and Schedule (everything timed) beside the media and audio.

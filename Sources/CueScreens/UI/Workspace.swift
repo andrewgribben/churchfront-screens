@@ -134,18 +134,6 @@ struct MainView: View {
     }
 }
 
-/// The operator window's right column: the inspector in Edit, the operator panel in Show (and while customizing
-/// Show mode). One view, whatever it shows, so its width holds across modes.
-struct RightColumn: View {
-    var ui = UIState.shared
-    var body: some View {
-        Group {
-            if ui.mode == .program && !ui.customizingShow { ProgrammerInspector() } else { Inspector() }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
 // MARK: - Toolbar
 
 struct Toolbar: View {

@@ -76,8 +76,10 @@ enum RemoteCommands {
             Entry(command: "end stream", does: "End the stream", examples: ["end stream", "stream stop"]),
         ]),
         Section(title: "Operator window", entries: [
-            Entry(command: "show [messages|timers|stage|props|macros]", does: "Show mode, on that operator tab", examples: ["show props", "show macros"], key: "Control S"),
+            Entry(command: "show [messages|timers|stage|props|macros|sync]", does: "Show mode, on that operator tab", examples: ["show props", "show macros"], key: "Control S"),
             Entry(command: "edit [slides|design|macros]", does: "Edit mode, on that workspace", examples: ["edit macros", "edit slides"], key: "Control E"),
+            Entry(command: "previews all | only <screen> | add <screen> | remove <screen>", does: "Which screens the Outputs previews show, in Show and Edit", examples: ["previews only Front Screens", "previews all"]),
+            Entry(command: "previews bigger | smaller | reset | <points>", does: "How tall the Outputs previews are", examples: ["previews bigger", "previews 320"]),
             Entry(command: "edit transitions", does: "Edit mode, on Design's Transitions page", examples: ["edit transitions"]),
             Entry(command: "edit [timers|messages|props] [<name>]", does: "Edit mode, where timers and messages (Timers and messages) or props (Design) are made and changed, on that one", examples: ["edit timers", "edit props"]),
             Entry(command: "open live [announcement]", does: "Open the live presentation (or announcement) in the slide grid", examples: ["open live", "open live announcement"], key: "Command L"),

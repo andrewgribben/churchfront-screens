@@ -1,23 +1,18 @@
 import SwiftUI
 import AppKit
 
-/// Show mode's right column: the screens in a short strip across the top, the sound meter, then the
-/// operator panel, one tab at a time: Messages, Timers, Stage, Props and Macros. A nursery call, a
-/// countdown, a note to the band or a logo goes up without leaving Show mode. The church's Show profile
-/// locks a tab in place (greyed, with a lock and one line saying why); it never hides one, so a volunteer
-/// always finds the same five tabs. Next, Clear all and the F-keys work whatever is locked.
+/// The right column's tabs, the same in Show and Edit: Messages, Timers, Stage, Props, Macros and Sync, one at a
+/// time, under the output previews. A nursery call, a countdown, a note to the band or a logo goes up from here in
+/// either mode; in Edit each tab also makes and changes its items in place. The church's Show profile locks a tab
+/// in Show mode (greyed, with a lock and one line saying why); it never hides one but Sync, which Show mode hides
+/// unless the church opens it. Next, Clear all and the F-keys work whatever is locked.
 struct ShowOperatorPanel: View {
     @Bindable var ui = UIState.shared
     var store = Store.shared
     var live = Live.shared
-    @AppStorage("mixerOpen") private var mixerOpen = false
 
     var body: some View {
         VStack(spacing: 0) {
-            OutputStrip()
-            Hairline()
-            ShowMeterBar(mixerOpen: $mixerOpen)
-            if mixerOpen { Hairline(); MixerPanel() }
             Hairline()
             ShowTabBar(selection: $ui.showTab)
                 .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 8)
@@ -41,6 +36,7 @@ struct ShowOperatorPanel: View {
                                 case .timers: ShowTimersTab(locked: locked)
                                 case .stage: ShowStageTab()
                                 case .props: ShowPropsTab(locked: locked)
+                                case .sync: SyncTool().disabled(locked)
                                 case .macros: EmptyView()
                                 }
                             }
@@ -64,7 +60,7 @@ struct ShowOperatorPanel: View {
         case .timers: return live.timers.values.contains { $0.running }
         case .stage: return live.stageMessage != nil
         case .props: return !live.props.isEmpty
-        case .macros: return false
+        case .macros, .sync: return false
         }
     }
 
@@ -83,142 +79,9 @@ struct ShowOperatorPanel: View {
     }
 }
 
-// MARK: - Outputs
-
-/// Every screen as a small tile in one row, in the screen order, each at its own shape, with a red
-/// edge while it puts something out. A screen can be left out from the menu; more than fit scroll.
-struct OutputStrip: View {
-    var store = Store.shared
-    var live = Live.shared
-    /// Screens left out, by id (shared with the older stacked multiview's setting).
-    @AppStorage("multiviewHidden") private var hiddenRaw = ""
-
-    private var hidden: Set<String> { Set(hiddenRaw.split(separator: ",").map(String.init)) }
-    private var screens: [ScreenConfig] { store.show.screens.filter(\.enabled) }
-    private var shown: [ScreenConfig] { screens.filter { !hidden.contains($0.id.uuidString) } }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Text("Outputs").font(Signal.sans(13, .semibold))
-                Spacer()
-                let on = screens.filter { $0.output != .none && live.showScreens }.count
-                Text(live.showScreens ? "\(on) on" : "Outputs off").font(Signal.sans(12))
-                    .foregroundStyle(live.showScreens ? Signal.inkMuted : Signal.program)
-                screenPicker
-            }
-            GeometryReader { g in
-                let n = CGFloat(max(1, shown.count))
-                let tile = max(110, (g.size.width - 8 * (n - 1)) / n)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: 8) {
-                        ForEach(shown) { s in self.tile(s).frame(width: tile) }
-                        if shown.isEmpty {
-                            Text("Every screen is left out. Pick screens from the menu.")
-                                .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
-                        }
-                    }
-                }
-            }
-            .frame(height: 82)
-        }
-        .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 10)
-    }
-
-    private func tile(_ s: ScreenConfig) -> some View {
-        let onAir = Self.showsSomething(s)
-        return VStack(alignment: .leading, spacing: 4) {
-            Color.black
-                .overlay(ScreenComposite(screenID: s.id).aspectRatio(s.previewAspect, contentMode: .fit))
-                .frame(height: 60)
-                .clipShape(RoundedRectangle(cornerRadius: 3))
-                .overlay(RoundedRectangle(cornerRadius: 3).stroke(onAir ? Signal.program : Signal.line, lineWidth: onAir ? 1.5 : 1))
-            HStack(spacing: 4) {
-                Text(s.name).font(Signal.sans(11, .semibold)).lineLimit(1)
-                Spacer(minLength: 2)
-                Text(s.output == .none ? "Off" : (live.showScreens ? "On" : "Off")).font(Signal.sans(10))
-                    .foregroundStyle(Signal.inkSubtle)
-            }
-        }
-        .help("\(s.name)" + (onAir ? ": on air" : ""))
-        .contextMenu {
-            Button("Leave out of Outputs") { toggle(s) }
-            Divider()
-            ScreenOrder.menu(s.id)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(s.name) output" + (onAir ? ", on air" : ""))
-    }
-
-    /// On air only when this screen puts something out: one of the layers its look shows has something
-    /// up (a lower-third look ignores an empty slide), or for a stage screen, a slide is live.
-    @MainActor static func showsSomething(_ s: ScreenConfig) -> Bool {
-        let store = Store.shared, live = Live.shared
-        guard live.showScreens, s.output != .none else { return false }
-        if s.role == .stage { return live.currentSlide != nil }
-        let look = store.liveLook(for: s.id)
-        let l = look.layers
-        if l.contains(.media) {
-            if live.media != nil || (live.logo && store.show.logo != nil) { return true }
-            if let c = store.mediaCanvas(forScreen: s.id), live.canvasMedia[c.id] != nil { return true }
-        }
-        if live.bottomPicture(forScreen: s.id) != nil { return true }
-        if ShownSlide.live(look: look) != nil { return true }
-        if l.contains(.announcements), live.announcement != nil { return true }
-        if l.contains(.props), !live.props.isEmpty { return true }
-        if l.contains(.messages), live.message != nil { return true }
-        return false
-    }
-
-    private var screenPicker: some View {
-        Menu {
-            Section("Show in Outputs") {
-                ForEach(screens) { s in
-                    Toggle(s.name, isOn: Binding(get: { !hidden.contains(s.id.uuidString) }, set: { _ in toggle(s) }))
-                }
-            }
-            Divider()
-            Button("Show every screen") { hiddenRaw = "" }
-        } label: {
-            Image(systemName: "rectangle.stack").font(.system(size: 11, weight: .semibold)).foregroundStyle(Signal.inkMuted)
-        }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .help("Which screens show here, in the screen order")
-    }
-
-    private func toggle(_ s: ScreenConfig) {
-        var h = hidden
-        let id = s.id.uuidString
-        if h.contains(id) { h.remove(id) } else { h.insert(id) }
-        hiddenRaw = h.sorted().joined(separator: ",")
-    }
-}
-
-/// The sound going out, as one slim meter, with the mixer behind its button.
-struct ShowMeterBar: View {
-    @Binding var mixerOpen: Bool
-    var deck = AudioDeck.shared
-
-    var body: some View {
-        let lv: (Float, Float) = deck.mainMuted ? (-80, -80) : deck.levels
-        HStack(spacing: 8) {
-            Text("Out").font(Signal.sans(10, .semibold)).foregroundStyle(Signal.inkSubtle)
-            HMeter(levels: lv)
-            Button { withAnimation(.easeOut(duration: 0.15)) { mixerOpen.toggle() } } label: {
-                Image(systemName: "slider.vertical.3").font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(mixerOpen ? Signal.accent : Signal.inkMuted).frame(width: 22, height: 22).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).help(mixerOpen ? "Hide the mixer" : "Show the mixer")
-        }
-        .padding(.horizontal, 14).frame(height: 30)
-        .onAppear { deck.startMeter() }
-        .help("Sound going out: music, slide audio and videos")
-    }
-}
-
 // MARK: - Tabs
 
-/// The five tabs as one segmented row: a red dot while something from a tab is on air, a lock when
+/// The tabs as one segmented row: a red dot while something from a tab is on air, a lock when
 /// the Show profile locks it.
 struct ShowTabBar: View {
     @Binding var selection: UIState.ShowTab
@@ -227,7 +90,7 @@ struct ShowTabBar: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(UIState.ShowTab.allCases) { t in
+            ForEach(UIState.ShowTab.visible) { t in
                 let on = selection == t
                 let locked = ui.gate(t.gate) != .open
                 Button { selection = t } label: {
@@ -267,6 +130,7 @@ struct LockedNote: View {
         case .stage: "A stage message stays up until Edit mode clears it."
         case .props: "Props on air stay up, and F4 still clears them."
         case .macros: "Number keys 1 to 9 still run them."
+        case .sync: "Slides keep following what Sync is set to follow."
         }
     }
 
@@ -327,17 +191,41 @@ struct ShowMessagesTab: View {
     }
 
     var body: some View {
+        // Edit mode changes a message in place: its editor takes the tab, with All messages to go back.
+        if !ui.showMode, let id = ui.messageToEdit, let i = store.show.messages.firstIndex(where: { $0.id == id }) {
+            VStack(alignment: .leading, spacing: 12) {
+                ItemEditBar(back: "All messages", noun: "message", name: store.show.messages[i].name,
+                            onBack: { ui.messageToEdit = nil }, onDelete: { delete(id) })
+                MessageEditor(message: store.showBinding.messages[i])
+            }
+        } else { list }
+    }
+
+    private var list: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if !ui.showMode {
+                ItemListHeader(add: "New message") {
+                    if let m = ShowCreate.message(name: "", text: "{Name}") { ui.messageToEdit = m.id }
+                }
+            }
             if store.show.messages.isEmpty {
-                EmptyNote(text: "No messages yet. Make one below.").padding(-14)
+                EmptyNote(text: ui.showMode ? "No messages yet. Make one below." : "No messages yet. Make one with New message.").padding(-14)
             }
             ForEach(store.show.messages) { m in card(m) }
-            if !locked { NewMessageCard() }
-            EditLink(title: "Style and position in Edit mode…", help: "Opens Edit mode, Timers and messages, where messages are changed") {
-                UIState.shared.editMessage(nil)
-            }
-            .padding(.top, 2)
+            if ui.showMode {
+                if !locked { NewMessageCard() }
+                EditLink(title: "Style and position in Edit mode…", help: "Opens Edit mode, Timers and messages, where messages are changed") {
+                    UIState.shared.editMessage(nil)
+                }
+                .padding(.top, 2)
+            } else if !store.show.messages.isEmpty { dragHint }
         }
+    }
+
+    private func delete(_ id: UUID) {
+        ui.messageToEdit = nil
+        if live.message?.id == id { live.perform(.hideMessage) }
+        store.editShow { $0.messages.removeAll { $0.id == id } }
     }
 
     private func value(_ m: MessageDef, _ tok: String) -> String { values[m.id]?[tok] ?? m.start(tok) }
@@ -350,7 +238,12 @@ struct ShowMessagesTab: View {
         let missing = m.tokens.filter { value(m, $0).trimmingCharacters(in: .whitespaces).isEmpty }
         let whereTo = ShowOperatorPanel.screens(showing: .messages)
         return PanelCard(onAir: showing) {
-            Text(m.name).font(Signal.sans(13, .semibold)).lineLimit(1)
+            HStack(spacing: 6) {
+                Text(m.name).font(Signal.sans(13, .semibold)).lineLimit(1)
+                if !ui.showMode {
+                    EditItemButton(help: "Change this message: its text, style and position") { ui.messageToEdit = m.id }
+                }
+            }
             if showing {
                 HStack(spacing: 4) {
                     Circle().fill(Signal.program).frame(width: 6, height: 6)
@@ -448,19 +341,44 @@ struct ShowTimersTab: View {
     var locked = false
     var store = Store.shared
     var live = Live.shared
+    @Bindable var ui = UIState.shared
 
     var body: some View {
+        // Edit mode changes a timer in place: its editor takes the tab, with All timers to go back.
+        if !ui.showMode, let id = ui.timerToEdit, let i = store.show.timers.firstIndex(where: { $0.id == id }) {
+            VStack(alignment: .leading, spacing: 12) {
+                ItemEditBar(back: "All timers", noun: "timer", name: store.show.timers[i].name,
+                            onBack: { ui.timerToEdit = nil }, onDelete: { delete(id) })
+                TimerEditor(timer: store.showBinding.timers[i])
+            }
+        } else { list }
+    }
+
+    private var list: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if !ui.showMode {
+                ItemListHeader(add: "New timer") {
+                    if let t = ShowCreate.timer(name: "", kind: .countdown) { ui.timerToEdit = t.id }
+                }
+            }
             if store.show.timers.isEmpty {
-                EmptyNote(text: "No timers yet. Make one below.").padding(-14)
+                EmptyNote(text: ui.showMode ? "No timers yet. Make one below." : "No timers yet. Make one with New timer.").padding(-14)
             }
             ForEach(store.show.timers) { card($0) }
-            if !locked { NewTimerCard() }
-            EditLink(title: "Cues and overrun in Edit mode…", help: "Opens Edit mode, Timers and messages, where timers are changed") {
-                UIState.shared.editTimer(nil)
-            }
-            .padding(.top, 2)
+            if ui.showMode {
+                if !locked { NewTimerCard() }
+                EditLink(title: "Cues and overrun in Edit mode…", help: "Opens Edit mode, Timers and messages, where timers are changed") {
+                    UIState.shared.editTimer(nil)
+                }
+                .padding(.top, 2)
+            } else if !store.show.timers.isEmpty { dragHint }
         }
+    }
+
+    private func delete(_ id: UUID) {
+        ui.timerToEdit = nil
+        if live.timers[id]?.running == true { live.perform(.stopTimer(id)) }
+        store.editShow { $0.timers.removeAll { $0.id == id } }
     }
 
     private func kindText(_ t: TimerDef) -> String {
@@ -481,6 +399,9 @@ struct ShowTimersTab: View {
         return PanelCard {
             HStack(alignment: .firstTextBaseline) {
                 Text(t.name).font(Signal.sans(13, .semibold)).lineLimit(1)
+                if !ui.showMode {
+                    EditItemButton(help: "Change this timer: kind, length, overrun and cues") { ui.timerToEdit = t.id }
+                }
                 Spacer()
                 Text(kindText(t)).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
             }
@@ -751,10 +672,14 @@ struct ShowPropsTab: View {
     var locked = false
     var store = Store.shared
     var live = Live.shared
+    var ui = UIState.shared
     @State private var collection: UUID?
+    @State private var dropping = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            // Props are drawn in Design, beside lower thirds; Edit mode makes one there from here.
+            if !ui.showMode { ItemListHeader(add: "New prop in Design") { newProp() } }
             if store.show.props.isEmpty {
                 EmptyNote(text: "No props yet. Make them in Edit mode's Design, under Props.").padding(-14)
             }
@@ -780,11 +705,36 @@ struct ShowPropsTab: View {
                 .buttonStyle(.plain)
                 .help("Take every prop off the screens (F4)")
             }
-            EditLink(title: "Make and change props in Design…", help: "Opens Edit mode, Design, where props are drawn") {
-                UIState.shared.editProp(nil)
+            if ui.showMode {
+                EditLink(title: "Make and change props in Design…", help: "Opens Edit mode, Design, where props are drawn") {
+                    UIState.shared.editProp(nil)
+                }
+                .padding(.top, 2)
+            } else {
+                if !store.show.props.isEmpty { dragHint.padding(.top, 2) }
+                Text("Drop a picture or video here to make it a prop.")
+                    .font(Signal.sans(11)).foregroundStyle(dropping ? Signal.ink : Signal.inkSubtle)
+                    .frame(maxWidth: .infinity, minHeight: 36)
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(dropping ? Signal.accent : Signal.line, style: StrokeStyle(lineWidth: dropping ? 2 : 1, dash: [4])))
+                    .dropDestination(for: SlideCommand.self) { items, _ in makeProps(items) } isTargeted: { dropping = $0 }
             }
-            .padding(.top, 2)
         }
+    }
+
+    /// A blank prop, open in Design.
+    private func newProp() {
+        let p = Prop(name: ShowCreate.unique("New Prop", store.show.props.map(\.name)))
+        store.editShow { $0.props.append(p) }
+        UIState.shared.editProp(p.id)
+    }
+
+    /// Pictures and videos dropped from the media browser or Finder become props, in the collection on show.
+    private func makeProps(_ items: [SlideCommand]) -> Bool {
+        let media = items.compactMap(\.media).filter(MediaProps.canMake)
+        guard !media.isEmpty else { return false }
+        let into = collection
+        Task { for m in media { await MediaProps.make(from: m, collection: into) } }
+        return true
     }
 
     private func row(_ p: Prop) -> some View {
@@ -811,6 +761,9 @@ struct ShowPropsTab: View {
                 }
             }
             Spacer(minLength: 4)
+            if !ui.showMode {
+                EditItemButton(help: "Change \(p.name) in Design") { UIState.shared.editProp(p.id) }
+            }
             PillButton(title: on ? "Hide" : "Show", prominent: !on) { live.perform(.toggleProp(p.id)) }
                 .fixedSize()
                 .help(on ? "Take \(p.name) off the screens" : "Put \(p.name) on the screens")

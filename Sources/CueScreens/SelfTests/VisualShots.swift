@@ -17,6 +17,9 @@ enum VisualShots {
             try? await Task.sleep(nanoseconds: 3_000_000_000)
             let store = Store.shared, ui = UIState.shared, live = Live.shared
             store.editShow { s in for i in s.screens.indices { s.screens[i].output = .none } }
+            // The previews as a fresh install shows them: every screen, the default height.
+            UserDefaults.standard.removeObject(forKey: OutputPreviews.hiddenKey)
+            ui.outputsHeight = UIState.outputsDefault
 
             /// The operator window as it is now, drawn into a PNG.
             func mainShot(_ name: String) async {
@@ -36,11 +39,16 @@ enum VisualShots {
                 ui.playlistID = pl.id; ui.itemIndex = i; ui.presentationID = pid
                 live.perform(.triggerPlaylistItem(playlist: pl.id, item: i, slide: 0))
             }
-            for tab in UIState.ShowTab.allCases {
+            for tab in UIState.ShowTab.visible {
                 ui.showTab = tab
                 await mainShot("01-show-\(tab.rawValue.lowercased())")
             }
+            // The previews narrowed to one screen from the picker, then every screen again.
+            let picked = UserDefaults.standard.string(forKey: OutputPreviews.hiddenKey)
             ui.showTab = .messages
+            CommandParser.previews("only", store.show.screens.first(where: \.enabled)?.name ?? "")
+            await mainShot("01-show-previews-one-screen")
+            UserDefaults.standard.set(picked, forKey: OutputPreviews.hiddenKey)
             live.showScreens = false
             await mainShot("02-show-outputs-off")
             live.showScreens = true
@@ -57,6 +65,13 @@ enum VisualShots {
             ui.timerToEdit = nil; ui.messageToEdit = nil
             ui.tool = .props
             await mainShot("03-edit-props-tab")
+            ui.tool = .timers
+            // Every tab of the shared right column in Edit's Timers and messages, with editing.
+            ui.editTab = .tools
+            for t in UIState.ShowTab.allCases {
+                ui.showTab = t
+                await mainShot("03-edit-tab-\(t.rawValue.lowercased())")
+            }
             ui.tool = .timers
             ui.editTab = .slides
 

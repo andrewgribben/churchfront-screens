@@ -20,14 +20,15 @@ extension BugfixSelfTest {
             store.editShow { $0 = originalShow }
         }
 
-        // M1: five tabs, Messages first and opened first.
-        check("m1.tabs.order", UIState.ShowTab.allCases.map(\.rawValue) == ["Messages", "Timers", "Stage", "Props", "Macros"])
+        // M1: five operator tabs, Messages first and opened first, then Sync, which the Show profile may hide.
+        let five = UIState.ShowTab.allCases.filter { $0 != .sync }
+        check("m1.tabs.order", UIState.ShowTab.allCases.map(\.rawValue) == ["Messages", "Timers", "Stage", "Props", "Macros", "Sync"])
         check("m1.tabs.default", UIState().showTab == .messages)
-        check("m1.tabs.gates", UIState.ShowTab.allCases.map(\.gate) == [.messages, .timers, .stage, .overlays, .macros])
-        // Lock, never hide: each tab's gate has no hidden state, a saved "hidden" reads as locked, and
-        // the standard profile leaves all five open.
-        check("m1.lock.noHidden", UIState.ShowTab.allCases.allSatisfy { !$0.gate.states.contains(.hidden) && $0.gate.states.contains(.locked) })
-        check("m1.lock.standardOpen", UIState.ShowTab.allCases.allSatisfy { ShowProfile().state($0.gate) == .open })
+        check("m1.tabs.gates", five.map(\.gate) == [.messages, .timers, .stage, .overlays, .macros] && UIState.ShowTab.sync.gate == .sync)
+        // Lock, never hide: each of the five tabs' gates has no hidden state, a saved "hidden" reads as locked, and
+        // the standard profile leaves all five open. Sync hides in Show mode unless the church opens it.
+        check("m1.lock.noHidden", five.allSatisfy { !$0.gate.states.contains(.hidden) && $0.gate.states.contains(.locked) })
+        check("m1.lock.standardOpen", five.allSatisfy { ShowProfile().state($0.gate) == .open } && ShowProfile().state(.sync) == .hidden)
         let saved = try? JSONDecoder().decode(ShowProfile.self, from: Data(#"{"states":{"timers":"hidden","macros":"hidden"}}"#.utf8))
         check("m1.lock.savedHiddenLocked", saved?.state(.timers) == .locked && saved?.state(.macros) == .locked)
         check("m1.lock.otherGatesStillHide", ShowGate.screensButton.states.contains(.hidden) && ShowProfile().state(.sync) == .hidden)
