@@ -86,6 +86,7 @@ enum ConnectorTools {
                 p["item"] = i + 1
                 if case .presentation(let pid) = it.kind { p["item_name"] = it.label ?? store.presentation(pid)?.name ?? "" }
             }
+            p["slide_view"] = ui.slideScope.rawValue
             d["playlist"] = p
         }
         d["recent"] = Array(Live.shared.activity.suffix(5))

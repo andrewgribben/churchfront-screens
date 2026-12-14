@@ -409,9 +409,12 @@ final class Live {
             // The center follows the live presentation when the operator was
             // watching the live one (Next into the next service item, a remote,
             // a Stream Deck), but never while editing or looking at another.
+            // A song in the service twice counts as two items: the Item view moves to the spot that went live.
             let ui = UIState.shared
-            if !ui.editing, ui.presentationID != cue.presentationID,
-               ui.presentationID == nil || ui.presentationID == slide?.presentationID {
+            let otherItem = cue.playlistID != nil && cue.playlistID == ui.playlistID && ui.itemIndex != cue.itemIndex
+            let watching = ui.presentationID == nil || (ui.presentationID == slide?.presentationID
+                && (slide?.itemIndex == nil || ui.itemIndex == nil || ui.itemIndex == slide?.itemIndex))
+            if !ui.editing, ui.presentationID != cue.presentationID || otherItem, watching {
                 ui.presentationID = cue.presentationID
                 if let pl = cue.playlistID { ui.playlistID = pl; ui.itemIndex = cue.itemIndex }
             }

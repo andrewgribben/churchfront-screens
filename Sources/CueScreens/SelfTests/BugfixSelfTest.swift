@@ -70,6 +70,7 @@ enum BugfixSelfTest {
             await cameraProps(check)
             showModeOverlays(check)
             await operatorPanelAndDesign(check)
+            await slideView(check)
             await settingsHomesAndRemotes(check)
             await recordingControls(check)
             await mediaSlides(check)

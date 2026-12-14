@@ -21,6 +21,7 @@ import Foundation
 ///     show mode [on|off|toggle] | edit mode | show|edit|stream [page] (the operator window, as in CueStack)
 ///     setup [page] | settings [page] | help [remote commands]   (Settings and Help windows)
 ///     edit macro <name>                      (the macro editor, Edit mode's Macros workspace)
+///     slides item|service|toggle             (the slide area: the selected playlist item, or the whole service)
 ///     timer start|stop|reset|restart <name>  (also timers)
 ///     section <name>                         (also group, the old word)
 ///     slide <n>                              (1 based, live or focused presentation)
@@ -281,6 +282,14 @@ enum CommandParser {
             case "toggle": return [.showMode(nil)]
             default: return []
             }
+        case "slides":
+            // slides item|service|toggle: what the slide area shows from a playlist.
+            let scope: UIState.SlideScope?
+            if lower == "toggle" { scope = UIState.shared.slideScope == .item ? .service : .item }
+            else if let s = UIState.SlideScope.named(lower) { scope = s }
+            else { return [] }
+            DispatchQueue.main.async { MainActor.assumeIsolated { UIState.shared.slideScope = scope! } }
+            return [.wait(0)]
         case "timer", "timers":
             guard let verb = words.first else { return [] }
             let name = String(rest.dropFirst(verb.count)).trimmingCharacters(in: .whitespaces)

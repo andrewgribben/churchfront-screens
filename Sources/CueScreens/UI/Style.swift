@@ -415,6 +415,24 @@ final class UIState {
         didSet { if playlistScroll != nil { playlistScrollTick &+= 1 } }
     }
     var playlistScrollTick = 0
+    /// What the slide area shows from a playlist: the selected item's slides
+    /// (the default), or every item's in one scroll. Kept between launches.
+    enum SlideScope: String, CaseIterable, Identifiable {
+        case item, service
+        var id: String { rawValue }
+        var title: String { self == .item ? "Item" : "Service" }
+        /// "item", "selected", "song" or "service", "whole service", "all".
+        static func named(_ s: String) -> SlideScope? {
+            switch s.lowercased().trimmingCharacters(in: .whitespaces) {
+            case "item", "selected", "selected item", "song", "presentation": .item
+            case "service", "whole service", "playlist", "all", "run sheet": .service
+            default: nil
+            }
+        }
+    }
+    var slideScope: SlideScope = UserDefaults.standard.string(forKey: "slideScope").flatMap(SlideScope.init) ?? .item {
+        didSet { UserDefaults.standard.set(slideScope.rawValue, forKey: "slideScope") }
+    }
     /// The slide last clicked in the grid: what Copy, Paste and New slide work from.
     var selectedSlideID: UUID?
     /// Set to show the New slide sheet, after this slide (nil: at the end).

@@ -15,8 +15,14 @@ struct SlideArea: View {
         if ui.editing, let id = ui.presentationID, store.presentation(id) != nil {
             EditorView(presentationID: id).id(id)
         } else if let plid = ui.playlistID, let pl = store.playlist(plid), inPlaylist(pl) {
-            // From a playlist: every item's slides in one scroll.
-            PlaylistSlides(playlistID: plid).id(plid)
+            if ui.slideScope == .item, let i = shownItem(pl), case .presentation(let pid) = pl.items[i].kind {
+                // From a playlist: the selected item's slides, as that item (its arrangement,
+                // and a click fires it as that spot in the service). A fresh grid per spot.
+                SlideGrid(presentationID: pid, playlistID: plid, item: i, scrolls: true).id("\(plid)-\(i)-\(pid)")
+            } else {
+                // Whole service: every item's slides in one scroll.
+                PlaylistSlides(playlistID: plid).id(plid)
+            }
         } else if let id = ui.presentationID, store.presentation(id) != nil {
             // A fresh grid per presentation: a lazy grid otherwise keeps the
             // last song's cells wherever the slide numbers match.
@@ -38,6 +44,10 @@ struct SlideSizeBar: View {
         HStack(spacing: 8) {
             ScreenTransitionsBar()
             Spacer()
+            if ui.playlistID != nil, !ui.editing {
+                SlideScopePicker()
+                Divider().frame(height: 14)
+            }
             Button { ui.thumbSize = max(140, ui.thumbSize - 40) } label: { Image(systemName: "square.grid.3x3").font(.system(size: 10)) }
                 .buttonStyle(.plain).foregroundStyle(Signal.inkSubtle).help("Smaller slides")
             Slider(value: $ui.thumbSize, in: 140...420).frame(width: 140).controlSize(.mini).help("Slide size")
@@ -47,6 +57,18 @@ struct SlideSizeBar: View {
         .padding(.horizontal, 14).frame(height: 28)
         .background(Signal.surface)
         .overlay(alignment: .top) { Hairline() }
+    }
+}
+
+/// Item or Service: the selected playlist item's slides, or the whole service in one scroll.
+struct SlideScopePicker: View {
+    @Bindable var ui = UIState.shared
+    var body: some View {
+        Picker("Slides", selection: $ui.slideScope) {
+            ForEach(UIState.SlideScope.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented).labelsHidden().controlSize(.mini).fixedSize()
+        .help("Item shows the selected item's slides. Service shows every item in one scroll.")
     }
 }
 
@@ -217,6 +239,14 @@ extension SlideArea {
         guard let id = ui.presentationID else { return true }
         return pl.items.contains { if case .presentation(let p) = $0.kind { return p == id } else { return false } }
     }
+
+    /// The playlist item the Item view shows: the selected spot when it holds the open
+    /// presentation, else that presentation's first spot. Nil with nothing open (a playlist
+    /// just picked), which shows the whole service.
+    func shownItem(_ pl: Playlist) -> Int? {
+        guard let id = ui.presentationID else { return nil }
+        return Live.shared.itemIndex(of: id, in: pl.id, near: ui.itemIndex)
+    }
 }
 
 struct SlideGrid: View {
@@ -225,6 +255,8 @@ struct SlideGrid: View {
     /// it scrolls with the others instead of on its own, and fires as that item.
     var playlistID: UUID? = nil
     var item: Int? = nil
+    /// With `item`: that one playlist item on its own, with its own scroll (the slide area's Item view).
+    var scrolls = false
     @State private var arranging = false
     @State private var timing = false
     @Bindable var ui = UIState.shared
@@ -238,7 +270,7 @@ struct SlideGrid: View {
         // The assistant can replace or delete the presentation on screen while
         // it works; show nothing for that moment rather than crash.
         if let p = store.presentation(presentationID) {
-            if item != nil { section(p) } else { grid(p) }
+            if item != nil, !scrolls { section(p) } else { grid(p) }
         } else {
             Text("This presentation was removed.").font(Signal.bodySm).foregroundStyle(Signal.inkSubtle)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -246,7 +278,7 @@ struct SlideGrid: View {
     }
 
     private func grid(_ p: Presentation) -> some View {
-        let slides = p.ordered()
+        let slides = ordered(p)
         let times = Dictionary(p.timedOrder().map { ($0.index, $0.time) }, uniquingKeysWith: { a, _ in a })
         return VStack(spacing: 0) {
             header(p)

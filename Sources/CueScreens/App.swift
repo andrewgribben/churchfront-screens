@@ -392,6 +392,9 @@ struct CueScreensCommands: Commands {
                 .keyboardShortcut("p", modifiers: [.command, .option])
             Button(UIState.shared.playlistBinOpen ? "Hide Playlists" : "Show Playlists") { UIState.shared.playlistBinOpen.toggle() }
                 .keyboardShortcut("0", modifiers: [.command, .option])
+            Button(UIState.shared.slideScope == .item ? "Show Whole Service Slides" : "Show Selected Item's Slides") {
+                UIState.shared.slideScope = UIState.shared.slideScope == .item ? .service : .item
+            }
             Button(UIState.shared.serviceOff ? "Show Service" : "Hide Service") { UIState.shared.serviceOff.toggle() }
                 .keyboardShortcut("1", modifiers: [.command, .option])
             Button("Media Browser") { UIState.shared.toggleBrowser(.media) }

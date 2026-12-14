@@ -17,6 +17,14 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   version. `build_release.sh` now signs the connector's relay through `make_app.sh`.
 
 ### Added
+- The slide area shows the selected service item: click an item in the service list or the timeline and its slides
+  fill the centre as a grid, with their group colours and labels, in that item's arrangement. In Show mode a click
+  puts a slide live as that spot in the service; in Edit mode a click selects it for the inspector, with no separate
+  editor. Next into the following item takes the view with it, including a song that is in the service twice, but
+  never while the operator is looking at another item. The old run sheet (every item in one scroll) is still there:
+  Item and Service at the foot of the slides, View, Show Whole Service Slides, the command "slides item|service|toggle",
+  and the connector's open tool (`item`, `view`). The choice is kept per Mac; a new Mac starts on Item. Before, the slide
+  area always ran the whole service as one scroll, so finding the item picked meant scrolling (UX review M4).
 - Help, Remote Commands (also Help's second tab, "help remote commands", and links in Settings, Control): how to
   connect Companion's ProPresenter module and the other ways in, with this library's ports; every text command a
   remote can send, in the words on the buttons, with its F-key and the older words that still work; and the
