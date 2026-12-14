@@ -20,7 +20,7 @@ extension BugfixSelfTest {
         // finishes by itself well before it would be told to stop.
         if let ff = Broadcast.ffmpeg, let pb {
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("selftest-stream-\(UUID().uuidString).ts")
-            if let s = try? Streamer(ffmpeg: ff, targets: [file.path], audioDevice: nil, onFail: { _ in }) {
+            if let s = try? Streamer(ffmpeg: ff, targets: [file.path], withSound: false, onFail: { _ in }) {
                 for _ in 0..<15 { s.deliver(pb); await wait(1.0 / 30) }
                 let t0 = Date()
                 s.stop()
@@ -43,8 +43,9 @@ extension BugfixSelfTest {
         final class Box: @unchecked Sendable { var message: String? }
         let box = Box()
         if let pb, let s = try? Streamer(ffmpeg: script.path, targets: [FileManager.default.temporaryDirectory.appendingPathComponent("unused.ts").path],
-                                         audioDevice: nil, stallLimit: 1.5, onFail: { m in box.message = m }) {
-            for _ in 0..<10 { s.deliver(pb); await wait(1.0 / 30) }
+                                         withSound: false, stallLimit: 1.5, onFail: { m in box.message = m }) {
+            // More than the pipe holds, sent straight to ffmpeg's input (encoded black frames are too small to fill it).
+            s.send(Data(count: 1_000_000))
             let failed = await until(6) { box.message != nil }
             check("stream.stalledFails", failed && box.message?.contains("stopped taking the stream") == true)
             s.stop()

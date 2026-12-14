@@ -5,6 +5,23 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 
 ## Unreleased
 
+### Added
+- Settings, Audio, the Record tool and Broadcast's Stream sound choose which of the input's channels the recording
+  and stream take: a stereo pair (any two channels) or one or two mono channels mixed into the middle, saved with
+  the device. The connector's broadcast tool takes `audio_channels` ("13-14", "mono 3", "mono 3,4"), lists each
+  input's channel count, and while streaming reports `stream_stats` and `audio_running`.
+
+### Changed
+- The live stream is encoded in the app: the hardware H.264 encoder (VideoToolbox, no frame reordering, a key
+  frame every 2 s) and AAC (48 kHz, 160 kbps), written as FLV (Adobe's FLV and F4V specification, annex E) into
+  ffmpeg, which only relays it (`-c copy`, and `tee` for several destinations). Raw 1080p frames piped into ffmpeg
+  (about 250 MB a second) let only about 10 distinct frames a second through. When ffmpeg falls behind, frames
+  are dropped before encoding and the picture picks up again on a key frame.
+- Sound for recording and streaming is read through Core Audio's HAL input unit (Apple TN2091) instead of
+  AVFoundation's capture or ffmpeg's: every channel the device has, handed on as stereo. ffmpeg's own capture of
+  an 18-channel USB mixer lost samples (crackle) and could stall the picture. A sound input that isn't connected
+  leaves the picture going with silence, and the log says why.
+
 ### Fixed
 - ffmpeg stopping while frames were still being sent to it (a failed stream, a lost server) could end the whole
   app with SIGPIPE. The app now ignores SIGPIPE and the stream's pipe reports the error instead, so the stream

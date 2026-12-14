@@ -247,6 +247,9 @@ struct AudioSettings: View {
                     Text("Stop first to change it").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
                 }
             }
+            if let id = broadcast.audioDeviceID {
+                row("Channels") { AudioChannelPicker(deviceID: id) }
+            }
             if broadcast.audioDeviceID != nil && (broadcast.recording || broadcast.streaming) {
                 LevelMeter(levels: broadcast.inputLevels).frame(width: 240, height: 12)
             }

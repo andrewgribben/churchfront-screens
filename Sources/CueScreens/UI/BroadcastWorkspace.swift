@@ -355,7 +355,10 @@ struct BroadcastSetupPage: View {
                         ForEach(Broadcast.audioDevices, id: \.uniqueID) { Text($0.localizedName).tag($0.uniqueID) }
                     }.labelsHidden()
                 }
-                Text("Usually the console's stream mix, over Dante or USB. The same choice is on Setup, Audio.")
+                if let id = b.audioDeviceID {
+                    FieldRow("Channels") { AudioChannelPicker(deviceID: id) }
+                }
+                Text("Usually the console's stream mix, over Dante or USB (a USB mixer can send 18 channels or more: pick the two with the stream mix). The same choice is on Setup, Audio.")
                     .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
             }
         }
