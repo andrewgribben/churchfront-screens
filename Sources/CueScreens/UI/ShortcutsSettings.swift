@@ -124,7 +124,7 @@ struct ShortcutsSettings: View {
                           help: recording ? "Type the new key, on its own; Escape stops" : "Click, then type a new key for \(s.title)",
                           label: "\(s.title) key, \(String(key).uppercased())") { recording ? recorder.stop() : recorder.start(target) }
                 Button { recorder.clearWarning(); custom.setSection(s, nil) } label: { Image(systemName: "arrow.uturn.backward") }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.signalQuiet)
                     .disabled(!changed)
                     .opacity(changed ? 1 : 0.3)
                     .help("Back to \(defKey)")
@@ -141,7 +141,7 @@ struct ShortcutsSettings: View {
     private func keyButton(_ text: String, recording: Bool, help: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(text)
-                .font(Signal.mono(12))
+                .font(Signal.sans(12, .medium))
                 .foregroundStyle(recording ? Signal.accent : Signal.ink)
                 .frame(minWidth: 170, alignment: .center)
                 .padding(.vertical, 4).padding(.horizontal, 8)
@@ -175,7 +175,7 @@ struct ShortcutsSettings: View {
                           help: recording ? "Type the new key with Command or Control; Escape stops" : "Click, then type a new key for \(s.menu)",
                           label: "\(s.menu) shortcut, \(s.keys)") { recording ? recorder.stop() : recorder.start(s.command) }
                 Button { recorder.clearWarning(); custom.set(s.command, nil) } label: { Image(systemName: "arrow.uturn.backward") }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.signalQuiet)
                     .disabled(!s.isCustom)
                     .opacity(s.isCustom ? 1 : 0.3)
                     .help("Back to \(def.keys)")

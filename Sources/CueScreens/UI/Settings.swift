@@ -721,7 +721,7 @@ struct GeneralSettings: View {
             }
             Section("Keys") {
                 Button("Shortcuts…") { UserDefaults.standard.set(SettingsView.Page.shortcuts.rawValue, forKey: "settingsPage") }
-                    .buttonStyle(.link)
+                    .buttonStyle(.signalLink)
                     .help("Every key, and the menu keys this Mac can change: Settings, Shortcuts")
             }
         }

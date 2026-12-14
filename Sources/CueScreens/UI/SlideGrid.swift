@@ -585,7 +585,7 @@ struct SlideThumb: View {
                     .foregroundStyle(isLive ? Signal.ink : Signal.inkMuted).lineLimit(1)
                 // A section's first slide shows the key that jumps to it (Settings, Shortcuts).
                 if ps.slideIndex == 0, let k = SectionHotkeys.key(forGroup: ps.group.name) {
-                    Text(String(k).uppercased()).font(Signal.mono(9, .semibold)).foregroundStyle(Signal.inkSubtle)
+                    Text(String(k).uppercased()).font(Signal.sans(10, .semibold)).foregroundStyle(Signal.inkSubtle)
                         .padding(.horizontal, 4).padding(.vertical, 1)
                         .overlay(RoundedRectangle(cornerRadius: 3).stroke(Signal.line))
                         .help("Press \(String(k).uppercased()) to go to \(ps.group.name)")
