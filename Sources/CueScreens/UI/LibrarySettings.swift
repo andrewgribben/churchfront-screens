@@ -266,8 +266,9 @@ struct RecordingOptions: View {
     }
 }
 
-/// Going live by the clock (the show's goLiveSchedule): a weekday and time to go live, a time or a length to end,
-/// and how long before each the operator is warned.
+/// Going live by the clock (the show's goLiveSchedule): a weekday and time to go live, how it ends (no end, the
+/// default, so the operator ends the stream; after a length; or at a time), and how long before each the operator is
+/// warned.
 struct GoLiveScheduleEditor: View {
     var store = Store.shared
     var b = Broadcast.shared
@@ -277,35 +278,43 @@ struct GoLiveScheduleEditor: View {
 
     var body: some View {
         ForEach(schedule.entries) { r in
-            HStack(spacing: 8) {
-                Toggle("", isOn: Binding(get: { r.enabled }, set: { v in edit(r.id) { $0.enabled = v } })).labelsHidden()
-                    .help("On: goes live at this time each week")
-                Picker("", selection: Binding(get: { r.weekday }, set: { v in edit(r.id) { $0.weekday = v } })) {
-                    ForEach(1...7, id: \.self) { d in Text(Calendar.current.weekdaySymbols[d - 1]).tag(d) }
-                }
-                .labelsHidden().frame(width: 120)
-                DatePicker("", selection: Binding(get: { date(r.hour, r.minute) }, set: { v in
-                    let c = Calendar.current.dateComponents([.hour, .minute], from: v)
-                    edit(r.id) { $0.hour = c.hour ?? 10; $0.minute = c.minute ?? 25 }
-                }), displayedComponents: .hourAndMinute).labelsHidden()
-                Picker("", selection: Binding(get: { r.endsAtTime }, set: { v in edit(r.id) { $0.endsAtTime = v } })) {
-                    Text("for").tag(false)
-                    Text("until").tag(true)
-                }
-                .labelsHidden().frame(width: 70)
-                if r.endsAtTime {
-                    DatePicker("", selection: Binding(get: { date(r.endHour, r.endMinute) }, set: { v in
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Toggle("", isOn: Binding(get: { r.enabled }, set: { v in edit(r.id) { $0.enabled = v } })).labelsHidden()
+                        .help("On: goes live at this time each week")
+                    Picker("", selection: Binding(get: { r.weekday }, set: { v in edit(r.id) { $0.weekday = v } })) {
+                        ForEach(1...7, id: \.self) { d in Text(Calendar.current.weekdaySymbols[d - 1]).tag(d) }
+                    }
+                    .labelsHidden().frame(width: 120)
+                    DatePicker("", selection: Binding(get: { date(r.hour, r.minute) }, set: { v in
                         let c = Calendar.current.dateComponents([.hour, .minute], from: v)
-                        edit(r.id) { $0.endHour = c.hour ?? 12; $0.endMinute = c.minute ?? 0 }
+                        edit(r.id) { $0.hour = c.hour ?? 10; $0.minute = c.minute ?? 25 }
                     }), displayedComponents: .hourAndMinute).labelsHidden()
-                } else {
-                    TextField("", value: Binding(get: { r.minutes }, set: { v in edit(r.id) { $0.minutes = min(ScheduledGoLive.longest, max(1, v)) } }), format: .number)
-                        .frame(width: 50).multilineTextAlignment(.trailing)
-                    Text("minutes")
+                    Picker("", selection: Binding(get: { r.endMode }, set: { v in edit(r.id) { $0.endMode = v } })) {
+                        Text("No end").tag(ScheduledGoLive.EndMode.none)
+                        Text("Ends after").tag(ScheduledGoLive.EndMode.after)
+                        Text("Ends at").tag(ScheduledGoLive.EndMode.at)
+                    }
+                    .labelsHidden().frame(width: 110)
+                    .help("No end: the stream stays live until you end it. Or end it after a length, or at a time.")
+                    switch r.endMode {
+                    case .none:
+                        Text("Stays live until you end it").foregroundStyle(.secondary)
+                    case .at:
+                        DatePicker("", selection: Binding(get: { date(r.endHour, r.endMinute) }, set: { v in
+                            let c = Calendar.current.dateComponents([.hour, .minute], from: v)
+                            edit(r.id) { $0.endHour = c.hour ?? 12; $0.endMinute = c.minute ?? 0 }
+                        }), displayedComponents: .hourAndMinute).labelsHidden()
+                    case .after:
+                        TextField("", value: Binding(get: { r.minutes }, set: { v in edit(r.id) { $0.minutes = min(ScheduledGoLive.longest, max(1, v)) } }), format: .number)
+                            .frame(width: 50).multilineTextAlignment(.trailing)
+                        Text("minutes")
+                    }
+                    Spacer()
+                    Button(role: .destructive) { store.editShow { $0.goLiveSchedule.entries.removeAll { $0.id == r.id } } } label: { Image(systemName: "minus.circle") }
+                        .buttonStyle(.signalQuiet).help("Remove this go-live time")
                 }
-                Spacer()
-                Button(role: .destructive) { store.editShow { $0.goLiveSchedule.entries.removeAll { $0.id == r.id } } } label: { Image(systemName: "minus.circle") }
-                    .buttonStyle(.signalQuiet).help("Remove this go-live time")
+                macroPicker(r)
             }
         }
         HStack {
@@ -321,14 +330,33 @@ struct GoLiveScheduleEditor: View {
             Text("Warn \(schedule.warningMinutes) minute\(schedule.warningMinutes == 1 ? "" : "s") before going live")
         }
         if let (start, s) = scheduler.next(in: schedule) {
-            Text("Next: \(start.formatted(.dateTime.weekday(.wide).day().month().hour().minute())), "
-                 + (s.endsAtTime ? String(format: "until %d:%02d.", s.endHour, s.endMinute) : "for \(s.length) minutes.")).font(.caption)
+            Text("Next: \(start.formatted(.dateTime.weekday(.wide).day().month().hour().minute())), \(s.endText).").font(.caption)
         }
         if !schedule.entries.filter(\.enabled).isEmpty, let problem = b.goLiveProblem {
             Label("Can't go live yet: \(problem)", systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Signal.warning)
         }
-        Text("The stream goes live by itself at these times, to \(b.destinationText) as set in the Stream panel (GO LIVE, Setup), and ends after the length or at the time given. Before each, the main window counts down with Cancel (skips that one time) and Go live now. A stream already live then is left alone, and the schedule only ends a stream it started. \(b.recordWithStream ? "Record when streaming is on, so a recording starts and stops with it." : "Turn on Record when streaming above to record it too.")")
+        Text("The stream goes live by itself at these times, to \(b.destinationText) as set in the Stream panel (GO LIVE, Setup). With No end it stays live until you end it; otherwise it ends after the length or at the time given. A macro set on a time runs just before it goes live. Before each, the main window counts down with Cancel (skips that one time) and Go live now. A stream already live then is left alone, and the schedule only ends a stream it started. \(b.recordWithStream ? "Record when streaming is on, so a recording starts and stops with it." : "Turn on Record when streaming above to record it too.")")
             .font(.caption).foregroundStyle(.secondary)
+    }
+
+    /// The macro run as this time goes live, under its row and lined up with the weekday: None, or one of the show's macros.
+    private func macroPicker(_ r: ScheduledGoLive) -> some View {
+        let macros = store.show.macros
+        let chosen = r.macroID.flatMap { id in macros.contains { $0.id == id } ? id : nil }
+        return HStack(spacing: 8) {
+            Text("Run macro").foregroundStyle(.secondary)
+            Picker("Run macro", selection: Binding(get: { chosen }, set: { v in edit(r.id) { $0.macroID = v } })) {
+                Text("None").tag(UUID?.none)
+                if !macros.isEmpty { Divider() }
+                ForEach(macros) { m in Text(m.name).tag(UUID?.some(m.id)) }
+            }
+            .labelsHidden().fixedSize()
+            .help("Runs just before the stream goes live on schedule, e.g. a pre-live look or an announcement loop. It does only what its steps say.")
+            if r.macroID != nil, chosen == nil {
+                Label("Its macro was deleted", systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Signal.warning)
+            }
+        }
+        .padding(.leading, 44)
     }
 
     private func date(_ h: Int, _ m: Int) -> Date {

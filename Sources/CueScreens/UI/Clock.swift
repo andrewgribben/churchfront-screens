@@ -110,16 +110,22 @@ enum ClockModel {
                                  does: by, controls: [("Stop", .stopRecording)]))
         }
         let sched = GoLiveScheduler.shared
-        if b.streaming, b.streamStarter == .schedule, let ends = b.streamEndsAt {
-            out.append(ClockItem(id: "goLiveRunning", group: .running, kind: .stream,
-                                 when: clock(ends), whenNote: "ends", title: "Live on schedule",
-                                 does: "Ends the stream at \(clock(ends))" + (b.recordingStarter == .stream ? ", and the recording with it" : "")))
+        if b.streaming, b.streamStarter == .schedule {
+            if let ends = b.streamEndsAt {
+                out.append(ClockItem(id: "goLiveRunning", group: .running, kind: .stream,
+                                     when: clock(ends), whenNote: "ends", title: "Live on schedule",
+                                     does: "Ends the stream at \(clock(ends))" + (b.recordingStarter == .stream ? ", and the recording with it" : "")))
+            } else if let started = b.streamStarted {
+                out.append(ClockItem(id: "goLiveRunning", group: .running, kind: .stream,
+                                     when: Live.format(seconds: now.timeIntervalSince(started)), whenNote: "live", title: "Live on schedule",
+                                     does: "Runs until you end it"))
+            }
         }
         if let (start, s) = sched.next(after: now), start.timeIntervalSince(now) < 24 * 3600 {
             let counting = sched.pending != nil
             out.append(ClockItem(id: "goLiveSchedule", group: .next, kind: .stream,
                                  when: clock(start), whenNote: "goes live", title: "Goes live",
-                                 does: "Scheduled: " + s.text + (b.streaming ? ". A stream already live then is left as it is." : "")
+                                 does: "Scheduled: " + s.text(macros: store.show.macros) + (b.streaming ? ". A stream already live then is left as it is." : "")
                                      + (b.goLiveProblem.map { ". Can't go live: " + $0 } ?? ""),
                                  controls: counting ? [("Cancel", .cancelGoLive)] : []))
         }

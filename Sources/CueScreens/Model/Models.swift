@@ -1162,24 +1162,34 @@ struct ServiceTime: Codable, Hashable, Identifiable {
     }
 }
 
-/// The stream going live at a time each week (Sunday 10:25) and ending at a time or after a while.
-/// GoLiveScheduler warns the operator first, goes live to the saved destination, and ends only a stream it started.
-/// The recording follows the stream through "Record when streaming"; nothing here records on its own.
+/// The stream going live at a time each week (Sunday 10:25), and ending when the operator ends it (the default), at a
+/// time, or after a while. GoLiveScheduler warns the operator first, goes live to the saved destination, and ends only
+/// a stream it started, and only when the entry has an end. An entry can name a macro (a pre-live look, an
+/// announcement loop) that runs as the schedule goes live. The recording follows the stream through "Record when
+/// streaming"; nothing here records on its own.
 struct ScheduledGoLive: Codable, Hashable, Identifiable {
     var id = UUID()
     var enabled = true
     var weekday = 1          // 1 Sunday ... 7 Saturday
     var hour = 10
     var minute = 25
+    var noEnd = true         // true: runs until the operator ends it; false: ends by `endsAtTime`
     var endsAtTime = false   // false: ends after `minutes`; true: ends at endHour:endMinute
     var minutes = 90
     var endHour = 12
     var endMinute = 0
+    var macroID: UUID?       // a macro run as the schedule goes live; nil runs none
 
+    /// How a go-live ends, as the schedule editor offers it.
+    enum EndMode: String, CaseIterable, Hashable { case none, after, at }
+
+    /// With neither `minutes` nor an end time it has no end, unless `noEnd` says otherwise.
     init(id: UUID = UUID(), enabled: Bool = true, weekday: Int = 1, hour: Int = 10, minute: Int = 25,
-         endsAtTime: Bool = false, minutes: Int = 90, endHour: Int = 12, endMinute: Int = 0) {
+         endsAtTime: Bool = false, minutes: Int? = nil, endHour: Int = 12, endMinute: Int = 0, noEnd: Bool? = nil, macroID: UUID? = nil) {
         self.id = id; self.enabled = enabled; self.weekday = weekday; self.hour = hour; self.minute = minute
-        self.endsAtTime = endsAtTime; self.minutes = minutes; self.endHour = endHour; self.endMinute = endMinute
+        self.endsAtTime = endsAtTime; self.minutes = minutes ?? 90; self.endHour = endHour; self.endMinute = endMinute
+        self.noEnd = noEnd ?? (!endsAtTime && minutes == nil)
+        self.macroID = macroID
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -1190,15 +1200,29 @@ struct ScheduledGoLive: Codable, Hashable, Identifiable {
         hour = min(23, max(0, (try? c.decode(Int.self, forKey: .hour)) ?? d.hour))
         minute = min(59, max(0, (try? c.decode(Int.self, forKey: .minute)) ?? d.minute))
         endsAtTime = (try? c.decode(Bool.self, forKey: .endsAtTime)) ?? d.endsAtTime
-        minutes = min(Self.longest, max(1, (try? c.decode(Int.self, forKey: .minutes)) ?? d.minutes))
+        let givenMinutes = try? c.decode(Int.self, forKey: .minutes)
+        minutes = min(Self.longest, max(1, givenMinutes ?? d.minutes))
         endHour = min(23, max(0, (try? c.decode(Int.self, forKey: .endHour)) ?? d.endHour))
         endMinute = min(59, max(0, (try? c.decode(Int.self, forKey: .endMinute)) ?? d.endMinute))
+        // Schedules saved before an end was optional always wrote minutes, so they keep the end they had. An entry
+        // given without minutes or an end time (the connector's set_object) has no end.
+        noEnd = (try? c.decode(Bool.self, forKey: .noEnd)) ?? (givenMinutes == nil && !endsAtTime)
+        macroID = try? c.decodeIfPresent(UUID.self, forKey: .macroID)
     }
 
     /// Twelve hours: an end time earlier in the day than the start is the next morning, up to this.
     static let longest = 12 * 60
+    /// A go-live with no end that is first seen after its start (the app opened late) still goes live up to this
+    /// many minutes after the start, the window an end would otherwise give.
+    static let lateStart = 60
 
-    /// How long it stays live, in minutes: to the end time (the next day when that is earlier), or `minutes`.
+    var endMode: EndMode {
+        get { noEnd ? .none : endsAtTime ? .at : .after }
+        set { noEnd = newValue == .none; if newValue != .none { endsAtTime = newValue == .at } }
+    }
+
+    /// How long it stays live, in minutes, when it has an end: to the end time (the next day when that is earlier),
+    /// or `minutes`. Unused for an entry with no end.
     var length: Int {
         guard endsAtTime else { return min(Self.longest, max(1, minutes)) }
         var m = (endHour * 60 + endMinute) - (hour * 60 + minute)
@@ -1206,13 +1230,19 @@ struct ScheduledGoLive: Codable, Hashable, Identifiable {
         return min(Self.longest, m)
     }
 
-    /// The start and end of the run going on at `now`, if one is.
-    func occurrence(at now: Date, calendar cal: Calendar = .current) -> (start: Date, end: Date)? {
-        let span = TimeInterval(length * 60)
+    /// When a run starting at `start` ends: nil when the operator ends it.
+    func end(from start: Date) -> Date? { noEnd ? nil : start.addingTimeInterval(TimeInterval(length * 60)) }
+
+    /// How long after its start a go-live first seen late still happens: to its end, or `lateStart` with no end.
+    var window: TimeInterval { TimeInterval((noEnd ? Self.lateStart : length) * 60) }
+
+    /// The start and end (nil with no end) of the run going on at `now`, if one is: within its end, or for one with
+    /// no end within `lateStart` of its start.
+    func occurrence(at now: Date, calendar cal: Calendar = .current) -> (start: Date, end: Date?)? {
+        let span = window
         guard let start = cal.nextDate(after: now.addingTimeInterval(-span - 1), matching: DateComponents(hour: hour, minute: minute, second: 0, weekday: weekday),
                                        matchingPolicy: .nextTime), start <= now else { return nil }
-        let end = start.addingTimeInterval(span)
-        return now < end ? (start, end) : nil
+        return now < start.addingTimeInterval(span) ? (start, end(from: start)) : nil
     }
 
     /// The next start after `now`.
@@ -1235,9 +1265,23 @@ struct ScheduledGoLive: Codable, Hashable, Identifiable {
     }
 
     static let weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+    /// "Sunday 10:25 until you end it", "Sunday 10:25 to 11:45" or "Sunday 10:25 for 90 min": what the operator is
+    /// asked and shown.
     var text: String {
-        let start = String(format: "%@ %d:%02d", Self.weekdays[weekday - 1], hour, minute)
-        return start + (endsAtTime ? String(format: " to %d:%02d", endHour, endMinute) : " for \(length) min")
+        String(format: "%@ %d:%02d ", Self.weekdays[weekday - 1], hour, minute) + endText
+    }
+    /// The text with the macro it runs, by name from `macros`: "Sunday 11:10 until you end it, running Pre-live".
+    func text(macros: [Macro]) -> String {
+        guard let id = macroID else { return text }
+        return text + ", running " + (macros.first { $0.id == id }.map { $0.name } ?? "a macro that no longer exists")
+    }
+    /// How it ends, as text: "until you end it", "to 11:45" or "for 90 min".
+    var endText: String {
+        switch endMode {
+        case .none: "until you end it"
+        case .at: String(format: "to %d:%02d", endHour, endMinute)
+        case .after: "for \(length) min"
+        }
     }
 }
 

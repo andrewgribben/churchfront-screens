@@ -227,7 +227,9 @@ struct GoLiveWarning: View {
     }
 
     private func detail(_ p: GoLiveScheduler.Pending) -> String {
-        "To \(b.destinationText) at \(ClockModel.clock(p.goLiveAt)), ending at \(ClockModel.clock(p.end))"
+        "To \(b.destinationText) at \(ClockModel.clock(p.goLiveAt)), "
+            + (p.end.map { "ending at \(ClockModel.clock($0))" } ?? "until you end it")
+            + (p.entry.macroID.map { id in ". Runs " + (Store.shared.show.macros.first { $0.id == id }?.name ?? "a macro that no longer exists") } ?? "")
             + (b.recordWithStream && !b.recording ? ". Records too." : ".")
     }
 
