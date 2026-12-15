@@ -54,12 +54,13 @@ extension BugfixSelfTest {
 
         // The right-click Edit action targets the actual slide, even if it differs from the last click.
         grid.edit(a, slide: armed.id)
-        check("slideEditing.contextTargetsSlide", ui.editing && ui.selectedSlideID == armed.id && ui.returnToShowAfterSlideEdit)
+        check("slideEditing.contextTargetsSlide", ui.editing && ui.selectedSlideID == armed.id)
         ui.mode = .operate
-        check("slideEditing.showClosesContextEditor", ui.showMode && !ui.editing && !ui.returnToShowAfterSlideEdit)
+        check("slideEditing.showClosesContextEditor", ui.showMode && !ui.editing)
         grid.edit(a, slide: armed.id)
         ui.finishSlideEditing()
-        check("slideEditing.doneReturnsToShow", ui.showMode && !ui.editing)
+        check("slideEditing.doneReturnsToShow", ui.showMode && !ui.editing && ui.presentationID == a.id
+              && live.playSlide(live.slide)?.slide.id == start.id)
 
         ui.editTab = .timers
         Sidebar().tapItem(playlist, 3, playlist.items[3])
@@ -70,8 +71,15 @@ extension BugfixSelfTest {
         check("slideEditing.sidebarOpensFirstSlide", ui.presentationID == a.id && ui.selectedSlideID == start.id)
         ui.stepEditSlide(by: 1)
         check("slideEditing.editorSelection", ui.selectedSlideID == armed.id)
+        // Done from an editor opened in Edit goes to Show too, with the edited presentation's slides in view and
+        // nothing sent live: Edit's Slides tab has no slide browser to return to.
         ui.finishSlideEditing()
-        check("slideEditing.doneStaysInEdit", ui.editing && ui.selectedSlideID == armed.id)
+        check("slideEditing.doneFromEditReturnsToShow", ui.showMode && !ui.editing && ui.presentationID == a.id
+              && ui.playlistID == playlist.id && ui.itemIndex == 2)
+        check("slideEditing.doneFromEditStaysOffAir", live.playSlide(live.slide)?.slide.id == start.id
+              && live.timers[timer.id]?.running != true && live.stageMessage == nil && !live.showScreens)
+        ui.mode = .program
+        check("slideEditing.editAfterDoneKeepsSlide", ui.editing && ui.presentationID == a.id && ui.selectedSlideID == armed.id)
 
         grid.activate(a, slides[1])
         ui.openServicePresentation(a.id, in: playlist, item: 2, slide: slides[1], trigger: true)

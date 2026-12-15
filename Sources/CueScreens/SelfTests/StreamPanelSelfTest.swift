@@ -71,7 +71,7 @@ extension BugfixSelfTest {
     }
 
     /// A service item's Edit button in Show mode switches to Edit and opens the editor there, even with Show mode's
-    /// Edit slides locked; in Edit mode it opens the editor and leaves the mode alone.
+    /// Edit slides locked; in Edit mode it opens the editor and leaves the mode alone. Done returns to Show either way.
     @MainActor static func itemEditSwitchesMode(_ check: (String, Bool) -> Void) {
         let ui = UIState.shared, store = Store.shared
         let wasMode = ui.mode, wasPresentation = ui.presentationID, wasTab = ui.editTab
@@ -86,9 +86,12 @@ extension BugfixSelfTest {
         ui.editPresentation(p.id, item: nil)
         check("edit.item.showSwitchesToEdit", ui.mode == .program && ui.editing && ui.presentationID == p.id && ui.editTab == .slides)
         ui.finishSlideEditing()
+        check("edit.item.doneReturnsToShow", ui.showMode && ui.presentationID == p.id)
         ui.mode = .program
         ui.editPresentation(p.id, item: nil)
         check("edit.item.editStaysInEdit", ui.mode == .program && ui.editing)
+        ui.finishSlideEditing()
+        check("edit.item.doneFromEditReturnsToShow", ui.showMode && ui.presentationID == p.id)
     }
 }
 #endif

@@ -73,20 +73,18 @@ extension UIState {
         selectedSlideID = groups.lazy.compactMap { $0.slides.first?.id }.first
     }
 
-    /// Open the canvas on the requested slide. A context edit from Show is a round trip.
+    /// Open the canvas on the requested slide, switching to Edit from Show.
     func editPresentation(_ id: UUID, item: Int?, slide: UUID? = nil) {
         let fromShow = showMode
         selectPresentation(id, item: item, slide: slide)
-        if fromShow {
-            mode = .program
-            returnToShowAfterSlideEdit = true
-        } else {
-            editTab = .slides
-        }
+        if fromShow { mode = .program } else { editTab = .slides }
     }
 
+    /// The editor's Done: back to Show with the edited presentation still selected, so its slides are the ones in
+    /// view, wherever the editor was opened from. Edit's Slides tab has no slide browser to fall back to, and
+    /// selecting in Show never fires a slide.
     func finishSlideEditing() {
-        if returnToShowAfterSlideEdit { mode = .operate }
+        mode = .operate
     }
 
     func stepEditSlide(by offset: Int) {
