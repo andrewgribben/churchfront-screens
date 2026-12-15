@@ -273,7 +273,8 @@ enum BundleSelfTest {
         let partialUsed: Presentation? = { if case .presentation(let id)? = partialItem?.kind { return store.presentation(id) }; return nil }()
         check("2 song missing a section comes in as its own version", partialUsed?.name == "Partial Song (imported)")
         check("2 that version plays as planned", names(partialUsed, arrangement: partialItem?.arrangementID) == (expect["tagged"] as? [String] ?? ["?"]))
-        check("2 the song here is left alone", store.presentation(partial.id) == partial)
+        // Its edit time aside: Store.update stamps one, which matches the local copy's only within the same microsecond.
+        check("2 the song here is left alone", store.presentation(partial.id).map { var p = $0; p.modified = partial.modified; return p } == partial)
         check("2 conflict reported", b.notes.contains { $0.contains("Partial Song (imported)") })
 
         // 3. Dependencies. The hymn here is used as it is, so the file's commands stay out and are named.

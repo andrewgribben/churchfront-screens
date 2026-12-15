@@ -415,7 +415,8 @@ enum ShowCreate {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return nil }
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let m = MessageDef(name: n.isEmpty ? unique("Message", Store.shared.show.messages.map(\.name)) : n, template: t)
+        let m = MessageDef(name: n.isEmpty ? unique("Message", Store.shared.show.messages.map(\.name)) : n, template: t,
+                           styleID: Store.shared.show.newMessageStyleID)
         Store.shared.editShow { $0.messages.append(m) }
         return m
     }

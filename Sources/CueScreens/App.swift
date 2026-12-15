@@ -116,6 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             VisualShots.runIfAsked()
             AuditShots.runIfAsked()
             EditTabsShots.runIfAsked()
+            MessageStylesShots.runIfAsked()
             #endif
         }
         // Test copies stay in the background, behind the operator's work.

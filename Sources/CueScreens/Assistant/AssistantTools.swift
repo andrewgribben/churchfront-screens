@@ -406,7 +406,9 @@ enum AssistantTools {
                 return Outcome(text: "Saved with \(actions.count) steps.", summary: "Made macro \(m.name)")
             case "create_message":
                 var m = MessageDef(name: input["name"] as? String ?? "Message", template: input["template"] as? String ?? "")
-                if let old = store.show.messages.first(where: { $0.name == m.name }) { m.style = old.style; m.box = old.box; m.fill = old.fill }
+                // Saved again by name: it keeps its style (and where it shows); a new one takes the first style.
+                if let old = store.show.messages.first(where: { $0.name == m.name }) { m.styleID = old.styleID; m.style = old.style; m.box = old.box; m.fill = old.fill; m.destination = old.destination }
+                else { m.styleID = store.show.newMessageStyleID }
                 store.editShow { s in Self.replaceByName(&s.messages, m) }
                 return Outcome(text: "Saved. Fields: \(m.tokens.joined(separator: ", "))", summary: "Made message \(m.name)")
             case "create_timer":

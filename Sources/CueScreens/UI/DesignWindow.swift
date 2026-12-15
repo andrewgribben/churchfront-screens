@@ -14,6 +14,7 @@ final class DesignWindow {
         case themes(UUID?)
         case stage(UUID?)
         case lowerThird(UUID?)
+        case messageStyle(UUID?)
         case prop(UUID?)
         case canvas(UUID?)
         case transitions
@@ -78,6 +79,7 @@ extension DesignWindow.Pick {
         case .themes(nil): return .themes(s.themes.first?.id)
         case .stage(nil): return .stage(s.stageLayouts.first?.id)
         case .lowerThird(nil): return .lowerThird(s.lowerThirds.first?.id)
+        case .messageStyle(nil): return .messageStyle(s.messageStyles.first?.id)
         case .prop(nil): return .prop(s.props.first?.id)
         case .canvas(nil): return .canvas(s.canvases.first?.id)
         default: return self
@@ -91,6 +93,7 @@ extension DesignWindow.Pick {
         case "themes", "theme": .themes(nil)
         case "stage", "stage layouts", "stage layout": .stage(nil)
         case "lower thirds", "lower third": .lowerThird(nil)
+        case "message styles", "message style", "messagestyles", "messages look", "message look": .messageStyle(nil)
         case "props", "prop", "overlays", "overlay": .prop(nil)
         case "canvases", "canvas": .canvas(nil)
         case "transitions", "transition", "fades", "fade": .transitions
@@ -169,6 +172,10 @@ struct DesignView: View {
                     if let i = store.show.lowerThirds.firstIndex(where: { $0.id == id }) {
                         LowerThirdEditor(design: store.showBinding.lowerThirds[i])
                     } else { empty("Add a lower third with +, then choose it on a screen in a look") }
+                case .messageStyle(let id):
+                    if let i = store.show.messageStyles.firstIndex(where: { $0.id == id }) {
+                        MessageStyleEditor(style: store.showBinding.messageStyles[i])
+                    } else { empty("Add a message style with +, then pick it for a message in Messages") }
                 case .prop:
                     // Props are made and drawn in Edit's Props tab; an old pick shows the way there.
                     VStack(alignment: .leading, spacing: 10) {
@@ -242,7 +249,7 @@ struct DesignView: View {
 /// between launches under its own key; the system's own sidebar folding is turned off, because its chevron shows
 /// only on hover and sits under the header's + button, so a folded section could not be found again.
 enum DesignSection: String, CaseIterable {
-    case looks, themes, stage, lowerThirds, canvases, show
+    case looks, themes, stage, lowerThirds, messageStyles, canvases, show
 
     var title: String {
         switch self {
@@ -250,6 +257,7 @@ enum DesignSection: String, CaseIterable {
         case .themes: "Themes"
         case .stage: "Stage layouts"
         case .lowerThirds: "Lower thirds"
+        case .messageStyles: "Message styles"
         case .canvases: "Canvases"
         case .show: "Show"
         }
@@ -417,6 +425,31 @@ struct DesignSidebar: View {
             }
             .collapsible(false)
 
+            // How messages look. Each message picks one in Messages; the words stay there.
+            Section {
+                if isOpen(.messageStyles) {
+                    ForEach(store.show.messageStyles) { m in
+                        let used = store.show.messages(styled: m.id).count
+                        HStack(spacing: 6) {
+                            Image(systemName: m.box.h >= 900 ? "rectangle" : "rectangle.bottomthird.inset.filled").foregroundStyle(Signal.inkSubtle)
+                            Text(m.name).lineLimit(2).layoutPriority(1).help(m.name)
+                            Spacer()
+                            Text(used == 0 ? "none" : "\(used) message\(used == 1 ? "" : "s")")
+                                .font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle).fixedSize()
+                        }
+                        .tag(DesignWindow.Pick.messageStyle(m.id))
+                        .contextMenu {
+                            Button("Duplicate") { duplicateMessageStyle(m) }
+                            Divider()
+                            Button("Delete…", role: .destructive) { deleting = .messageStyle(m.id) }
+                                .disabled(store.show.messageStyles.count == 1 && used > 0)
+                        }
+                    }
+                    .onMove { from, to in store.editShow { s in s.messageStyles.move(fromOffsets: from, toOffset: to) } }
+                }
+            } header: { header(.messageStyles) { addMessageStyle() } }
+            .collapsible(false)
+
             // Canvases: one picture across several screens. They decide what each screen shows, so they live here.
             Section {
                 if isOpen(.canvases) {
@@ -531,6 +564,20 @@ struct DesignSidebar: View {
         store.editShow { $0.stageLayouts.append(l) }
         design.pick = .stage(l.id)
     }
+    private func addMessageStyle() {
+        // A new style starts from the one open, so a change is one step away.
+        var m: MessageStyle
+        if case .messageStyle(let id) = design.pick, let open = store.show.messageStyles.first(where: { $0.id == id }) { m = open; m.id = UUID() }
+        else { m = MessageStyle(name: "") }
+        m.name = ShowCreate.unique("New message style", store.show.messageStyles.map(\.name))
+        store.editShow { $0.messageStyles.append(m) }
+        design.pick = .messageStyle(m.id)
+    }
+    private func duplicateMessageStyle(_ m: MessageStyle) {
+        var c = m; c.id = UUID(); c.name = ShowCreate.unique(m.name + " copy", store.show.messageStyles.map(\.name))
+        store.editShow { $0.messageStyles.append(c) }
+        design.pick = .messageStyle(c.id)
+    }
     private func addCanvas() {
         let c = MediaCanvas(name: "New canvas")
         store.editShow { $0.canvases.append(c) }
@@ -549,6 +596,7 @@ struct DesignSidebar: View {
         case .themes(let id): store.theme(id)?.name ?? "this theme"
         case .stage(let id): store.show.stageLayouts.first { $0.id == id }?.name ?? "this stage layout"
         case .lowerThird(let id): store.show.lowerThirds.first { $0.id == id }?.name ?? "this lower third"
+        case .messageStyle(let id): store.show.messageStyles.first { $0.id == id }?.name ?? "this message style"
         case .prop(let id): store.show.props.first { $0.id == id }?.name ?? "this prop"
         case .canvas(let id): store.canvas(id)?.name ?? "this canvas"
         case .transitions, nil: ""
@@ -565,6 +613,10 @@ struct DesignSidebar: View {
             return parts.isEmpty ? "Nothing uses it." : parts.joined(separator: ". ") + "."
         case .stage: return "Stage screens and looks that use it go back to their own layout."
         case .lowerThird: return "Looks that use it show the words with their theme again."
+        case .messageStyle(let id?):
+            let used = store.show.messages(styled: id).map(\.name)
+            let next = store.show.messageStyles.first { $0.id != id }?.name ?? ""
+            return used.isEmpty ? "No message uses it." : "\(used.joined(separator: ", ")) will use \(next) instead."
         case .prop: return "It comes off the screens if it is up. Slides and macros that show it skip it."
         case .canvas: return "Its screens go back to showing their own media."
         default: return "Screens keep showing what they show now."
@@ -609,6 +661,15 @@ struct DesignSidebar: View {
                 for i in s.propCollections.indices { s.propCollections[i].items.removeAll { $0 == id } }
             }
             design.pick = .prop(nil).resolved
+        case .messageStyle(let id?):
+            store.editShow { s in
+                // Its messages move to the first other style; the last one in use can't be deleted.
+                let next = s.messageStyles.first(where: { $0.id != id })?.id
+                guard next != nil || !s.messages.contains(where: { $0.styleID == id }) else { return }
+                for i in s.messages.indices where s.messages[i].styleID == id { s.messages[i].styleID = next }
+                s.messageStyles.removeAll { $0.id == id }
+            }
+            design.pick = .messageStyle(nil).resolved
         case .canvas(let id?):
             store.editShow { s in
                 s.canvases.removeAll { $0.id == id }

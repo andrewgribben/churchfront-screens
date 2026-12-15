@@ -6,6 +6,14 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Changed
+- Messages share their look. How a message looks on the audience screens (font, place and bar colour) is a
+  message style, edited in Design under Message styles, with a preview and the messages that use it. Each message
+  picks a style in Edit's Messages tab (Look), with a preview, Edit style in Design, and Give it a style of its own
+  when it shares one. A show from before gets one style for each different look its messages had, with identical
+  looks merged, so every message looks as it did. New messages take the first style. Each message still stores its
+  own font, box and bar, kept in step with its style, so an older copy of the app draws it the same and a message
+  saved by one is given a style again on loading. The connector reads and writes styles as message_style, and a
+  message's style, box and fill there change its style (so every message that picks it).
 - Edit mode is laid out as tabs: Slides, Design, Macros, Timers, Messages and Props. They have their own look,
   can be dragged into the operator's order (kept between launches; Reset tab order on the right-click menu), and keys
   and commands find a tab by its name, so a new order never changes what a key does. Macros, Timers, Messages and
@@ -50,6 +58,8 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 - The macro icon menu (Edit, Macros) starts with Default (bolt), so a chosen icon can be taken back.
 
 ### Fixed
+- A message's Shows on (audience, stage or both) is kept when the library is opened again; it was read back as
+  audience. Saving a message again by name from the connector keeps where it shows.
 - A folded section of Edit, Design's sidebar can be opened again. Each section (Looks, Themes, Stage layouts, Lower
   thirds, Props, Canvases, Show) has a chevron that is always shown, and a click on the chevron or the title folds or
   opens it. The system's own sidebar folding is off: its chevron showed only on hover, under the section's + button,
