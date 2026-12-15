@@ -27,6 +27,15 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   reports that number as canvas_n while editing.
 
 ### Changed
+- Design's source list is a plain Mac source list. Every row is one line: a grey icon in one slot, then the name,
+  with the full name in its help. The second lines and badges are gone: a theme's types are on its page (Default
+  theme for), a lower third's looks and a message style's messages under Used by, a canvas's size under its name,
+  and the show's transitions on the Transitions page. Only On air (red) and On stage stay, as one small dot and word
+  at the row's end. Section headers are small grey titles with the + and the fold chevron at the trailing edge;
+  the title still folds the section. Each + is labelled for what it makes. Selection is unchanged.
+- Design's pages drop the sentences under their headings that explained the screen: Looks, Message style, Canvas,
+  Transitions, a stage layout, and a lower third. Drag and snap hints moved to the help on the canvases they
+  describe, and empty lists say None, No look or No message.
 - Show's YouTube tab is where downloaded YouTube videos live: a grid of them with YouTube's thumbnail and title,
   no sidebar, searchable from the field at the top, with filters for the current service, sort and size. The same
   field takes a link, or words for the top YouTube match, and downloads in progress show as tiles in the grid.
@@ -76,6 +85,20 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   in the same presentation when a running countdown expires, using the same timer as the onscreen digits.
   A blank slide after the countdown can set the Default look and clear the media, announcements, props and
   messages layers with its own actions, which leaves the video input (the camera) live on the stream.
+- Design has a Brand group: Colours and fonts, and Logo. The logo moved there from Settings, General, which keeps a
+  line naming it with Edit in Design. Colours and fonts holds the church's accent, dark and light colours, a heading
+  and a body font, and its other colours by name, with a sample card. New themes, lower thirds and message styles
+  (Design's +, set_theme, and set_object without an id) start from the brand: words in the body font and light
+  colour (a lower third's first line in the heading font, its second line in the accent), on the dark background
+  or bar, edges in the accent. design_graphic and dress_service draw in the brand's colours when no palette is
+  named, and in its fonts when this Mac has them. Things already made are left alone, and a library with no brand
+  makes everything as before. The connector reads and writes it as the setting brand. Tools/brand/gcc-brand.json
+  holds the church's brand guide colours and fonts, ready to put in the library.
+  The Brand page follows Design's inspector layout: a sample that fills the centre, and on the right the main
+  colours, the heading and body fonts (Font and Weight, with the app's own font as the Font menu's first choice and
+  a warning when this Mac lacks the family), and the brand's other colours in a list. One colour from the list is
+  edited at a time (name and colour), with + and − under it, Delete and a right-click Remove, and drag to reorder.
+  The source list's Brand rows are one line each, like the rest of Design's.
 - Import from ProPresenter, in Bible > Versions and in Settings > Library: lists the Bibles ProPresenter has on
   this Mac (its Bibles folders for the user and for the Mac, one entry per file, the newer copy when both have it),
   by name and abbreviation with a checkbox each, marks those already in the library, and imports the ones picked.

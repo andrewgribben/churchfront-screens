@@ -133,7 +133,7 @@ struct LooksPage: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 14) {
-                PageHeader(eyebrow: "Design", title: "Looks", subtitle: "What each screen shows. Pick a cell to change one screen in one look.") {
+                PageHeader(eyebrow: "Design", title: "Looks") {
                     legend
                 }
                 ScrollView([.vertical, .horizontal]) {
@@ -388,8 +388,9 @@ struct CanvasPage: View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 16) {
                 if let c = canvas {
-                    PageHeader(eyebrow: "Canvas", title: c.name, subtitle: "\(c.width) × \(c.height). Drag a screen to move it, drag its corner to resize it.")
+                    PageHeader(eyebrow: "Canvas", title: c.name, subtitle: "\(c.width) × \(c.height)")
                     CanvasStage(canvasID: c.id)
+                        .help("Drag a screen to move it, drag its corner to resize it")
                         .frame(maxWidth: .infinity)
                         .aspectRatio(CGFloat(c.width) / CGFloat(max(1, c.height)), contentMode: .fit)
                         .frame(maxHeight: 340)
@@ -420,11 +421,10 @@ struct CanvasPage: View {
         let own = live.canvasMedia[c.id]
         return KitPanel(title: "Plays on this canvas", note: own.map { "Now: \($0.name)" } ?? "Now: the main media layer") {
             VStack(alignment: .leading, spacing: 12) {
-                Text("With nothing of its own, \(c.name) stretches whatever is on the main media layer over every screen on it. Pick media here to play it across the canvas, or fire it from a slide with the Canvas step.")
-                    .font(Signal.sans(12)).foregroundStyle(Signal.inkMuted).fixedSize(horizontal: false, vertical: true)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         mediaTile(nil, title: "Main media layer", on: own == nil) { live.perform(.canvasMedia(canvas: c.id, media: nil)) }
+                            .help("Stretch whatever is on the main media layer over every screen on \(c.name)")
                         ForEach(store.show.media.filter { $0.kind == .video || $0.kind == .image }.prefix(24)) { m in
                             mediaTile(m, title: m.name, on: own?.path == m.path) { live.perform(.canvasMedia(canvas: c.id, media: m)) }
                         }
@@ -576,7 +576,7 @@ struct CanvasScreenInspector: View {
                     .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
             } else {
                 // No screen picked: every screen and the canvas it is on, to pick one.
-                InspectorTitle(eyebrow: "Screens", title: "Each can join one canvas")
+                InspectorTitle(eyebrow: "Canvases", title: "Screens")
                 VStack(spacing: 0) {
                     ForEach(store.show.screens) { s in
                         Button { ui.canvasScreenID = s.id } label: {

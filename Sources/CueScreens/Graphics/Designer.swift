@@ -101,10 +101,38 @@ enum Designer {
         for n in names { if let f = NSFont(name: n, size: size) { return f } }
         return NSFont.systemFont(ofSize: size, weight: .bold)
     }
-    static func black(_ s: CGFloat) -> NSFont { font(["Figtree-Black", "Figtree-ExtraBold", "HelveticaNeue-Bold"], s) }
-    static func bold(_ s: CGFloat) -> NSFont { font(["Figtree-Bold", "HelveticaNeue-Bold"], s) }
-    static func semibold(_ s: CGFloat) -> NSFont { font(["Figtree-SemiBold", "HelveticaNeue-Medium"], s) }
-    static func regular(_ s: CGFloat) -> NSFont { font(["Figtree-Regular", "HelveticaNeue"], s) }
+    static func black(_ s: CGFloat) -> NSFont {
+        brandFont(brandHeading, weight: brandHeading?.weight, s) ?? font(["Figtree-Black", "Figtree-ExtraBold", "HelveticaNeue-Bold"], s)
+    }
+    static func bold(_ s: CGFloat) -> NSFont { brandFont(brandHeading, weight: 700, s) ?? font(["Figtree-Bold", "HelveticaNeue-Bold"], s) }
+    static func semibold(_ s: CGFloat) -> NSFont {
+        brandFont(brandBody, weight: max(600, brandBody?.weight ?? 600), s) ?? font(["Figtree-SemiBold", "HelveticaNeue-Medium"], s)
+    }
+    static func regular(_ s: CGFloat) -> NSFont { brandFont(brandBody, weight: brandBody?.weight, s) ?? font(["Figtree-Regular", "HelveticaNeue"], s) }
+
+    /// The brand's fonts for the next graphics (`useBrand`): headlines in the heading font, details in the body
+    /// font. nil, or a family this Mac doesn't have, draws in Figtree as before.
+    nonisolated(unsafe) static var brandHeading: BrandFont?
+    nonisolated(unsafe) static var brandBody: BrandFont?
+
+    /// Draws the next graphics in this brand's fonts.
+    static func useBrand(_ b: Brand) {
+        brandHeading = b.headingFont ?? b.bodyFont
+        brandBody = b.bodyFont ?? b.headingFont
+    }
+
+    /// The face of this family nearest the weight (100 to 900), or nil when the family isn't installed.
+    static func brandFont(_ f: BrandFont?, weight: Int?, _ size: CGFloat) -> NSFont? {
+        guard let f, let members = NSFontManager.shared.availableMembers(ofFontFamily: f.family), !members.isEmpty else { return nil }
+        // The font manager's weights run 1 to 14 (5 regular, 9 bold, 14 the heaviest); 100 to 900 maps onto them, 900
+        // near the top so a family's Heavy or Black is picked over its Bold.
+        let want = [100: 2, 200: 3, 300: 4, 400: 5, 500: 6, 600: 8, 700: 9, 800: 11, 900: 13][((weight ?? f.weight) / 100) * 100] ?? 5
+        func weightOf(_ m: [Any]) -> Int { (m.count > 2 ? m[2] as? Int : nil) ?? 5 }
+        func italic(_ m: [Any]) -> Bool { ((m.count > 3 ? m[3] as? Int : nil) ?? 0) & Int(NSFontTraitMask.italicFontMask.rawValue) != 0 }
+        let upright = members.filter { !italic($0) }
+        let best = (upright.isEmpty ? members : upright).min { abs(weightOf($0) - want) < abs(weightOf($1) - want) }
+        return (best?.first as? String).flatMap { NSFont(name: $0, size: size) }
+    }
     static func serif(_ s: CGFloat) -> NSFont { font(["Didot", "Georgia"], s) }
 
     /// Width of a line of text.

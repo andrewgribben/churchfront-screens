@@ -1669,6 +1669,7 @@ struct ShowConfig: Codable {
     /// The stage message's quick phrases, one tap each in Show's Stage card; edited in Edit, Messages. A show saved
     /// before they were kept here gets the five the card always had.
     var stagePhrases: [String] = ShowConfig.defaultStagePhrases
+    var brand = Brand()                      // the church's colours and fonts, Design, Brand; empty until set
     static let defaultStagePhrases = ["Wrap it up", "Two minutes", "Go to chorus", "Stretch", "Watch me"]
     var mediaCollections: [ItemCollection] = []  // named groups of media bin items
     var mediaFolders: [MediaFolder] = []          // folders on this Mac the media and audio browser shows in place
@@ -1715,6 +1716,7 @@ struct ShowConfig: Codable {
         lowerThirds = c.decodeLossy([LowerThird].self, forKey: .lowerThirds) ?? []
         messageStyles = c.decodeLossy([MessageStyle].self, forKey: .messageStyles) ?? []
         stagePhrases = (try? c.decode([String].self, forKey: .stagePhrases)) ?? Self.defaultStagePhrases
+        brand = (try? c.decode(Brand.self, forKey: .brand)) ?? Brand()
         mediaCollections = c.decodeLossy([ItemCollection].self, forKey: .mediaCollections) ?? []
         mediaFolders = c.decodeLossy([MediaFolder].self, forKey: .mediaFolders) ?? []
         youtube = c.decodeLossy([YouTubeVideo].self, forKey: .youtube) ?? []

@@ -62,11 +62,8 @@ struct TransitionsPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Transitions").font(Signal.sans(17, .semibold))
-                    Text("Who wins: a screen's own, then a slide's, then its presentation's, then the show's.")
-                        .font(Signal.sans(12)).foregroundStyle(Signal.inkMuted)
-                }
+                Text("Transitions").font(Signal.sans(17, .semibold))
+                    .help("A screen's own wins, then a slide's, then its presentation's, then the show's. Stage screens always cut.")
 
                 section("The show") {
                     HStack(alignment: .top, spacing: 28) {
@@ -86,7 +83,7 @@ struct TransitionsPage: View {
                 section("Presentations and slides with their own") {
                     let entries = TransitionOverrides.presentations(store.presentations)
                     if entries.isEmpty {
-                        Text("None: every presentation follows the show's. Give one its own from Transitions in the slide editor.")
+                        Text("None")
                             .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle)
                     } else {
                         VStack(alignment: .leading, spacing: 0) {

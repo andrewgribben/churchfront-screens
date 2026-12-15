@@ -53,8 +53,6 @@ struct MessageStyleEditor: View {
                     Text("Message style").font(Signal.sans(12, .semibold)).foregroundStyle(Signal.accent)
                     TextField("Name", text: $style.name).textFieldStyle(.plain).font(Signal.sans(20, .bold))
                         .accessibilityLabel("Style name")
-                    Text("How a message looks on the audience screens. What it says, and when, is set in Messages.")
-                        .font(Signal.bodySm).foregroundStyle(Signal.inkMuted)
                 }
                 MessageStylePreview(style: style, text: MessageStylePreview.sample(sample))
                     .frame(maxWidth: .infinity)
@@ -107,7 +105,7 @@ struct MessageStyleEditor: View {
         VStack(alignment: .leading, spacing: 6) {
             Caps("Used by")
             if users.isEmpty {
-                Text("No message picks it yet. Pick it for a message in Messages.").font(Signal.bodySm).foregroundStyle(Signal.inkSubtle)
+                Text("No message").font(Signal.bodySm).foregroundStyle(Signal.inkSubtle)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 ForEach(users) { m in
@@ -117,7 +115,6 @@ struct MessageStyleEditor: View {
                     .buttonStyle(.signalLink)
                     .help("Open \(m.name) in Messages")
                 }
-                Text("Opens the message in Messages.").font(Signal.bodySm).foregroundStyle(Signal.inkSubtle)
             }
         }
     }

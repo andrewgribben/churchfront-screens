@@ -33,7 +33,8 @@ enum ObjectTools {
     /// Single settings in show.json.
     nonisolated static let settings: [(key: String, what: String)] = [
         ("control", "MIDI, network control, Churchfront Tracks sync, guide track (the remote password is never shown or set here)"),
-        ("logo", "the media shown by Clear to logo"),
+        ("logo", "the media shown by Clear to logo (Design, Brand, Logo)"),
+        ("brand", "the church's colours and fonts (Design, Brand, Colours and fonts), as {value: {accent, dark, light: {r, g, b, a} (0 to 1), headingFont, bodyFont: {family, weight 100 to 900}, swatches: [{name, color}]}}; each part may be left out or null. New themes, lower thirds and message styles (Design's + and set_object without an id) start from it: words in the body font (a lower third's first line in the heading font) and light colour, on the dark background or bar, edges in the accent; design_graphic and dress_service use its colours when no palette is named, and its fonts"),
         ("slideTransition", "the show's text transition"),
         ("mediaTransition", "the show's media transition"),
         ("typeThemes", "each presentation kind's default theme id"),
@@ -380,7 +381,9 @@ enum ObjectTools {
             next["id"] = id
             list[i] = next
         } else {
-            var next = obj
+            // A new theme, lower third or message style starts from the brand, as Design's + does; the fields given
+            // are put on that.
+            var next = (try? brandStart(kind, obj)) ?? obj
             // Canonical (upper case) form, as the library stores ids, so a lower case copy of one is caught below.
             id = (next["id"] as? String).flatMap { UUID(uuidString: $0)?.uuidString } ?? UUID().uuidString
             if list.contains(where: { ($0["id"] as? String) == id }) { throw AssistantTools.ToolError(message: "A \(kind) with that id exists; give it as id to change it.") }
@@ -397,6 +400,24 @@ enum ObjectTools {
         try commit(show, check: (key, id), patch: obj)
         let saved = ((try dict(store.show) as? [String: Any])?[key] as? [[String: Any]] ?? []).first { ($0["id"] as? String) == id } ?? [:]
         return .init(text: text(saved), summary: (added ? "Added \(kind) " : "Changed \(kind) ") + label(saved))
+    }
+
+    /// A new theme, lower third or message style in the brand's fonts and colours, with the given fields merged in;
+    /// nil for other kinds or a library with no brand.
+    static func brandStart(_ kind: String, _ obj: [String: Any]) throws -> [String: Any]? {
+        let brand = Store.shared.show.brand, name = obj["name"] as? String
+        guard !brand.isEmpty else { return nil }
+        let base: Any
+        switch kind {
+        case "theme": base = try dict(brand.theme(named: name ?? "Theme"))
+        case "message_style": base = try dict(brand.messageStyle(named: name ?? "Message style"))
+        case "lower_third": base = try dict(brand.lowerThird(LowerThird(name: name ?? "Lower third")))
+        default: return nil
+        }
+        var d = merge(base, obj) as? [String: Any]
+        d?.removeValue(forKey: "id")
+        if obj["id"] != nil { d?["id"] = obj["id"] }
+        return d
     }
 
     /// A message's look fields (style, box, fill) as older connectors and copies wrote them are its style's now:

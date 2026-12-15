@@ -118,6 +118,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             EditTabsShots.runIfAsked()
             MessageStylesShots.runIfAsked()
             Step3Shots.runIfAsked()
+            Step4Shots.runIfAsked()
+            DesignShots.runIfAsked()
             BibleShots.runIfAsked()
             #endif
         }

@@ -79,8 +79,6 @@ struct ScreenTransitionsTable: View {
                     }
                 }
             }
-            Text("A screen's own wins over the show's, the presentation's and the slide's. Stage screens always cut.")
-                .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
         }
     }
 }
