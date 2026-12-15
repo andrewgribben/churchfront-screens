@@ -1,29 +1,28 @@
 import SwiftUI
 
-// Edit mode. Its workspaces sit in a row under the toolbar: Slides, Design, Macros, and Timers and messages.
-// Slides, Macros and Timers and messages share one layout: the service and library on the left, the slides
-// in the middle, a drawer under them (Macros, Schedule, Media, Audio), and one inspector on the right for
-// the workspace: the slide, the macro clicked in the drawer, or the tools column. Design has its own area
-// (DesignWindow.swift), where the Looks grid and Canvases pages below now live.
+// Edit mode. Its tabs sit in a row under the toolbar: Slides, Design, Macros, Timers, Messages and Props. Slides has
+// the service and library on the left, the slides in the middle and the slide's inspector on the right. Macros,
+// Timers, Messages and Props have their list in the middle (EditComponents.swift) and the picked one's inspector on
+// the right. Design has its own area (DesignWindow.swift), where the Looks grid and Canvases pages below now live.
 
 // MARK: - Inspector
 
+/// Edit's right column: only the inspector for the tab's component, full height.
 struct ProgrammerInspector: View {
     @Bindable var ui = UIState.shared
     var store = Store.shared
 
     var body: some View {
         VStack(spacing: 0) {
-            // The workspace row under the toolbar picks what this column shows.
-            switch ui.inspector {
-            case .slide: EditRail { SlidePanel() }
-            case .macro: EditRail { macroPane }
-            case .tools: ShowOperatorPanel()   // the same tabs as Show mode, with editing
+            switch ui.editTab {
+            case .slides, .design: EditRail { SlidePanel() }
+            case .macros: EditRail { macroPane }
+            case .timers: EditRail { TimerInspector() }
+            case .messages: EditRail { MessageInspector() }
+            case .props: EditRail { PropInspector() }
             }
         }
         .background(Signal.surface)
-        // Clicking a slide brings its panel back.
-        .onChange(of: ui.selectedSlideID) { if ui.inspector == .macro { ui.inspector = .slide } }
     }
 
     @ViewBuilder private var macroPane: some View {
@@ -34,7 +33,7 @@ struct ProgrammerInspector: View {
                 MacroUses(id: id)
             }
         } else {
-            EmptyNote(text: "Click a macro in the drawer to edit its steps. Drag one onto a slide to run it when that slide goes live.")
+            EmptyNote(text: "Pick a macro to edit its steps, or make one with New macro. In Slides, drag one from the Macros drawer onto a slide to run it when that slide goes live.")
         }
     }
 }
@@ -42,6 +41,8 @@ struct ProgrammerInspector: View {
 // MARK: - Macro drawer
 
 struct MacroDrawer: View {
+    /// The page's name, drawn large when the drawer is Edit's Macros tab rather than the drawer under the slides.
+    var title: String? = nil
     @Bindable var ui = UIState.shared
     var store = Store.shared
     @AppStorage("drawerMacroCollection") private var collection = ""
@@ -60,6 +61,7 @@ struct MacroDrawer: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
+                if let title { Text(title).font(Signal.sans(24, .semibold)).fixedSize().padding(.trailing, 8) }
                 chip("All", id: "")
                 ForEach(store.show.macroCollections) { c in chip(c.name, id: c.id.uuidString) }
                 Spacer(minLength: 12)
@@ -68,13 +70,13 @@ struct MacroDrawer: View {
                 Button { newMacro() } label: { Label("New macro", systemImage: "plus") }
                     .buttonStyle(.signalQuiet).font(Signal.sans(12, .semibold))
             }
-            .padding(.horizontal, 16).frame(height: 40)
-            Hairline()
+            .padding(.horizontal, title == nil ? 16 : 24).frame(height: title == nil ? 40 : 64)
+            if title == nil { Hairline() }
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 168), spacing: 8)], spacing: 8) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: title == nil ? 168 : 220), spacing: title == nil ? 8 : 12)], spacing: title == nil ? 8 : 12) {
                     ForEach(macros) { m in DrawerMacroTile(macro: m, selected: ui.inspector == .macro && ui.macroToEdit == m.id) }
                 }
-                .padding(12)
+                .padding(title == nil ? 12 : 24)
                 if macros.isEmpty { EmptyNote(text: store.show.macros.isEmpty ? "No macros yet. Make one with New macro, or ask Claude to set up the service's macros." : "No macro matches.") }
             }
         }

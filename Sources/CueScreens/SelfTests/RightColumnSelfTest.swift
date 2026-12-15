@@ -19,10 +19,8 @@ extension BugfixSelfTest {
         }
         func settled() async { try? await Task.sleep(nanoseconds: 300_000_000) }
 
-        // The tabs: Show's order, Sync last; Edit shows Sync, Show mode hides it by default.
-        check("column.tabs.order", UIState.ShowTab.allCases.map(\.rawValue) == ["Messages", "Timers", "Stage", "Props", "Macros", "Sync"])
-        ui.mode = .program
-        check("column.tabs.editHasSync", UIState.ShowTab.visible.contains(.sync))
+        // The tabs: Show's order, Sync last; Stage is in Messages now. Show mode hides Sync by default.
+        check("column.tabs.order", UIState.ShowTab.allCases.map(\.rawValue) == ["Messages", "Timers", "Props", "Macros", "Sync"])
         ui.mode = .operate
         let syncState = Store.shared.show.showProfile.state(.sync)
         check("column.tabs.showSyncGated", UIState.ShowTab.visible.contains(.sync) == (syncState != .hidden))
@@ -32,12 +30,12 @@ extension BugfixSelfTest {
             check("column.tabs.hiddenSyncRefused", ui.showTab == .messages)
         }
 
-        // Edit's Slides, Design and Macros give the whole column to their inspector, with no previews or tabs above
-        // it; Timers and messages and Show mode show the shared column.
+        // Every Edit tab gives the whole column to its inspector, with no previews or operator tabs; Show mode shows
+        // the shared column.
         ui.mode = .program
         var full: [UIState.EditTab: Bool] = [:]
         for t in UIState.EditTab.allCases { ui.editTab = t; full[t] = RightColumn.fullHeightInspector(ui) }
-        check("column.edit.fullHeightInspector", full[.slides] == true && full[.design] == true && full[.macros] == true && full[.tools] == false)
+        check("column.edit.fullHeightInspector", full.values.allSatisfy { $0 } && full.count == UIState.EditTab.allCases.count)
         ui.mode = .operate
         check("column.show.sharedColumn", !RightColumn.fullHeightInspector(ui))
         ui.mode = .program; ui.customizingShow = true
@@ -47,13 +45,14 @@ extension BugfixSelfTest {
         // The older tool names land on the shared tabs; Record opens the Stream panel.
         ui.mode = .program
         ui.tool = .stage
-        check("column.tool.alias", ui.showTab == .stage && ui.tool == .stage)
+        check("column.tool.alias", ui.showTab == .messages)
+        ui.tool = .props
         ui.streamPanel = false
         ui.tool = .record
-        check("column.tool.recordOpensStream", ui.streamPanel && ui.showTab == .stage)
+        check("column.tool.recordOpensStream", ui.streamPanel && ui.showTab == .props)
         ui.streamPanel = false
         ui.editTimer(nil)
-        check("column.tool.editTimer", ui.editTab == .tools && ui.showTab == .timers)
+        check("column.tool.editTimer", ui.editTab == .timers)
 
         // The previews' picker: any set of screens, kept in one setting for both modes.
         let screens = Store.shared.show.screens.filter(\.enabled)

@@ -87,7 +87,7 @@ extension BugfixSelfTest {
         // Copy that pointed at places that are gone.
         let tool = BroadcastTools.definitions.first?["description"] as? String ?? ""
         check("audit.copy.broadcastTool", tool.contains("GO") && tool.contains("Stream panel") && !tool.contains("Record tab") && !tool.contains("Broadcast mode"))
-        check("audit.copy.toolsTabHelp", !EditWorkspaceBar.help(.tools).hasSuffix("sync and recording"))
+        check("audit.copy.toolsTabHelp", !EditWorkspaceBar.help(.timers).contains("recording"))
 
         // The connector knows the website box: edit_slides website adds one, changes it, and takes it off.
         var slide = Slide.text("Welcome")

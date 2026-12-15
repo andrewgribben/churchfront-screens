@@ -39,7 +39,7 @@ import Foundation
 ///     stream start|stop|toggle               (going live; OSC /stream/start, /stream/stop, /stream/toggle)
 ///     go live | end stream | start stream | stop stream
 ///     ("stream on|off" turns streaming on this Mac on or off, the Stream panel's Turn on; it doesn't go live)
-///     view monitors|service|playlists|media|audio|mixer [on|off|toggle]   (the View menu's switches; ViewCommands)
+///     view monitors|service|playlists|media|audio|bibles|youtube|panel|mixer [on|off|toggle]   (ViewCommands)
 ///     view design <section> [open|fold|toggle]   (a Design sidebar section)
 ///     customize show [done] | screens identify | screens reopen | key <command>
 ///
@@ -227,7 +227,7 @@ enum CommandParser {
             // show mode [on|off|toggle], edit mode (named as in CueStack).
             // The modes by name, each with an optional page (the older names still work):
             //   show [clock|messages|timers|stage|props|macros]
-            //   edit [slides|design|macros|timers and messages|service|library|clock|timers|messages|props]
+            //   edit [slides|design|macros|timers|messages|props|stage|service|library|clock] (timers and messages: Timers)
             //   edit timer|message|prop|macro <name>: that one's editor
             //   edit design [looks|themes|stage layouts|lower thirds|canvases|window|back]
             //   stream [on|off|live|setup|close] (the Stream panel) | setup [video out|video in|audio|midi|network|sync]
@@ -242,18 +242,28 @@ enum CommandParser {
                         if page == "clock" || page == "schedule" { ui.clockPanel = true }
                         // show messages|timers|stage|props|macros: that tab of the operator panel.
                         if let t = UIState.ShowTab.named(page), ui.shows(t.gate) { ui.showTab = t }
+                        // show tabs <names, in order> | show reset tabs: the operator tabs' order.
+                        if ["reset tabs", "tabs reset", "reset tab order"].contains(page) { ui.showTabOrder = UIState.ShowTab.allCases }
+                        if page.hasPrefix("tabs "), let o = TabOrder.parse(String(page.dropFirst(5)), named: UIState.ShowTab.named) { ui.showTabOrder = o }
                     case .program:
                         ui.mode = .program
                         switch page {
                         case "slides": ui.sidebar = .playlists; ui.editTab = .slides
-                        case "macros": ui.sidebar = .playlists; ui.editTab = .macros
-                        case "clock", "schedule": ui.sidebar = .playlists; ui.bottom = .clock; ui.browserOff = false
-                        case "tools", "screens", "timers and messages": ui.sidebar = .playlists; ui.editTab = .tools
-                        case "timers", "messages": if page == "timers" { ui.editTimer(nil) } else { ui.editMessage(nil) }
+                        case "macros": ui.editMacro(nil)
+                        case "clock", "schedule": ui.sidebar = .playlists; ui.editTab = .slides; ui.editDrawer = .clock; ui.editDrawerOff = false
+                        // The old Timers and messages workspace's words open Timers, its first part.
+                        case "tools", "screens", "timers and messages", "timers", "timer": ui.editTimer(nil)
+                        case "messages", "message": ui.messageFilter = .all; ui.editMessage(nil)
+                        case "stage", "stage messages", "stage message": KeyMap.openStage()
+                        case "props", "prop", "overlays", "overlay": ui.editProp(nil)
+                        case "reset tabs", "tabs reset", "reset tab order": ui.editTabOrder = UIState.EditTab.allCases
+                        // edit tabs <names, in order>: Edit's tab order.
+                        case _ where page.hasPrefix("tabs "):
+                            if let o = TabOrder.parse(String(page.dropFirst(5)), named: UIState.EditTab.named) { ui.editTabOrder = o }
                         case "design window", "design separate window": DesignWindow.open(); DesignWindow.popOut()
                         case "design back", "design here": DesignWindow.bringBack()
                         case _ where page.hasPrefix("timer "):
-                            // edit timer <name>: the one timer editor, Edit mode's Timers and messages, on that timer.
+                            // edit timer <name>: the one timer editor, Edit mode's Timers tab, on that timer.
                             let name = String(page.dropFirst("timer ".count))
                             ui.editTimer(find(Store.shared.show.timers, name, name: \.name, id: \.id)?.id)
                         case _ where page.hasPrefix("message "):

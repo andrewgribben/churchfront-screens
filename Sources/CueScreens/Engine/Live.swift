@@ -58,6 +58,8 @@ final class Live {
     @ObservationIgnored private var propShownAt: [UUID: Date] = [:]
     var message: LiveMessage? = nil
     var stageMessage: String? = nil
+    /// The message whose words are the stage message now (one set to Stage or Both); nil for words typed in.
+    var stageMessageID: UUID? = nil
     var logo = false
     var lastMacroID: UUID? = nil          // the macro run last, outlined on its tile
     var momentID: UUID? = nil             // the last moment macro run, lit in Show mode
@@ -116,6 +118,12 @@ final class Live {
     // MARK: Reading the live state
 
     func presentation(for cue: Cue?) -> Presentation? { store.presentation(cue?.presentationID) }
+
+    /// A message set to Stage or Both is a message on the stage too: clearing messages takes it off there. Words
+    /// typed as the stage message stay until their own clear.
+    private func clearStageFromMessage() {
+        if stageMessageID != nil { stageMessage = nil; stageMessageID = nil }
+    }
 
     func playSlide(_ cue: Cue?) -> PlaySlide? {
         guard let cue, let p = presentation(for: cue) else { return nil }
@@ -247,6 +255,7 @@ final class Live {
             // Its own clear (clear input) takes it down.
             clearSlide(); clearAnnouncement(); stopMedia(); stopAudio()
             props = []; message = nil; logo = false; canvasMedia = [:]
+            clearStageFromMessage()
             TestPatterns.shared.clear()
         case .clear(let layer):
             switch layer {
@@ -255,12 +264,12 @@ final class Live {
             case .announcements: clearAnnouncement()
             case .media: mediaTransitionNow = clearFade; stopMedia(); canvasMedia = [:]     // the music keeps playing: Stop music is its own
             case .props: props = []
-            case .messages: message = nil
+            case .messages: message = nil; clearStageFromMessage()
             }
         case .clearToLogo:
             runGeneration += 1
             mediaTransitionNow = clearFade
-            clearSlide(); clearAnnouncement(); stopMedia(); props = []; message = nil
+            clearSlide(); clearAnnouncement(); stopMedia(); props = []; message = nil; clearStageFromMessage()
             // The logo is on the media layer, over the video input: the camera keeps running under the logo
             // and shows again when the logo is cleared.
             logo = store.show.logo != nil
@@ -286,12 +295,20 @@ final class Live {
                 }
             }
         case .showMessage(let id, let values):
+            // Each message goes where it is set to: the audience screens' messages layer, the stage, or both.
             if let def = store.show.messages.first(where: { $0.id == id }) {
-                message = LiveMessage(id: id, text: def.render(values))
+                let text = def.render(values)
+                if def.shows.toAudience { message = LiveMessage(id: id, text: text) }
+                else if message?.id == id { message = nil }
+                if def.shows.toStage { stageMessage = text.isEmpty ? nil : text; stageMessageID = text.isEmpty ? nil : id }
+                else if stageMessageID == id { stageMessage = nil; stageMessageID = nil }
             }
-        case .hideMessage: message = nil
-        case .stageMessage(let s): stageMessage = s.isEmpty ? nil : s
-        case .hideStageMessage: stageMessage = nil
+        case .hideMessage:
+            // Hide message takes the message down wherever it went, the stage included.
+            message = nil
+            if stageMessageID != nil { stageMessage = nil; stageMessageID = nil }
+        case .stageMessage(let s): stageMessage = s.isEmpty ? nil : s; stageMessageID = nil
+        case .hideStageMessage: stageMessage = nil; stageMessageID = nil
         case .startTimer(let id):
             var r = timers[id] ?? TimerRun()
             if !r.running { r.running = true; r.startedAt = Date() }

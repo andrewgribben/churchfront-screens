@@ -9,9 +9,9 @@ import AVFoundation
 /// props are each made and changed in one place in Edit mode, so their rows here are links there.
 struct SettingsView: View {
     enum Page: String, CaseIterable, Identifiable {
-        // Raw values are the ones saved before, so a saved page still opens. Looks, themes and props live in Edit
-        // mode's Design area, macros in its Macros workspace and timers and messages in its Timers and messages
-        // workspace; a saved "looks", "macros" or "items" page opens on the first page.
+        // Raw values are the ones saved before, so a saved page still opens. Looks and themes live in Edit mode's
+        // Design area, macros, timers, messages and props in their own Edit tabs; a saved "looks", "macros" or
+        // "items" page opens on the first page.
         case video, cameras, audio, automation, sync, connections, library, general, shortcuts
         var id: String { rawValue }
         var title: String {
@@ -184,26 +184,22 @@ struct SettingsView: View {
 
     /// What the Show section links to in Edit mode.
     enum ShowLink: String, CaseIterable, Identifiable {
-        case timersAndMessages = "Timers and messages", props = "Props", macros = "Macros"
+        case timers = "Timers", messages = "Messages", props = "Props", macros = "Macros"
         var id: String { rawValue }
         var icon: String {
             switch self {
-            case .timersAndMessages: "timer"
+            case .timers: "timer"
+            case .messages: "text.bubble"
             case .props: "square.on.square"
             case .macros: "bolt"
             }
         }
-        var help: String {
-            switch self {
-            case .timersAndMessages: "Timers and messages are made and changed in Edit mode, Timers and messages"
-            case .props: "Props are made and changed in Edit mode, Design"
-            case .macros: "Macros are edited in Edit mode, Macros"
-            }
-        }
+        var help: String { "\(rawValue) are made and changed in Edit mode, \(rawValue)" }
         @MainActor func open() {
             let ui = UIState.shared
             switch self {
-            case .timersAndMessages: ui.editTimer(nil)
+            case .timers: ui.editTimer(nil)
+            case .messages: ui.editMessage(nil)
             case .props: ui.editProp(nil)
             case .macros: ui.editMacro(nil)
             }

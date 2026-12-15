@@ -259,13 +259,7 @@ final class UIState {
             UserDefaults.standard.set(mode.rawValue, forKey: "uiMode")
             UserDefaults.standard.set(mode == .operate, forKey: "showMode")
             if mode != .operate { customizingShow = false }
-            // Programmer opens its drawer on the macros the first time, so dragging them onto slides is in reach.
-            if mode == .program && !UserDefaults.standard.bool(forKey: "programmerDockSeeded") {
-                UserDefaults.standard.set(true, forKey: "programmerDockSeeded")
-                bottom = .macros; browserOff = false
-            }
-            if mode == .program, !Bottom.visible.contains(bottom) { bottom = .macros }
-            if mode == .operate, !Bottom.visible.contains(bottom) { bottom = .media }
+            if !Bottom.visible(in: .operate).contains(bottom) { bottom = .media }
             fitToShowMode()
         }
     }
@@ -313,15 +307,15 @@ final class UIState {
         get { mode == .operate }
         set { mode = newValue ? .operate : .program }
     }
-    /// What Programmer's right column shows: the picked slide, the macro open from the drawer,
-    /// or the screens and tools column (outputs, timers, messages, overlays, stage, sync, record).
+    /// What Edit's right column shows, by its older names: the picked slide, the macro, or the tools (now the
+    /// Timers, Messages and Props tabs, each with its own inspector).
     enum InspectorFocus: String, CaseIterable { case slide = "Slide", macro = "Macro", tools = "Tools" }
-    /// Follows the Edit workspace: Slides shows the slide, Macros the macro, Timers and messages the tools.
+    /// Follows the Edit tab: Slides and Design the slide, Macros the macro, Timers, Messages and Props the tools.
     var inspector: InspectorFocus {
         get {
             switch editTab {
             case .macros: .macro
-            case .tools: .tools
+            case .timers, .messages, .props: .tools
             case .slides, .design: .slide
             }
         }
@@ -329,7 +323,7 @@ final class UIState {
             switch newValue {
             case .slide: editTab = .slides
             case .macro: editTab = .macros
-            case .tools: editTab = .tools
+            case .tools: if !editTab.isTool { editTab = .timers }
             }
         }
     }
@@ -384,26 +378,38 @@ final class UIState {
             macroToEdit = Store.shared.show.macros.first?.id
         }
     }
-    /// The timer or message open in Edit mode's Timers and messages workspace; nil shows the list.
+    /// The timer and the message picked in Edit mode's Timers and Messages tabs.
     var timerToEdit: UUID?
     var messageToEdit: UUID?
-    /// Timers are made and changed in one place: Edit mode's Timers and messages workspace, on this timer
-    /// (nil: the list of timers, with New timer).
+    /// Timers are made and changed in one place: Edit mode's Timers tab, on this timer
+    /// (nil: the one picked last, else the first).
     func editTimer(_ id: UUID?) {
         mode = .program
-        editTab = .tools
-        tool = .timers
-        timerToEdit = id
+        editTab = .timers
+        timerToEdit = id ?? (timerToEdit.flatMap { t in Store.shared.show.timers.first { $0.id == t }?.id } ?? Store.shared.show.timers.first?.id)
     }
-    /// Messages are made and changed in Edit mode's Timers and messages workspace, on this message (nil: the list).
+    /// Messages are made and changed in Edit mode's Messages tab, on this message (nil: the one picked last).
     func editMessage(_ id: UUID?) {
         mode = .program
-        editTab = .tools
-        tool = .messages
-        messageToEdit = id
+        editTab = .messages
+        messageToEdit = id ?? (messageToEdit.flatMap { m in Store.shared.show.messages.first { $0.id == m }?.id } ?? Store.shared.show.messages.first?.id)
     }
-    /// Props are made and changed in Edit mode's Design area, on this prop (nil: the first).
-    func editProp(_ id: UUID?) { DesignWindow.open(.prop(id)) }
+    /// Props are made and changed in Edit mode's Props tab, on this prop (nil: the one picked last, else the first).
+    /// `canvas` opens its drawing in the middle.
+    func editProp(_ id: UUID?, canvas: Bool = false) {
+        mode = .program
+        editTab = .props
+        propToEdit = id ?? (propToEdit.flatMap { p in Store.shared.show.props.first { $0.id == p }?.id } ?? Store.shared.show.props.first?.id)
+        propCanvasOpen = canvas && propToEdit != nil
+    }
+    /// The prop picked in Edit's Props tab, and whether its canvas fills the middle in place of the grid.
+    var propToEdit: UUID?
+    var propCanvasOpen = false
+    /// The objects picked on the open prop's canvas; one picked is inspected in the right column.
+    var propSelection: Set<UUID> = [] 
+    /// Edit's Messages tab: every message, or only those for the audience or the stage screens.
+    var messageFilter: MessageFilter = .all
+    enum MessageFilter: String, CaseIterable { case all = "All", audience = "Audience", stage = "Stage" }
     /// Where the words for Settings' old Timers, messages and props page go now: "settings timers" and older
     /// links open the editor in Edit mode. False for a word that isn't one of them.
     @discardableResult
@@ -411,6 +417,7 @@ final class UIState {
         switch word.lowercased().trimmingCharacters(in: .whitespaces) {
         case "items", "timers", "timer", "timers and messages", "timers, messages, props", "timers, messages and props": editTimer(nil)
         case "messages", "message": editMessage(nil)
+        case "stage", "stage messages", "stage message": messageFilter = .stage; editMessage(nil)
         case "props", "prop", "overlays", "overlay": editProp(nil)
         default: return false
         }
@@ -423,60 +430,81 @@ final class UIState {
     var canvasID: UUID?
     var lookCell: LookCell?
     struct LookCell: Hashable { var look: UUID; var screen: UUID }
-    /// Edit mode's workspaces, in the row under the toolbar: the slides, the Design area (looks, themes,
-    /// stage layouts, lower thirds, canvases), the macros, and the timers and messages column.
+    /// Edit mode's tabs, in the row under the toolbar: one per component, each its list (or canvas) in the middle
+    /// and its inspector on the right. Design keeps its own area (looks, themes, stage layouts, lower thirds,
+    /// canvases). The order is the operator's (`editTabOrder`); commands and keys find a tab by its name.
     enum EditTab: String, CaseIterable, Identifiable {
-        case slides = "Slides", design = "Design", macros = "Macros", tools = "Timers and messages"
+        case slides = "Slides", design = "Design", macros = "Macros", timers = "Timers", messages = "Messages", props = "Props"
         var id: String { rawValue }
         var icon: String {
             switch self {
             case .slides: "rectangle.on.rectangle"
             case .design: "paintpalette"
             case .macros: "square.grid.2x2"
-            case .tools: "timer"
+            case .timers: "timer"
+            case .messages: "text.bubble"
+            case .props: "square.on.square"
             }
         }
-        /// A workspace by the word a command or connector uses.
+        /// The tabs that were the Timers and messages workspace (the tools column), with Props.
+        var isTool: Bool { self == .timers || self == .messages || self == .props }
+        /// The tabs without the service column: a list (or a canvas) in the middle and its inspector on the right.
+        var isComponent: Bool { self == .macros || isTool }
+        /// A tab by the word a command or connector uses. The old workspace's words land on Timers.
         static func named(_ s: String) -> EditTab? {
-            switch s.lowercased() {
+            switch s.lowercased().trimmingCharacters(in: .whitespaces) {
             case "slides", "slide", "service", "library": .slides
-            case "design", "looks", "look", "themes", "theme", "stage", "stage layouts", "lower thirds", "lower third", "canvases", "canvas", "transitions", "transition", "fades": .design
+            case "design", "looks", "look", "themes", "theme", "stage layouts", "stage layout", "lower thirds", "lower third", "canvases", "canvas", "transitions", "transition", "fades": .design
             case "macros", "macro": .macros
-            case "tools", "screens", "timers", "messages", "timers and messages": .tools
+            case "tools", "screens", "timers", "timer", "timers and messages": .timers
+            case "messages", "message", "stage", "stage messages", "stage message": .messages
+            case "props", "prop", "overlays", "overlay": .props
             default: nil
             }
         }
+        /// A tab saved by an older version: the Timers and messages workspace opens on Timers.
+        static func saved(_ raw: String) -> EditTab? { EditTab(rawValue: raw) ?? named(raw) }
     }
-    var editTab: EditTab = EditTab(rawValue: UserDefaults.standard.string(forKey: "editTab") ?? "") ?? .slides {
+    var editTab: EditTab = EditTab.saved(UserDefaults.standard.string(forKey: "editTab") ?? "") ?? .slides {
         didSet {
             UserDefaults.standard.set(editTab.rawValue, forKey: "editTab")
             guard editTab != oldValue else { return }
-            // The Macros workspace opens the drawer on the macros, so the tiles are in reach to click or drag.
-            if editTab == .macros { bottom = .macros; browserOff = false }
-            if editTab == .tools, tool != .timers, tool != .messages { tool = .timers }
+            if editTab != .props { propCanvasOpen = false }
         }
     }
+    /// Edit's tabs in the operator's order, kept between launches. Tabs missing from the saved order (a newer
+    /// version's) go at the end, in their own order.
+    var editTabOrder: [EditTab] = TabOrder.load(EditTab.self, key: TabOrder.editKey) {
+        didSet { TabOrder.save(editTabOrder, key: TabOrder.editKey) }
+    }
+    /// Show's operator tabs in the operator's order, kept between launches.
+    var showTabOrder: [ShowTab] = TabOrder.load(ShowTab.self, key: TabOrder.showKey) {
+        didSet { TabOrder.save(showTabOrder, key: TabOrder.showKey) }
+    }
     /// Show mode's operator panel: one tab at a time. Messages first: a nursery call is the commonest interruption.
+    /// Messages holds the stage message too (its Stage card), so Stage is no longer a tab of its own.
     enum ShowTab: String, CaseIterable, Identifiable {
-        case messages = "Messages", timers = "Timers", stage = "Stage", props = "Props", macros = "Macros", sync = "Sync"
+        case messages = "Messages", timers = "Timers", props = "Props", macros = "Macros", sync = "Sync"
         var id: String { rawValue }
-        /// The tabs on show: all five always (a Show profile locks them, never hides them), and Sync unless the
-        /// Show profile hides it, as it does by default in Show mode.
-        @MainActor static var visible: [ShowTab] { allCases.filter { $0 != .sync || UIState.shared.shows(.sync) } }
+        /// The tabs on show, in the operator's order: all four always (a Show profile locks them, never hides
+        /// them), and Sync unless the Show profile hides it, as it does by default in Show mode.
+        @MainActor static var visible: [ShowTab] {
+            UIState.shared.showTabOrder.filter { $0 != .sync || UIState.shared.shows(.sync) }
+        }
         var gate: ShowGate {
             switch self {
             case .messages: .messages
             case .timers: .timers
-            case .stage: .stage
             case .props: .overlays
             case .macros: .macros
             case .sync: .sync
             }
         }
+        /// A tab by its word. The old Stage tab's words land on Messages, where its card is.
         static func named(_ s: String) -> ShowTab? {
-            let w = s.lowercased()
-            if w == "overlays" || w == "prop" { return .props }
-            if w == "message" { return .messages }
+            let w = s.lowercased().trimmingCharacters(in: .whitespaces)
+            if w == "overlays" || w == "overlay" || w == "prop" { return .props }
+            if w == "message" || w == "stage" || w == "stage message" || w == "stage messages" { return .messages }
             if w == "timer" { return .timers }
             if w == "macro" { return .macros }
             return allCases.first { $0.rawValue.lowercased() == w }
@@ -531,7 +559,8 @@ final class UIState {
     var monitorsOff: Bool = UserDefaults.standard.object(forKey: "monitorsOff") as? Bool ?? false {   // on by default: operators cue with Program and Next in view
         didSet { UserDefaults.standard.set(monitorsOff, forKey: "monitorsOff") }
     }
-    var monitorsVisible: Bool { !monitorsOff && shows(.monitors) }
+    /// Show mode only: Edit has no Program and Next monitors (the tab bar's On air line says what is up).
+    var monitorsVisible: Bool { !monitorsOff && shows(.monitors) && mode != .program }
     /// The operator's choice to hide the service rail or the media and audio browser, kept between launches.
     var serviceOff: Bool = UserDefaults.standard.object(forKey: "serviceOff") as? Bool ?? true {   // off by default
         didSet { UserDefaults.standard.set(serviceOff, forKey: "serviceOff") }
@@ -544,10 +573,30 @@ final class UIState {
     var playlistBinOpen: Bool = UserDefaults.standard.bool(forKey: "playlistBinOpen") {
         didSet { UserDefaults.standard.set(playlistBinOpen, forKey: "playlistBinOpen") }
     }
-    var browserVisible: Bool { !browserOff && shows(.bottomDock) }
-    /// The Media or Audio button: opens the browser on it, or closes the browser when it's already showing it.
+    /// The lower panel is drawn: in Show mode the media and audio browser, unless closed or hidden by the Show
+    /// profile; in Edit only under the slides, and only when its Macros or Schedule drawer is opened.
+    var browserVisible: Bool {
+        mode == .program ? !editDrawerOff && editTab == .slides : !browserOff && shows(.bottomDock)
+    }
+    /// What the lower panel shows now: Show's Media or Audio, or Edit's Macros or Schedule drawer.
+    var dockShows: Bottom { mode == .program ? editDrawer : bottom }
+    /// Edit's drawer under the slides, apart from Show's browser so neither mode opens the other's. Closed by default.
+    var editDrawer: Bottom = Bottom(rawValue: UserDefaults.standard.string(forKey: "editDrawer") ?? "") == .clock ? .clock : .macros {
+        didSet { UserDefaults.standard.set(editDrawer.rawValue, forKey: "editDrawer") }
+    }
+    var editDrawerOff: Bool = UserDefaults.standard.object(forKey: "editDrawerOff") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(editDrawerOff, forKey: "editDrawerOff") }
+    }
+    /// A browser or drawer key, menu item or command: opens the lower panel on that tab, or closes the panel when
+    /// it's already showing it. Media, Audio, Bibles and YouTube are Show's lower panel, Macros and Schedule Edit's
+    /// drawer under the slides.
     func toggleBrowser(_ b: Bottom) {
-        if browserVisible && bottom == b { browserOff = true } else { bottom = b; browserOff = false }
+        switch b {
+        case .media, .audio, .bibles, .youtube:
+            if !browserOff && bottom == b { browserOff = true } else { bottom = b; browserOff = false }
+        case .macros, .clock:
+            if !editDrawerOff && editDrawer == b { editDrawerOff = true } else { editDrawer = b; editDrawerOff = false }
+        }
     }
     static let monitorMin = 110.0
     /// The inspector's screen previews, above its tools.
@@ -566,16 +615,47 @@ final class UIState {
         get { Tool(rawValue: showTab.rawValue) ?? .messages }
         set {
             if newValue == .record { openStream(); return }
-            if let t = ShowTab(rawValue: newValue.rawValue) { showTab = t }
+            if let t = ShowTab.named(newValue.rawValue) { showTab = t }
         }
     }
-    var bottom: Bottom = .media
-    /// The service is its own strip. Programmer's drawer adds the macros (drag onto slides)
-    /// and Schedule (everything timed) beside the media and audio.
-    enum Bottom: String, CaseIterable {
-        case macros = "Macros", clock = "Schedule", media = "Media", audio = "Audio"
-        @MainActor static var visible: [Bottom] {
-            UIState.shared.mode == .program ? allCases : [.media, .audio]
+    /// Show's lower panel's tab, kept between launches with whether the panel is open (browserOff).
+    var bottom: Bottom = Bottom(rawValue: UserDefaults.standard.string(forKey: "lowerTab") ?? "").flatMap { Bottom.showSet.contains($0) ? $0 : nil } ?? .media {
+        didSet { if Bottom.showSet.contains(bottom) { UserDefaults.standard.set(bottom.rawValue, forKey: "lowerTab") } }
+    }
+    /// The top bar's one lower panel button: opens Show's lower panel on its last tab, or closes it.
+    func toggleLowerPanel() { browserOff.toggle() }
+    /// The order of Show's lower panel tabs, dragged by the operator and kept between launches.
+    var lowerTabOrder: [Bottom] = Bottom.loadOrder() {
+        didSet { TabOrder.save(lowerTabOrder, key: TabOrder.lowerKey) }
+    }
+    /// The lower panel under the slides. Show mode: Media and Audio, as tabs. Edit's Slides: the macros (drag one
+    /// onto a slide) and the Schedule (everything timed), opened from the tab bar; media reach a slide through its
+    /// inspector's Background, or dropped from Finder.
+    enum Bottom: String, CaseIterable, Identifiable {
+        case macros = "Macros", clock = "Schedule", media = "Media", audio = "Audio", bibles = "Bibles", youtube = "YouTube"
+        var id: String { rawValue }
+        /// Show's lower panel tabs, in their first order.
+        static let showSet: [Bottom] = [.media, .audio, .bibles, .youtube]
+        @MainActor static var visible: [Bottom] { visible(in: UIState.shared.mode) }
+        @MainActor static func visible(in mode: Mode) -> [Bottom] { mode == .program ? [.macros, .clock] : UIState.shared.lowerTabOrder }
+        /// The saved order of Show's lower tabs: unknown names dropped, tabs it doesn't name after, in showSet's order.
+        static func loadOrder() -> [Bottom] {
+            ordered((UserDefaults.standard.stringArray(forKey: TabOrder.lowerKey) ?? []).compactMap(Bottom.init(rawValue:)))
+        }
+        static func ordered(_ picked: [Bottom]) -> [Bottom] {
+            var out: [Bottom] = []
+            for b in picked + showSet where showSet.contains(b) && !out.contains(b) { out.append(b) }
+            return out
+        }
+        /// A lower tab by the words a remote or the connector might use.
+        static func named(_ w: String) -> Bottom? {
+            switch w.lowercased().trimmingCharacters(in: .whitespaces) {
+            case "media", "media browser", "media bin": .media
+            case "audio", "audio browser", "music": .audio
+            case "bibles", "bible", "scripture": .bibles
+            case "youtube", "you tube", "metube", "video download", "videos": .youtube
+            default: nil
+            }
         }
     }
     var showImport = false

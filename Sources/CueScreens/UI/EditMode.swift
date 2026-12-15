@@ -5,17 +5,14 @@ import SwiftUI
 // Automation tab, later the Timeline, retired in). Every tab shows today's Changes, Claude's
 // and the operator's, each one able to be taken back.
 
-/// The right column of the Slides and Macros tabs: the panel for what is picked, then Changes.
+/// Edit's right column on every tab: the inspector for what is picked, full height. Today's changes are in the
+/// tab bar's Changes today button.
 struct EditRail<Top: View>: View {
     @ViewBuilder var top: Top
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollView { top.padding(14).frame(maxWidth: .infinity, alignment: .leading) }
-                .frame(maxHeight: .infinity)
-            Hairline()
-            ChangesPanel().frame(height: 260)
-        }
-        .background(Signal.surface)
+        ScrollView { top.padding(14).frame(maxWidth: .infinity, alignment: .leading) }
+            .frame(maxHeight: .infinity)
+            .background(Signal.surface)
     }
 }
 
@@ -51,11 +48,13 @@ struct SlidePanel: View {
                 }
                 words(p, ps)
                 themeRow(p)
+                SlideBackgroundRow(presentationID: p.id, slide: ps.slide)
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Caps("Actions")
                         Spacer()
                         ByBadge(by: ps.slide.actions.isEmpty ? nil : ps.slide.cuesBy)
+                        RunMacroMenu(presentationID: p.id, slideID: sid)
                     }
                     StepList(actions: Binding(get: { store.presentation(p.id).flatMap { slide(sid, in: $0) }?.actions ?? [] },
                                               set: { new in store.editSlide(sid, in: p.id) { $0.actions = new } }),
@@ -340,5 +339,125 @@ struct ChangesPanel: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 7)
         .overlay(alignment: .bottom) { Rectangle().fill(Signal.line).frame(height: 1) }
+    }
+}
+
+/// The slide's background: what plays on the media layer with it. Choose… opens a picker over the media bin;
+/// a picture or video dragged from Finder or the bin onto the slide still sets it too.
+struct SlideBackgroundRow: View {
+    var presentationID: UUID
+    var slide: Slide
+    var store = Store.shared
+    @State private var picking = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Caps("Background")
+            Spacer()
+            Text(slide.media?.name ?? "None").font(Signal.sans(12)).lineLimit(1)
+                .foregroundStyle(slide.media == nil ? Signal.inkSubtle : Signal.ink)
+            Button("Choose…") { picking = true }
+                .buttonStyle(.signalLink).font(Signal.sans(12))
+                .help("Pick a picture or video from the media bin to play behind this slide")
+                .popover(isPresented: $picking, arrowEdge: .leading) {
+                    MediaPickerPopover(current: slide.media) { m in
+                        SlideBackgroundRow.set(m, slide: slide.id, in: presentationID)
+                        picking = false
+                    }
+                }
+            if slide.media != nil {
+                Button { SlideBackgroundRow.set(nil, slide: slide.id, in: presentationID) } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.plain).foregroundStyle(Signal.inkSubtle).help("No background on this slide")
+            }
+        }
+    }
+
+    /// Sets (or clears, with nil) a slide's background, as a drop from the media bin does: a copy with its own id.
+    static func set(_ m: MediaRef?, slide id: UUID, in pid: UUID) {
+        guard UIState.shared.allows(.editSlides) else { return }
+        if let m { Store.shared.editSlide(id, in: pid) { SlideCommand(title: m.name, media: m).apply(to: &$0) } }
+        else { Store.shared.editSlide(id, in: pid) { $0.media = nil } }
+    }
+}
+
+/// The media bin's pictures and videos as a grid to pick from, with a search box and a file from this Mac.
+struct MediaPickerPopover: View {
+    var current: MediaRef?
+    var pick: (MediaRef) -> Void
+    var store = Store.shared
+    var library = MediaLibrary.shared
+    @State private var find = ""
+
+    private var items: [MediaRef] {
+        store.show.media.filter { $0.kind != .audio && (find.isEmpty || $0.name.localizedCaseInsensitiveContains(find)) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Background").font(Signal.sans(13, .semibold))
+                Spacer()
+                Button("From this Mac…") {
+                    if let path = pickFile(), let m = MediaRef.from(url: URL(fileURLWithPath: path)), m.kind != .audio { pick(m) }
+                }
+                .buttonStyle(.signalLink).font(Signal.sans(12))
+            }
+            TextField("Find in the media bin", text: $find).textFieldStyle(.roundedBorder)
+            if items.isEmpty {
+                Text(store.show.media.isEmpty ? "The media bin is empty. Add pictures and videos in Show mode's Media tab, or choose a file from this Mac."
+                                              : "Nothing in the media bin matches.")
+                    .font(Signal.bodySm).foregroundStyle(Signal.inkSubtle)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 10)], spacing: 10) {
+                        ForEach(items) { m in
+                            Button { pick(m) } label: { tile(m) }.buttonStyle(.plain).help(m.path)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .frame(width: 440, height: 380)
+    }
+
+    private func tile(_ m: MediaRef) -> some View {
+        let on = current?.path == m.path
+        return VStack(alignment: .leading, spacing: 4) {
+            ZStack {
+                Color.black
+                if let img = library.thumb(m) { Image(nsImage: img).resizable().aspectRatio(contentMode: .fill) }
+                else { Image(systemName: m.kind == .image ? "photo" : "film").font(.system(size: 18)).foregroundStyle(Signal.inkSubtle) }
+            }
+            .frame(height: 68).frame(maxWidth: .infinity).clipped()
+            .clipShape(RoundedRectangle(cornerRadius: 4))
+            .overlay(RoundedRectangle(cornerRadius: 5).stroke(on ? Signal.accent : Signal.line, lineWidth: on ? 2 : 1).padding(-1))
+            Text(m.name).font(Signal.sans(11)).lineLimit(1).foregroundStyle(on ? Signal.accent : Signal.inkMuted)
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+/// Run a macro ⌄ beside the slide's actions: adds a macro to what the slide fires when it goes live.
+struct RunMacroMenu: View {
+    var presentationID: UUID
+    var slideID: UUID
+    var store = Store.shared
+
+    var body: some View {
+        Menu {
+            if store.show.macros.isEmpty { Text("No macros yet. Make them in the Macros tab.") }
+            ForEach(store.show.macros) { m in
+                Button { RunMacroMenu.add(m.id, slide: slideID, in: presentationID) } label: { Label(m.name, systemImage: m.icon ?? MacroIcons.fallback) }
+            }
+        } label: { Text("Run a macro").font(Signal.sans(12)) }
+        .menuStyle(.borderlessButton).fixedSize()
+        .help("Fire a macro when this slide goes live")
+    }
+
+    static func add(_ macro: UUID, slide id: UUID, in pid: UUID) {
+        guard UIState.shared.allows(.editSlides) else { return }
+        Store.shared.editSlide(id, in: pid) { SlideCommand(title: "", actions: [.macro(macro)]).apply(to: &$0) }
     }
 }

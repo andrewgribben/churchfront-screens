@@ -45,6 +45,10 @@ struct MainView: View {
                         // inspectors at the widths the service and inspector columns have in Show and Edit.
                         DesignTab().environment(\.columnWidths, ColumnWidths(left: Columns.clampLeft(ui.leftColumnWidth),
                                                                              right: Columns.clampRight(ui.rightColumnWidth)))
+                    } else if Self.componentTab(ui) {
+                        // Macros, Timers, Messages and Props: their list (or a prop's canvas) fills the middle and the
+                        // picked one's inspector takes the right column, at the width it has in Show and Slides.
+                        EditComponentArea()
                     } else {
                         columns
                     }
@@ -79,7 +83,9 @@ struct MainView: View {
         .onChange(of: ui.settingsRequest) { openSettings() }
         .onChange(of: ui.helpRequest) { openWindow(id: "help") }
         // Back from Design, the service and inspector columns open at the widths left before.
-        .onChange(of: ui.editTab) { old, new in if old == .design && new != .design { SidebarWidth.openNarrow() } }
+        .onChange(of: ui.editTab) { old, new in
+            if (old == .design || old.isComponent) && !(new == .design || new.isComponent) { SidebarWidth.openNarrow() }
+        }
         // Show and Edit put different things in the right column; its width stays where it was left.
         .onChange(of: ui.mode) { SidebarWidth.openNarrow() }
         // The Stream panel beside the right column takes its room from the centre.
@@ -92,7 +98,10 @@ struct MainView: View {
     }
 
     /// Design takes the split view's place; while it goes, its columns' passing widths are not the ones to keep.
-    private var inDesign: Bool { ui.mode == .program && ui.editTab == .design && !ui.customizingShow }
+    private var inDesign: Bool { ui.mode == .program && (ui.editTab == .design || ui.editTab.isComponent) && !ui.customizingShow }
+
+    /// Edit on a component tab with no service column: Macros, Timers, Messages or Props.
+    static func componentTab(_ ui: UIState) -> Bool { ui.mode == .program && !ui.customizingShow && ui.editTab.isComponent }
 
     /// Left, centre and right, the same three columns in Show and Edit. The right column is one view whatever it
     /// shows, so the split view keeps its width when the mode or the workspace changes.
@@ -182,7 +191,10 @@ struct Toolbar: View {
                 Hairline(vertical: true).frame(height: 16)
                 // Whether Companion or a Stream Deck is there, and what it last sent.
                 RemoteIndicator(compact: compact)
+                // Edit has no Program and Next monitors; the button keeps its place so the top bar doesn't move.
                 monitorsButton.showGate(.monitors, compact: true, keepsPlace: true)
+                    .opacity(ui.mode == .program ? 0 : 1).allowsHitTesting(ui.mode != .program)
+                    .accessibilityHidden(ui.mode == .program)
                 screensButton.showGate(.screensButton, compact: true, keepsPlace: true)
                 outputs(label: !compact).showGate(.outputsSwitch, compact: true, keepsPlace: true)
                 SettingsLink { Image(systemName: "slider.horizontal.3").foregroundStyle(Signal.inkMuted) }
@@ -222,19 +234,19 @@ struct Toolbar: View {
         .help("Choose the look: what every screen shows right now")
     }
 
-    /// Show or hide the service rail and the media and audio browser from the top bar.
+    /// Show or hide the service rail and Show's lower panel from the top bar.
     private var paneButtons: some View {
         HStack(spacing: 2) {
             Self.paneButton("list.bullet.rectangle", on: ui.serviceVisible, help: (ui.serviceOff ? "Show" : "Hide") + " the service (\(KeyMap.shortcut(.service).keys))") { ui.serviceOff.toggle() }
-            // Hidden in Show mode, the browser buttons keep their place, so nothing in the top bar moves between modes.
+            // One button opens and closes Show's lower panel (Media, Audio, Bibles, YouTube) on its last tab; its own
+            // tabs switch between them. The media and audio keys, menu items and commands open it on their tab.
             // Edit's own drawers (macros, schedule) sit in its workspace row.
-            Group {
-                Self.paneButton("photo.on.rectangle", on: ui.browserVisible && ui.bottom == .media, help: "Media browser (\(KeyMap.shortcut(.mediaBrowser).keys))") { ui.toggleBrowser(.media) }
-                Self.paneButton("music.note.list", on: ui.browserVisible && ui.bottom == .audio, help: "Audio browser (\(KeyMap.shortcut(.audioBrowser).keys))") { ui.toggleBrowser(.audio) }
-            }
-            .opacity(ui.shows(.bottomDock) ? 1 : 0)
-            .allowsHitTesting(ui.shows(.bottomDock))
-            .accessibilityHidden(!ui.shows(.bottomDock))
+            Self.paneButton("rectangle.bottomhalf.inset.filled", on: ui.browserVisible,
+                            help: (ui.browserOff ? "Show" : "Hide") + " the lower panel: Media, Audio, Bibles and YouTube") { ui.toggleLowerPanel() }
+            // Edit has no lower panel of this kind (a slide's Background picks media); the button keeps its place.
+            .opacity(ui.shows(.bottomDock) && ui.mode != .program ? 1 : 0)
+            .allowsHitTesting(ui.shows(.bottomDock) && ui.mode != .program)
+            .accessibilityHidden(!ui.shows(.bottomDock) || ui.mode == .program)
         }
     }
 
@@ -395,85 +407,6 @@ struct ClearKeysList: View {
     }
 }
 
-/// Edit mode's workspaces, in a row under the toolbar: Slides, Design, Macros, and Timers and messages.
-/// On Design, its right end moves the area to a window of its own (Option Shift Command 1).
-struct EditWorkspaceBar: View {
-    @Bindable var ui = UIState.shared
-    var design = DesignWindow.shared
-    var store = Store.shared
-
-    /// Claude's changes through the connector today, counted at a glance; each is in the Changes list to take back.
-    static func aiChangesToday(_ changes: [ChangeEntry], now: Date = Date()) -> Int {
-        changes.filter { $0.who == .ai && Calendar.current.isDate($0.at, inSameDayAs: now) }.count
-    }
-
-    var body: some View {
-        HStack(spacing: 4) {
-            ForEach(UIState.EditTab.allCases) { t in
-                let on = ui.editTab == t
-                Button { ui.editTab = t } label: {
-                    Text(t.rawValue).font(Signal.sans(13, on ? .semibold : .regular))
-                        .foregroundStyle(on ? Signal.ink : Signal.inkMuted)
-                        .padding(.horizontal, 10).frame(height: 26)
-                        .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(on ? Signal.surfaceRaised : .clear))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(t.rawValue)
-                .accessibilityAddTraits(on ? .isSelected : [])
-                .help(Self.help(t))
-            }
-            Spacer(minLength: 12)
-            let ai = Self.aiChangesToday(store.changes)
-            if ai > 0 {
-                // Opens the slide inspector, whose Changes list has each one with Undo.
-                Button { ui.editTab = .slides } label: {
-                    Label("\(ai) AI change\(ai == 1 ? "" : "s") today", systemImage: "sparkles")
-                        .font(Signal.sans(11, .semibold)).foregroundStyle(Signal.inkMuted)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Claude's changes through the connector. Each one is in the Changes list, where it can be taken back.")
-                .accessibilityLabel("\(ai) AI change\(ai == 1 ? "" : "s") today")
-                Hairline(vertical: true).frame(height: 16)
-            }
-            // Edit's drawers under the slides: macros to drag onto slides, and the schedule.
-            if ui.editTab != .design {
-                HStack(spacing: 2) {
-                    Toolbar.paneButton("square.grid.2x2", on: ui.browserVisible && ui.bottom == .macros, help: "Macros: drag one onto a slide") { ui.toggleBrowser(.macros) }
-                    Toolbar.paneButton("clock", on: ui.browserVisible && ui.bottom == .clock, help: "Schedule: everything that runs by itself") { ui.toggleBrowser(.clock) }
-                }
-            }
-            if ui.editTab == .design {
-                if design.poppedOut {
-                    Text("In its own window").font(Signal.sans(12)).foregroundStyle(Signal.inkMuted)
-                } else {
-                    Button { DesignWindow.popOut() } label: {
-                        HStack(spacing: 6) {
-                            Text("Open in separate window").font(Signal.sans(12))
-                            Text("⌥⇧⌘1").font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle)
-                        }
-                        .foregroundStyle(Signal.inkMuted)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Move Design to a window of its own, for a second display (\(KeyMap.shortcut(.designWindow).keys))")
-                }
-            }
-        }
-        .padding(.horizontal, 12).frame(height: 38)
-        .background(Signal.chrome)
-    }
-
-    static func help(_ t: UIState.EditTab) -> String {
-        switch t {
-        case .slides: "The service's slides and what each one does"
-        case .design: "Looks, themes, stage layouts, lower thirds and canvases"
-        case .macros: "Macros: their steps, and the buttons they make in Show mode"
-        case .tools: "Timers, messages, props, stage and sync (recording is in the Stream panel, from GO LIVE)"
-        }
-    }
-}
-
 // MARK: - Monitors
 
 struct Monitors: View {
@@ -592,17 +525,30 @@ struct ResizeHandle: View {
     }
 }
 
-/// The bottom dock: the media and audio browser.
+/// The lower panel under the slides, with its tabs: Media, Audio, Bibles and YouTube in Show mode (dragged into
+/// the operator's order, kept between launches), Macros and Schedule in Edit's Slides.
 struct BottomDock: View {
     @Bindable var ui = UIState.shared
     var body: some View {
         VStack(spacing: 0) {
-            // Programmer's drawer has tabs (Macros, By the clock, Media, Audio), drawn like the sidebar's.
-            if ui.mode == .program {
-                Segments(items: UIState.Bottom.visible.map { ($0, $0.rawValue) }, selection: $ui.bottom, spacing: 18)
-                    .padding(.horizontal, 16)
-                    .background(Signal.surfaceHeader)
+            Group {
+                if ui.mode == .program {
+                    Segments(items: UIState.Bottom.visible.map { ($0, $0.rawValue) }, selection: $ui.editDrawer, spacing: 18)
+                } else {
+                    HStack {
+                        TabStrip(style: .segmented, tabs: ui.lowerTabOrder, selection: $ui.bottom, title: \.rawValue,
+                                 help: { "\($0.rawValue). Drag to reorder." }, dragKind: "lowertab",
+                                 reorder: { m, t in ui.lowerTabOrder = TabOrder.move(m, onto: t, in: ui.lowerTabOrder) },
+                                 step: { t, d in ui.lowerTabOrder = TabOrder.step(t, by: d, in: ui.lowerTabOrder) },
+                                 reset: { ui.lowerTabOrder = UIState.Bottom.showSet })
+                            .frame(maxWidth: 420)
+                        Spacer()
+                    }
+                    .padding(.vertical, 4)
+                }
             }
+            .padding(.horizontal, 16)
+            .background(Signal.surfaceHeader)
             MediaBrowser()
                 .frame(maxHeight: .infinity, alignment: .top)
         }

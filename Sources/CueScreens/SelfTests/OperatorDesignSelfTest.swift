@@ -20,11 +20,12 @@ extension BugfixSelfTest {
             store.editShow { $0 = originalShow }
         }
 
-        // M1: five operator tabs, Messages first and opened first, then Sync, which the Show profile may hide.
+        // M1: the operator tabs, Messages first and opened first (Stage is a card in Messages), then Sync, which the
+        // Show profile may hide.
         let five = UIState.ShowTab.allCases.filter { $0 != .sync }
-        check("m1.tabs.order", UIState.ShowTab.allCases.map(\.rawValue) == ["Messages", "Timers", "Stage", "Props", "Macros", "Sync"])
+        check("m1.tabs.order", UIState.ShowTab.allCases.map(\.rawValue) == ["Messages", "Timers", "Props", "Macros", "Sync"])
         check("m1.tabs.default", UIState().showTab == .messages)
-        check("m1.tabs.gates", five.map(\.gate) == [.messages, .timers, .stage, .overlays, .macros] && UIState.ShowTab.sync.gate == .sync)
+        check("m1.tabs.gates", five.map(\.gate) == [.messages, .timers, .overlays, .macros] && UIState.ShowTab.sync.gate == .sync)
         // Lock, never hide: each of the five tabs' gates has no hidden state, a saved "hidden" reads as locked, and
         // the standard profile leaves all five open. Sync hides in Show mode unless the church opens it.
         check("m1.lock.noHidden", five.allSatisfy { !$0.gate.states.contains(.hidden) && $0.gate.states.contains(.locked) })
@@ -85,16 +86,16 @@ extension BugfixSelfTest {
         live.perform(.stopTimer(timer.id))
 
         // M3: the Edit workspaces, in the row under the toolbar, and the inspector that follows them.
-        check("m3.tabs.order", UIState.EditTab.allCases.map(\.rawValue) == ["Slides", "Design", "Macros", "Timers and messages"])
+        check("m3.tabs.order", UIState.EditTab.allCases.map(\.rawValue) == ["Slides", "Design", "Macros", "Timers", "Messages", "Props"])
         ui.editTab = .slides   // from a known tab: the last one used is kept between launches
         ui.editTab = .macros
-        check("m3.inspector.macros", ui.inspector == .macro && ui.bottom == .macros && !ui.browserOff)
+        check("m3.inspector.macros", ui.inspector == .macro)
         ui.inspector = .tools
-        check("m3.inspector.tools", ui.editTab == .tools)
+        check("m3.inspector.tools", ui.editTab == .timers)
         ui.inspector = .slide
         check("m3.inspector.slides", ui.editTab == .slides)
         check("m3.sidebar.noLooksTab", UIState.SidebarMode.allCases.map(\.rawValue) == ["Service", "Library"])
-        check("m3.named", UIState.EditTab.named("canvases") == .design && UIState.EditTab.named("timers") == .tools
+        check("m3.named", UIState.EditTab.named("canvases") == .design && UIState.EditTab.named("timers") == .timers
               && DesignWindow.Pick.named("lower thirds") == .lowerThird(nil) && DesignWindow.Pick.named("canvases") == .canvas(nil))
 
         // The theme link opens the theme in Design, and Back returns to the presentation it came from.
@@ -119,7 +120,7 @@ extension BugfixSelfTest {
         check("m3.command.design", ui.mode == .program && ui.editTab == .design && { if case .stage = design.pick { return true }; return false }())
         _ = CommandParser.parse("edit timers and messages")
         try? await Task.sleep(nanoseconds: 200_000_000)
-        check("m3.command.tools", ui.editTab == .tools)
+        check("m3.command.tools", ui.editTab == .timers)
         _ = CommandParser.parse("edit looks")
         try? await Task.sleep(nanoseconds: 200_000_000)
         check("m3.command.looksStillWork", ui.editTab == .design && { if case .look = design.pick { return true }; return false }())

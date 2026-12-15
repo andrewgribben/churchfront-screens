@@ -1,19 +1,19 @@
 import SwiftUI
 import AppKit
 
-/// The operator window's right column, one view in Show and Edit so its width holds across modes. Show mode and
-/// Edit's Timers and messages show the output previews, what is timed on the outputs, the mixer when open, then the
-/// tabs (Messages, Timers, Stage, Props, Macros, Sync), with each item's editor in place in Edit. Edit's Slides and
-/// Design give the whole column to the slide inspector, and Macros to the macro editor, as Edit always has.
+/// The operator window's right column, one view in Show and Edit's Slides so its width holds across modes. Show mode
+/// shows the output previews, what is timed on the outputs, the mixer when open, then the operator tabs (Messages
+/// with its Stage card, Timers, Props, Macros, Sync). Edit gives the whole column to the tab's inspector: no
+/// previews and no operator tabs.
 struct RightColumn: View {
     var ui = UIState.shared
     @AppStorage("mixerOpen") private var mixerOpen = false
     /// Room kept under the previews however far they are dragged down.
     static let belowKeeps: CGFloat = 400
 
-    /// Edit's inspector takes the full height: editing a slide or a macro, not running the service.
+    /// Edit's inspector takes the full height on every tab: setting the show up, not running it.
     static func fullHeightInspector(_ ui: UIState) -> Bool {
-        ui.mode == .program && !ui.customizingShow && ui.inspector != .tools
+        ui.mode == .program && !ui.customizingShow
     }
 
     var body: some View {

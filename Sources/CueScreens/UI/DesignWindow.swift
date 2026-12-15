@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Edit mode's Design workspace: looks, themes, stage layouts, lower thirds, props and canvases in one source
+/// Edit mode's Design workspace: looks, themes, stage layouts, lower thirds and canvases in one source
 /// list, with the picked one's editor beside it. The same view can move to a window of its own for a
 /// second display (Option Shift Command 1); the Edit tab then says where it went, and either side brings it back.
 @MainActor
@@ -34,6 +34,8 @@ final class DesignWindow {
     /// Shows one thing in Design: Edit mode on its Design tab (and the separate window to the front
     /// when Design is in it). `from`: the presentation a theme link was followed from.
     static func open(_ pick: Pick? = nil, from presentation: UUID? = nil) {
+        // Props have their own Edit tab now; links and commands that named Design's Props land there.
+        if case .prop(let id) = pick { UIState.shared.editProp(id); return }
         let d = shared
         if let pick { d.pick = pick.resolved }
         d.backTo = presentation
@@ -167,10 +169,12 @@ struct DesignView: View {
                     if let i = store.show.lowerThirds.firstIndex(where: { $0.id == id }) {
                         LowerThirdEditor(design: store.showBinding.lowerThirds[i])
                     } else { empty("Add a lower third with +, then choose it on a screen in a look") }
-                case .prop(let id):
-                    if let i = store.show.props.firstIndex(where: { $0.id == id }) {
-                        PropEditor(prop: store.showBinding.props[i]).id(id)
-                    } else { empty("Add a prop with +, or drop a picture on the Props tab in Timers and messages") }
+                case .prop:
+                    // Props are made and drawn in Edit's Props tab; an old pick shows the way there.
+                    VStack(alignment: .leading, spacing: 10) {
+                        empty("Props are made and drawn in Edit mode's Props tab.")
+                        Button("Open Props") { UIState.shared.editProp(nil) }.padding(.horizontal, 14)
+                    }
                 case .canvas(let id):
                     CanvasPage().onAppear { if let id { ui.canvasID = id } }.onChange(of: id) { _, n in if let n { ui.canvasID = n } }
                 case .transitions:
@@ -238,7 +242,7 @@ struct DesignView: View {
 /// between launches under its own key; the system's own sidebar folding is turned off, because its chevron shows
 /// only on hover and sits under the header's + button, so a folded section could not be found again.
 enum DesignSection: String, CaseIterable {
-    case looks, themes, stage, lowerThirds, props, canvases, show
+    case looks, themes, stage, lowerThirds, canvases, show
 
     var title: String {
         switch self {
@@ -246,7 +250,6 @@ enum DesignSection: String, CaseIterable {
         case .themes: "Themes"
         case .stage: "Stage layouts"
         case .lowerThirds: "Lower thirds"
-        case .props: "Props"
         case .canvases: "Canvases"
         case .show: "Show"
         }
@@ -414,37 +417,6 @@ struct DesignSidebar: View {
             }
             .collapsible(false)
 
-            // Props: graphics drawn on the slide canvas and put up over everything. Run from Show mode's
-            // operator panel and the Props tab; made and changed only here.
-            Section {
-                if isOpen(.props) {
-                    ForEach(store.show.props) { p in
-                        HStack(spacing: 6) {
-                            Image(systemName: "square.on.square").foregroundStyle(Signal.inkSubtle)
-                            Text(p.name).lineLimit(2).layoutPriority(1).help(p.name)
-                            Spacer()
-                            if live.props.contains(p.id) {
-                                HStack(spacing: 4) {
-                                    Circle().fill(Signal.program).frame(width: 6, height: 6)
-                                    Text("On air").font(Signal.sans(11, .semibold)).foregroundStyle(Signal.program)
-                                }
-                                .fixedSize()
-                            }
-                        }
-                        .tag(DesignWindow.Pick.prop(p.id))
-                        .slideCommand(SlideCommand(title: p.name, actions: [.toggleProp(p.id)]))
-                        .contextMenu {
-                            Button(live.props.contains(p.id) ? "Hide now" : "Show now") { live.perform(.toggleProp(p.id)) }
-                            Button("Duplicate") { duplicateProp(p) }
-                            Divider()
-                            Button("Delete…", role: .destructive) { deleting = .prop(p.id) }
-                        }
-                    }
-                    .onMove { from, to in store.editShow { s in s.props.move(fromOffsets: from, toOffset: to) } }
-                }
-            } header: { header(.props) { addProp() } }
-            .collapsible(false)
-
             // Canvases: one picture across several screens. They decide what each screen shows, so they live here.
             Section {
                 if isOpen(.canvases) {
@@ -563,17 +535,6 @@ struct DesignSidebar: View {
         let c = MediaCanvas(name: "New canvas")
         store.editShow { $0.canvases.append(c) }
         design.pick = .canvas(c.id)
-    }
-    private func addProp() {
-        let p = Prop(name: "New Prop")
-        store.editShow { $0.props.append(p) }
-        design.pick = .prop(p.id)
-    }
-    private func duplicateProp(_ p: Prop) {
-        var c = p; c.id = UUID(); c.name += " copy"
-        c.elements = c.elements.map { var e = $0; e.id = UUID(); return e }
-        store.editShow { $0.props.append(c) }
-        design.pick = .prop(c.id)
     }
     private func duplicateStage(_ l: StageLayout) {
         var c = l; c.id = UUID(); c.name += " copy"

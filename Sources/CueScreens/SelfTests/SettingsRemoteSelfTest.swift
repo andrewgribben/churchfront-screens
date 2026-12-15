@@ -39,7 +39,7 @@ extension BugfixSelfTest {
         check("home.settings.noMacrosPage", SettingsView.Page(rawValue: "macros") == nil && SettingsView.Page(rawValue: "looks") == nil)
         check("home.settings.noItemsPage", SettingsView.Page(rawValue: "items") == nil
               && ["items", "timers", "messages", "props"].allSatisfy { SettingsView.Page.named($0) == nil }
-              && SettingsView.ShowLink.allCases.map(\.rawValue) == ["Timers and messages", "Props", "Macros"])
+              && SettingsView.ShowLink.allCases.map(\.rawValue) == ["Timers", "Messages", "Props", "Macros"])
         let homes = UIState.EngineerPage.allCases.map { SettingsView.home(of: $0) }
         check("home.setup.everyPageHasAHome", Set(homes.map { "\($0.page.rawValue)/\($0.tab ?? "")" }).count == UIState.EngineerPage.allCases.count
               && homes.allSatisfy { h in h.tab == nil || h.page.tabs.contains(h.tab!) })
@@ -103,38 +103,43 @@ extension BugfixSelfTest {
         let kept = (store.show.timers, store.show.messages, store.show.props)
         ui.mode = .operate
         ui.editTimer(homeTimer.id)
-        check("home.timer.oneEditor", ui.mode == .program && ui.editTab == .tools && ui.tool == .timers && ui.timerToEdit == homeTimer.id)
+        check("home.timer.oneEditor", ui.mode == .program && ui.editTab == .timers && ui.timerToEdit == homeTimer.id)
         ui.editMessage(homeMessage.id)
-        check("home.message.oneEditor", ui.editTab == .tools && ui.tool == .messages && ui.messageToEdit == homeMessage.id)
+        check("home.message.oneEditor", ui.editTab == .messages && ui.messageToEdit == homeMessage.id)
         ui.mode = .operate
         ui.editProp(homeProp.id)
-        check("home.prop.design", ui.mode == .program && ui.editTab == .design && DesignWindow.shared.pick == .prop(homeProp.id))
+        check("home.prop.propsTab", ui.mode == .program && ui.editTab == .props && ui.propToEdit == homeProp.id)
+        ui.editTab = .slides
+        DesignWindow.open(.prop(homeProp.id))
+        check("home.prop.designLinkAliases", ui.editTab == .props && ui.propToEdit == homeProp.id)
         check("home.prop.pickNamed", DesignWindow.Pick.named("props") == .prop(nil) && DesignWindow.Pick.named("overlays") == .prop(nil))
         ui.editTab = .slides; ui.timerToEdit = nil; ui.messageToEdit = nil
         _ = CommandParser.parse("edit timer Home Test Timer"); await settled()
-        check("home.timer.command", ui.editTab == .tools && ui.tool == .timers && ui.timerToEdit == homeTimer.id)
+        check("home.timer.command", ui.editTab == .timers && ui.timerToEdit == homeTimer.id)
         _ = CommandParser.parse("edit message Home Test Message"); await settled()
-        check("home.message.command", ui.tool == .messages && ui.messageToEdit == homeMessage.id)
+        check("home.message.command", ui.editTab == .messages && ui.messageToEdit == homeMessage.id)
         ui.editTab = .slides
         _ = CommandParser.parse("edit prop Home Test Prop"); await settled()
-        check("home.prop.command", ui.editTab == .design && DesignWindow.shared.pick == .prop(homeProp.id))
+        check("home.prop.command", ui.editTab == .props && ui.propToEdit == homeProp.id)
         ui.editTab = .slides
         _ = CommandParser.parse("edit props"); await settled()
-        check("home.props.command", ui.editTab == .design && { if case .prop = DesignWindow.shared.pick { return true }; return false }())
+        check("home.props.command", ui.editTab == .props)
+        ui.editTab = .slides
+        _ = CommandParser.parse("edit design props"); await settled()
+        check("home.props.designWordAliases", ui.editTab == .props)
         // The old Settings page's words: each opens the new home, never Settings.
         for (word, lands) in [("items", "timers"), ("timers", "timers"), ("messages", "messages"), ("timers, messages and props", "timers"), ("props", "props")] {
-            ui.editTab = .slides; ui.tool = .stage
+            ui.editTab = .slides
             let asked = ui.settingsRequest
             let parsed = !CommandParser.parse("settings \(word)").isEmpty
             await settled()
-            let landed = lands == "props" ? ui.editTab == .design
-                : ui.editTab == .tools && ui.tool == (lands == "timers" ? .timers : .messages)
+            let landed = ui.editTab == (lands == "props" ? .props : lands == "timers" ? .timers : .messages)
             check("home.settings.oldWord.\(word)", parsed && landed && ui.settingsRequest == asked && ui.mode == .program)
         }
         for (i, link) in SettingsView.ShowLink.allCases.enumerated() {
             ui.editTab = .slides
             link.open()
-            check("home.settings.link\(i)", ui.editTab == [UIState.EditTab.tools, .design, .macros][i])
+            check("home.settings.link\(i)", ui.editTab == [UIState.EditTab.timers, .messages, .props, .macros][i])
         }
         check("home.items.libraryUnchanged", store.show.timers == kept.0 && store.show.messages == kept.1 && store.show.props == kept.2
               && store.show.timers.contains { $0.id == homeTimer.id && $0.kind == .elapsed && !$0.allowsOverrun }

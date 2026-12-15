@@ -52,7 +52,7 @@ enum ShowGate: String, Codable, CaseIterable, Identifiable {
         case .monitors: "Monitors"
         case .fireSlides: "Fire slides"
         case .editSlides: "Edit slides"
-        case .bottomDock: "Service, media and audio"
+        case .bottomDock: "Service and the lower panel"
         case .transitions: "Transitions"
         case .outputPreviews: "Output previews"
         case .timers: "Timers"

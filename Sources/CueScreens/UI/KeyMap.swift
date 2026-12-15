@@ -80,8 +80,8 @@ enum KeyMap {
         .init(command: .messages, key: "m", modifiers: .control, menu: "Messages", does: "Messages", proPresenter: true),
         .init(command: .props, key: "p", modifiers: .control, menu: "Props", does: "Props", proPresenter: true),
         .init(command: .stage, key: "s", modifiers: [.command, .shift], menu: "Stage", does: "Stage: the stage message and layouts", proPresenter: true),
-        .init(command: .mediaBrowser, key: "v", modifiers: .control, menu: "Media Browser", does: "Show or hide the media browser", proPresenter: true),
-        .init(command: .audioBrowser, key: "3", modifiers: [.command, .option], menu: "Audio Browser", does: "Show or hide the audio browser", proPresenter: false),
+        .init(command: .mediaBrowser, key: "v", modifiers: .control, menu: "Media Browser", does: "Open the lower panel on Media, or close it", proPresenter: true),
+        .init(command: .audioBrowser, key: "3", modifiers: [.command, .option], menu: "Audio Browser", does: "Open the lower panel on Audio, or close it", proPresenter: false),
         .init(command: .service, key: "s", modifiers: [.command, .option], menu: "Service", does: "Show or hide the service strip", proPresenter: false),
         .init(command: .playlists, key: "0", modifiers: [.command, .option], menu: "Playlists", does: "Show or hide the playlists", proPresenter: false),
         .init(command: .monitors, key: "p", modifiers: [.command, .option], menu: "Program and Next", does: "Show or hide the Program and Next monitors", proPresenter: false),
@@ -269,7 +269,7 @@ enum KeyMap {
         case .timers: openTool(.timers)
         case .messages: openTool(.messages)
         case .props: openTool(.props)
-        case .stage: openTool(.stage)
+        case .stage: openStage()
         case .mediaBrowser: ui.toggleBrowser(.media)
         case .audioBrowser: ui.toggleBrowser(.audio)
         case .service: ui.serviceOff.toggle()
@@ -307,7 +307,8 @@ enum KeyMap {
         if !ui.search.isEmpty, !p.name.localizedCaseInsensitiveContains(ui.search.trimmingCharacters(in: .whitespaces)) { ui.search = "" }
     }
 
-    /// A tool: in Show mode its operator panel tab, in Edit mode the Timers and messages workspace on it.
+    /// A tool: in Show mode its operator panel tab, in Edit mode its own tab (Timers, Messages, Props, Macros). Sync
+    /// has no Edit tab: from Edit it opens Settings on Sync.
     @MainActor static func openTool(_ tab: UIState.ShowTab) {
         let ui = UIState.shared
         if ui.showMode {
@@ -315,8 +316,29 @@ enum KeyMap {
             ui.showTab = tab
         } else {
             if ui.mode != .program { ui.mode = .program }
-            ui.editTab = .tools
             ui.showTab = tab
+            switch tab {
+            case .timers: ui.editTimer(nil)
+            case .messages: ui.messageFilter = .all; ui.editMessage(nil)
+            case .props: ui.editProp(nil)
+            case .macros: ui.editMacro(nil)
+            case .sync: ui.openSetup(.sync)
+            }
+        }
+    }
+
+    /// Stage (Shift Command S): the stage message lives in Messages now. Show mode: the Messages tab, with its Stage
+    /// card. Edit mode: the Messages tab on the stage screens' messages.
+    @MainActor static func openStage() {
+        let ui = UIState.shared
+        if ui.showMode {
+            guard ui.shows(.stage), ui.shows(.messages) else { NSSound.beep(); return }
+            ui.showTab = .messages
+        } else {
+            if ui.mode != .program { ui.mode = .program }
+            ui.messageFilter = .stage
+            ui.editMessage(ui.messageToEdit.flatMap { id in Store.shared.show.messages.first { $0.id == id && $0.shows.toStage }?.id }
+                           ?? Store.shared.show.messages.first { $0.shows.toStage }?.id)
         }
     }
 }

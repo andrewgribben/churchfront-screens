@@ -59,20 +59,9 @@ enum VisualShots {
                 ui.editTab = tab
                 await mainShot("03-edit-\(tab.rawValue.lowercased().replacingOccurrences(of: " ", with: "-"))")
             }
-            // Timers and messages are made and changed in the tools column; props run there and are drawn in Design.
-            if let t = store.show.timers.first { ui.editTimer(t.id); await mainShot("03-edit-timer-editor") }
-            if let m = store.show.messages.first { ui.editMessage(m.id); await mainShot("03-edit-message-editor") }
-            ui.timerToEdit = nil; ui.messageToEdit = nil
-            ui.tool = .props
-            await mainShot("03-edit-props-tab")
-            ui.tool = .timers
-            // Every tab of the shared right column in Edit's Timers and messages, with editing.
-            ui.editTab = .tools
-            for t in UIState.ShowTab.allCases {
-                ui.showTab = t
-                await mainShot("03-edit-tab-\(t.rawValue.lowercased())")
-            }
-            ui.tool = .timers
+            // A prop's canvas open in the middle of the Props tab.
+            if let p = store.show.props.first { ui.editProp(p.id, canvas: true); await mainShot("03-edit-prop-canvas") }
+            ui.propCanvasOpen = false
             ui.editTab = .slides
 
             /// A window of the app's own, found by a test on it, drawn into a PNG.
