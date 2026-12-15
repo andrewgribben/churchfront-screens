@@ -37,7 +37,7 @@ struct MainView: View {
             // What runs by itself, in reach in every mode.
             if !ui.customizingShow { ClockStrip() }
             CustomizeShowBanner()
-            let beside = ui.streamPanel && Columns.streamBeside(windowWidth: windowWidth)
+            let beside = ui.streamPanelShown && Columns.streamBeside(windowWidth: windowWidth)
             HStack(spacing: 0) {
                 Group {
                     if ui.mode == .program && ui.editTab == .design && !ui.customizingShow {
@@ -62,7 +62,7 @@ struct MainView: View {
             .clipped()
             // On a narrow window the Stream panel opens over the right column instead, so the slides stay in view.
             .overlay(alignment: .trailing) {
-                if ui.streamPanel && !beside {
+                if ui.streamPanelShown && !beside {
                     StreamPanel().transition(.move(edge: .trailing))
                 }
             }
@@ -193,8 +193,12 @@ struct Toolbar: View {
                 }
                 // The stream, last at the right end in every mode, directly above the Stream panel it opens or
                 // closes: GO LIVE, green with the stream's state while live.
+                // Show mode's Record gate: locked, it still opens the panel to watch (the panel's buttons are off);
+                // hidden, it keeps its place so the top bar doesn't move between modes. The gate keeps 9 points at its
+                // right for the lock in every state, so the button still ends 14 in from the window's edge.
                 GoLiveControl()
-                    .padding(.trailing, 14)
+                    .showGate(.record, disables: false, compact: true, keepsPlace: true)
+                    .padding(.trailing, 5)
             }
             .fixedSize()
         }
@@ -396,6 +400,12 @@ struct ClearKeysList: View {
 struct EditWorkspaceBar: View {
     @Bindable var ui = UIState.shared
     var design = DesignWindow.shared
+    var store = Store.shared
+
+    /// Claude's changes through the connector today, counted at a glance; each is in the Changes list to take back.
+    static func aiChangesToday(_ changes: [ChangeEntry], now: Date = Date()) -> Int {
+        changes.filter { $0.who == .ai && Calendar.current.isDate($0.at, inSameDayAs: now) }.count
+    }
 
     var body: some View {
         HStack(spacing: 4) {
@@ -414,6 +424,19 @@ struct EditWorkspaceBar: View {
                 .help(Self.help(t))
             }
             Spacer(minLength: 12)
+            let ai = Self.aiChangesToday(store.changes)
+            if ai > 0 {
+                // Opens the slide inspector, whose Changes list has each one with Undo.
+                Button { ui.editTab = .slides } label: {
+                    Label("\(ai) AI change\(ai == 1 ? "" : "s") today", systemImage: "sparkles")
+                        .font(Signal.sans(11, .semibold)).foregroundStyle(Signal.inkMuted)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Claude's changes through the connector. Each one is in the Changes list, where it can be taken back.")
+                .accessibilityLabel("\(ai) AI change\(ai == 1 ? "" : "s") today")
+                Hairline(vertical: true).frame(height: 16)
+            }
             // Edit's drawers under the slides: macros to drag onto slides, and the schedule.
             if ui.editTab != .design {
                 HStack(spacing: 2) {
@@ -446,7 +469,7 @@ struct EditWorkspaceBar: View {
         case .slides: "The service's slides and what each one does"
         case .design: "Looks, themes, stage layouts, lower thirds and canvases"
         case .macros: "Macros: their steps, and the buttons they make in Show mode"
-        case .tools: "Timers, messages, props, stage, sync and recording"
+        case .tools: "Timers, messages, props, stage and sync (recording is in the Stream panel, from GO LIVE)"
         }
     }
 }

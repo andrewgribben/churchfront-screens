@@ -593,7 +593,7 @@ struct CanvasScreenInspector: View {
                 }
                 .padding(12)
                 .background(RoundedRectangle(cornerRadius: Signal.rMD).fill(Signal.surfaceRaised))
-                Text("Edit says what a screen is. Setup says which port it goes out on.")
+                Text("Edit says what a screen is. Settings, Screens (Ports) says which port it goes out on.")
                     .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
             } else {
                 // No screen picked: every screen and the canvas it is on, to pick one.

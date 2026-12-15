@@ -21,7 +21,7 @@ import Foundation
 // browser can't drive it (RemoteAPI.browserRefusal).
 //
 // Capture (GET /v1/capture/start and /stop, and /v1/capture/status) is this app's recording to disk: start and
-// stop record the program as the Record tab does, at the quality and in the folder set in Settings. It never
+// stop record the program as the Stream panel's Record does, at the quality and in the folder set in Settings. It never
 // starts or ends the live stream, which a password-less API shouldn't reach.
 //
 // Not answered (404), because this app has nothing that matches or it isn't built yet: timelines, capture

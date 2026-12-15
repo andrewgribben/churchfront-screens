@@ -75,6 +75,7 @@ enum ShowGate: String, Codable, CaseIterable, Identifiable {
         case .editSlides: "editing, pasting, duplicating, deleting and dropping onto slides"
         case .layerClears: "clearing one layer at a time (Clear all always works)"
         case .transitions: "changing the words and media transitions"
+        case .record: "going live, recording and the stream's settings (the Stream panel still opens, to watch)"
         default: title.lowercased()
         }
     }
@@ -94,11 +95,13 @@ enum ShowGate: String, Codable, CaseIterable, Identifiable {
     /// Show mode as a church finds it. Props are open: Show mode's operator panel lists them under
     /// the macros, and a church that wants them out of Show mode hides them. The Look menu and the
     /// Outputs switch are locked, not hidden, so the top bar has the same controls in every mode and an
-    /// operator can always see which look is up and whether the outputs are on.
+    /// operator can always see which look is up and whether the outputs are on. Record (the GO LIVE button and the
+    /// Stream panel) is open, as GO LIVE has been in every mode since the panel replaced the Record tab; a church that
+    /// wants volunteers off the stream locks or hides it.
     var standard: GateState {
         switch self {
         case .lookMenu, .outputsSwitch: .locked
-        case .ask, .screensButton, .bottomDock, .sync, .record: .hidden
+        case .ask, .screensButton, .bottomDock, .sync: .hidden
         default: .open
         }
     }

@@ -630,13 +630,13 @@ struct NetworkPage: View {
                     SectionLabel("Try a command")
                     HStack {
                         TextField("next", text: $tryText).textFieldStyle(.roundedBorder).font(Signal.mono(12))
-                        Button("Send") { TextCommand.run(tryText, source: "Setup"); tryText = "" }.disabled(tryText.isEmpty)
+                        Button("Send") { TextCommand.run(tryText, source: "Settings"); tryText = "" }.disabled(tryText.isEmpty)
                     }
                     Text("Runs on the screens straight away.").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     SectionLabel("Recent commands").padding(.bottom, 6)
-                    let recent = services.recent.filter { s.sources.isEmpty || s.sources.contains($0.source) || $0.source == "Setup" }.suffix(8).reversed()
+                    let recent = services.recent.filter { s.sources.isEmpty || s.sources.contains($0.source) || $0.source == "Settings" || $0.source == "Setup" }.suffix(8).reversed()
                     if recent.isEmpty { Text("None yet.").font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle) }
                     ForEach(Array(recent)) { r in
                         HStack(spacing: 10) {

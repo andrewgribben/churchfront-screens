@@ -613,6 +613,11 @@ enum MacroIcons {
     static let all = ["bolt.fill", "timer", "megaphone", "music.note", "music.mic", "text.book.closed", "film", "hands.sparkles",
                       "drop", "cup.and.saucer", "door.left.hand.open", "moon", "lightbulb", "figure.wave", "person.wave.2", "exclamationmark.triangle",
                       "heart", "sparkles", "camera", "rectangle.on.rectangle"]
+    /// A macro with no icon of its own (icon nil) shows this one.
+    static let fallback = "bolt.fill"
+    /// The icon menu, top to bottom: the default first (nil, so a chosen icon can always be taken back), then each icon.
+    static let choices: [String?] = [nil] + all.map { Optional($0) }
+    static func title(_ icon: String?) -> String { icon ?? "Default (bolt)" }
 }
 
 // MARK: - General

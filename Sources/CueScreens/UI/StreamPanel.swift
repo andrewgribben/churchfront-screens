@@ -20,7 +20,10 @@ struct StreamPanel: View {
             header
             Hairline()
             // Streaming off on this Mac still shows both pages, so every option can be seen and set before turning it on.
-            if !b.enabled { offNotice; Hairline() }
+            // Show mode's Record gate locked: the panel opens to watch the stream, and its buttons are off.
+            let locked = ui.gate(.record) == .locked
+            if locked { lockedNotice; Hairline() }
+            if !b.enabled { offNotice.disabled(locked); Hairline() }
             Group {
                 if ui.broadcastPage == .live {
                     BroadcastLivePage()
@@ -28,6 +31,7 @@ struct StreamPanel: View {
                     BroadcastSetupPage()
                 }
             }
+            .disabled(locked)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .frame(width: Self.width)
@@ -87,6 +91,22 @@ struct StreamPanel: View {
         .padding(2)
         .background(RoundedRectangle(cornerRadius: Signal.rMD).fill(Signal.surfaceSunken))
         .overlay(RoundedRectangle(cornerRadius: Signal.rMD).stroke(Signal.line))
+    }
+
+    /// Record locked in Show mode (View > Customize Show Mode): why the buttons below don't work, and the way round.
+    private var lockedNotice: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "lock.fill").font(.system(size: 11)).foregroundStyle(Signal.warning)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Locked in Show mode").font(Signal.sans(13, .semibold))
+                Text("Going live and recording are locked here. Switch to Edit to use them, or change it in View, Customize Show Mode.")
+                    .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(Signal.warningSoft)
+        .accessibilityElement(children: .combine)
     }
 
     /// Streaming off on this Mac: one line and the switch to turn it on, above the pages rather than instead of them.

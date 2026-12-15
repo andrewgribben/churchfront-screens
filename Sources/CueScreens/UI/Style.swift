@@ -289,6 +289,20 @@ final class UIState {
         if let page { broadcastPage = page }
         streamPanel = true
     }
+    /// Whether the Stream panel is drawn: open, and not hidden by Show mode's Record gate. Hidden in Show mode it stays
+    /// open underneath, so it is back on switching to Edit.
+    var streamPanelShown: Bool { streamPanel && shows(.record) }
+    /// The operator opening or closing the Stream panel (the GO LIVE button, View > Stream). Show mode with Record
+    /// hidden refuses with a beep and a line in the log; locked, the panel opens to watch with its buttons off.
+    func toggleStreamPanel() {
+        if streamPanelShown { streamPanel = false; return }
+        guard shows(.record) else {
+            NSSound.beep()
+            Live.shared.log("\(ShowGate.record.title) is hidden in Show mode")
+            return
+        }
+        streamPanel = true
+    }
     /// The operator window's side columns as drawn now, so the Design area's source list and inspectors take
     /// the same widths (Columns).
     var leftColumnWidth: CGFloat = Columns.leftOpening

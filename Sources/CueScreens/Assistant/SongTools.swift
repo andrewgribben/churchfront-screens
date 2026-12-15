@@ -31,13 +31,17 @@ enum SongTools {
                 in play order (get_presentation) or its id, and sets any of: text (the first text box's words), \
                 chords, notes, label, enabled, media (a file path for the slide's background, or "" to remove), \
                 actions (the full list, as get_presentation with detail shows them), add_actions, \
-                remove_actions (action kinds to drop, e.g. ["canvasMedia"]). delete: true removes the slide; \
+                remove_actions (action kinds to drop, e.g. ["canvasMedia"]), website (a web page shown live in a box on \
+                the slide, as the editor's Add, Website does: an address such as https://example.org sets the slide's \
+                first website box, adding a 1000x560 box in the middle when it has none; "" removes its website boxes. \
+                A website is never a background or a layer of its own, only a box). delete: true removes the slide; \
                 insert_after: true adds a new slide after it with the given fields (styled like it, no cues). \
                 Numbers refer to the presentation before this call.
                 """,
                  ["presentation": pres, "edits": ["type": "array", "items": ["type": "object", "properties": slideFields.merging([
                     "slide": ["description": "Number in play order, or slide id"],
                     "enabled": ["type": "boolean"], "media": str,
+                    "website": ["type": "string", "description": "A web address for the slide's website box, or \"\" to remove it"],
                     "actions": ["type": "array", "items": ["type": "object"]],
                     "add_actions": ["type": "array", "items": ["type": "object"]],
                     "remove_actions": ["type": "array", "items": str],
@@ -146,11 +150,31 @@ enum SongTools {
                 s.media = ref
             }
         }
+        if let w = e["website"] as? String { try setWebsite(&s, w) }
         if let kinds = e["remove_actions"] as? [String] {
             s.actions.removeAll { a in kinds.contains(where: { k in actionKind(a) == k }) }
         }
         if let list = e["actions"] { s.actions = try decodeActions(list) }
         if let list = e["add_actions"] { s.actions += try decodeActions(list) }
+    }
+
+    /// The website box, as the editor's Add, Website makes it: a rectangle filled with the page, live. An address
+    /// sets the first one (or adds one); "" takes every website box off the slide.
+    static func setWebsite(_ s: inout Slide, _ raw: String) throws {
+        func isWeb(_ e: SlideElement) -> Bool { if case .media(let m)? = e.source { return m.kind == .web }; return false }
+        let typed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if typed.isEmpty { s.elements.removeAll(where: isWeb); return }
+        guard let url = WebAddress.normalized(typed) else { throw ToolError(message: "Not a web address: \(raw). Give one like https://example.org.") }
+        let source = FillSource.media(MediaRef(path: url, kind: .web))
+        if let i = s.elements.firstIndex(where: isWeb) {
+            s.elements[i].source = source
+        } else {
+            var e = SlideElement(kind: .shape, box: Box(x: 460, y: 290, w: 1000, h: 560))
+            e.shape = .rectangle
+            e.name = "Website"
+            e.source = source
+            s.elements.append(e)
+        }
     }
 
     static func decodeActions(_ v: Any) throws -> [Action] {

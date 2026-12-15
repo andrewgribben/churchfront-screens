@@ -114,6 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             LibrarySelfTest.runIfAsked()
             BundleSelfTest.runIfAsked()
             VisualShots.runIfAsked()
+            AuditShots.runIfAsked()
             #endif
         }
         // Test copies stay in the background, behind the operator's work.
@@ -507,7 +508,7 @@ struct ShowModeMenuItem: View {
         }
         // View > Stream, on Stream's old mode key, opens or closes its panel (as the GO LIVE button does), on every
         // Mac: with streaming off here the panel says how to turn it on.
-        Button("Stream") { ui.streamPanel.toggle() }
+        Button("Stream") { ui.toggleStreamPanel() }
             .keyboardShortcut("3", modifiers: [.command, .control])
         // Setup's pages are in Settings now; its key still takes the operator there.
         Button("Setup in Settings") { ui.openSetup(ui.engineerPage) }

@@ -6,6 +6,29 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- Text commands for the operator window's switches, so remotes and the connector's live tool reach what the View and
+  Screens menus do: view monitors|service|playlists|media|audio|mixer [on|off|toggle] (no state flips it, as the menu
+  does), customize show [done], screens identify and screens reopen (also identify displays, reopen output windows),
+  and key <command>, which runs any command in Settings, Shortcuts by its name or menu title. Help, Remote commands
+  lists them, and the connector's get_now says which parts are showing (view).
+- The connector knows the website box: edit_slides takes website (an address sets the slide's website box, adding one
+  as the editor's Add, Website does; "" removes it), get_presentation lists each slide's website, and get_object and
+  set_object describe the stored shape (a shape element whose source is media of kind web) and the stage layout's
+  website item. Media of kind web is described as a box's fill, never a background or layer.
+- Edit's workspace bar shows the count of Claude's changes today again ("2 AI changes today"); a click opens Slides,
+  whose Changes list has each one with Undo.
+- The macro icon menu (Edit, Macros) starts with Default (bolt), so a chosen icon can be taken back.
+
+### Fixed
+- Show mode's Record gate works again. It covers the GO LIVE button and the Stream panel: open (standard), locked (the
+  button carries a lock and still opens the panel to watch, with a line saying so and its buttons off) or hidden (no
+  GO LIVE in Show mode, it keeps its place, and View, Stream beeps; a panel left open shows again in Edit). Customize
+  Show Mode puts its badge on GO LIVE. It used to do nothing since the Record tab became the Stream panel. Its
+  standard is now open, as GO LIVE has been, so no library changes unless it was set. Remotes are not gated, as before,
+  and a scheduled go-live's countdown bar is unchanged. Clear all still leaves the video input up (removed on purpose).
+- Wording that still pointed to Setup mode, the Record tab or Broadcast mode now names Settings, Screens; the Stream
+  panel (GO LIVE, Setup); and streaming on this Mac. The connector's broadcast tool describes the GO LIVE panel. README
+  updated to match.
 - Stream panel, Setup: a Recording section (Record when streaming, recording quality, the recordings folder, and a
   link to Settings for the folder and going live by the clock) and a Remotes section (Let remotes go live, which
   asks before turning on). They are the same settings as Settings, Library and backups, and Settings, Control,

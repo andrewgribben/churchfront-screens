@@ -127,9 +127,9 @@ final class Broadcast {
         didSet { UserDefaults.standard.set(customServer, forKey: "broadcastCustomServer") }
     }
 
-    // MARK: Broadcast mode
+    // MARK: Streaming on this Mac
 
-    /// This Mac encodes the live stream. Off: no capture or encoder runs and Broadcast isn't in the mode switch.
+    /// This Mac encodes the live stream. Off: no capture or encoder runs, and the Stream panel says so with Turn on.
     var enabled: Bool = UserDefaults.standard.bool(forKey: "broadcastEnabled") {
         didSet {
             UserDefaults.standard.set(enabled, forKey: "broadcastEnabled")
@@ -137,17 +137,17 @@ final class Broadcast {
             else { applyInput() }
         }
     }
-    /// The destinations that go live together in Broadcast mode. One encode, sent to each (ffmpeg's tee).
+    /// The destinations that go live together (ticked in the Stream panel's Setup). One encode, sent to each (ffmpeg's tee).
     var destinations: Set<Destination> = Broadcast.savedDestinations() {
         didSet { UserDefaults.standard.set(destinations.map(\.rawValue), forKey: "broadcastDestinations") }
     }
     /// The destinations last turned on; before any were, the one destination last picked (so a church that set
-    /// Custom RTMP and then turned Broadcast mode on goes on sending there, not to YouTube).
+    /// Custom RTMP and then turned streaming on goes on sending there, not to YouTube).
     static func savedDestinations(_ d: UserDefaults = .standard) -> Set<Destination> {
         if let saved = d.stringArray(forKey: "broadcastDestinations") { return Set(saved.compactMap(Destination.init)) }
         return [savedDestination(d)]
     }
-    /// Picks where going live sends, in both modes: the one destination, and in Broadcast mode that one alone.
+    /// Picks where going live sends: the one destination, and that one alone of the destinations ticked.
     func send(to d: Destination) {
         destination = d
         destinations = [d]
@@ -389,7 +389,7 @@ final class Broadcast {
             throw Problem("Streaming needs ffmpeg on this Mac (brew install ffmpeg), or ffmpeg placed beside \(AppIdentity.name).")
         }
         if enabled {
-            // Broadcast mode sends to every destination that's on, from one encode.
+            // Going live sends to every destination that's on, from one encode.
             guard streamScreen != nil else { throw Problem("Pick the stream screen in Stream, Setup first.") }
             let t = try targets()
             guard !t.isEmpty else { throw Problem("Turn on at least one destination.") }

@@ -180,8 +180,12 @@ struct MacroDetail: View {
                     HStack(spacing: 12) {
                         ColorPicker("Color", selection: Binding(get: { macro.color.color }, set: { macro.color = RGBA($0) })).fixedSize()
                         Menu {
-                            ForEach(MacroIcons.all, id: \.self) { i in Button { macro.icon = i } label: { Label(i, systemImage: i) } }
-                        } label: { Label("Icon", systemImage: macro.icon ?? "bolt.fill") }
+                            // The default (nil) first, so a chosen icon can always be taken back.
+                            ForEach(Array(MacroIcons.choices.enumerated()), id: \.offset) { n, i in
+                                Button { macro.icon = i } label: { Label(MacroIcons.title(i), systemImage: i ?? MacroIcons.fallback) }
+                                if n == 0 { Divider() }
+                            }
+                        } label: { Label("Icon", systemImage: macro.icon ?? MacroIcons.fallback) }
                         .fixedSize().help("The icon on its button in Show mode")
                     }
                     Toggle("Stays lit while active", isOn: $macro.moment).toggleStyle(.checkbox)
