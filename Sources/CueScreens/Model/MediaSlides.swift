@@ -44,14 +44,15 @@ extension Store {
     }
 
     /// Adds pictures and videos to a playlist at `index` (the end when nil or past it), each as a
-    /// one-slide presentation. Files from Finder also land in the media bin. Returns how many went in.
+    /// one-slide presentation. Files from Finder also land in the media bin (not with `addToBin` false: a YouTube
+    /// video stays in its own tab). Returns how many went in.
     @discardableResult
-    func insertMediaSlides(_ media: [MediaRef], into playlistID: UUID, at index: Int?) -> Int {
+    func insertMediaSlides(_ media: [MediaRef], into playlistID: UUID, at index: Int?, addToBin: Bool = true) -> Int {
         guard show.playlists.contains(where: { $0.id == playlistID }) else { return 0 }
         let made = media.compactMap(mediaSlide)
         guard !made.isEmpty else { return 0 }
         for p in made { update(p) }
-        let files = media.filter { m in (m.kind == .image || m.kind == .video) && !show.media.contains { $0.path == m.path } }
+        let files = !addToBin ? [] : media.filter { m in (m.kind == .image || m.kind == .video) && !show.media.contains { $0.path == m.path } }
         editShow { s in
             for m in files where !s.media.contains(where: { $0.path == m.path }) { s.media.append(m) }
             guard let i = s.playlists.firstIndex(where: { $0.id == playlistID }) else { return }

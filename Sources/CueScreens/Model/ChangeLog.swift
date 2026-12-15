@@ -40,6 +40,7 @@ struct ChangeEntry: Identifiable {
         case "screens", "canvases": "screens"
         case "audioPlaylists": "music playlists"
         case "media", "mediaCollections", "mediaFolders": "media"
+        case "youtube": "YouTube videos"
         case "control", "mappings": "automation and control"
         case "serviceTimes": "service times"
         case "goLiveSchedule": "scheduled going live"

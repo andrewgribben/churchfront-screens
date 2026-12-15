@@ -31,69 +31,98 @@ struct BibleSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: embedded ? 10 : 14) {
-            if embedded {
-                HStack(alignment: .center, spacing: 10) {
-                    versionRow
-                    Button("Versions…") { showVersions = true }
-                        .help("Import Bible versions from ProPresenter or a file, or remove them")
-                }
-            } else {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Bible").font(Signal.heading)
-                    Spacer()
-                    Button("Versions…") { showVersions = true }
-                        .help("Import Bible versions from ProPresenter or a file, or remove them")
-                }
+        if embedded { panel } else { sheet }
+    }
+
+    /// The lower panel's tab: versions and options on one row, the reference with its actions on the next, the
+    /// verses as they will split onto slides filling the rest.
+    private var panel: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 14) {
                 versionRow
+                options
+                Button("Versions…") { showVersions = true }
+                    .help("Import or remove Bible versions")
             }
-            TextField("John 3:16, Psalm 23, 1 Cor 13:4-7; Matthew 11:28-30", text: $reference)
-                .textFieldStyle(.roundedBorder).font(Signal.sans(embedded ? 14 : 16)).focused($focused)
-                .onSubmit { make(addToService: false, show: embedded) }
-            HStack(spacing: 16) {
-                Toggle("Verse numbers", isOn: $verseNumbers).toggleStyle(.checkbox)
-                HStack(spacing: 6) {
-                    Text("Words a slide")
-                    Slider(value: $maxChars, in: 100...420, step: 20).frame(width: 140)
-                    Text(maxChars < 180 ? "Fewer" : (maxChars > 300 ? "More" : "Standard")).foregroundStyle(Signal.inkMuted)
-                }
+            HStack(spacing: 8) {
+                referenceField
+                Button("Make slides") { make(addToService: false, show: false) }.disabled(!ok)
+                Button("Add to service") { make(addToService: true, show: false) }.disabled(!ok)
+                Button("Show now") { make(addToService: false, show: true) }.buttonStyle(.signalPrimary).disabled(!ok)
+                    .help("Make the slides and put the first on screen")
             }
-            .font(Signal.bodySm)
+            preview.frame(maxHeight: .infinity)
+            if let note { Text(note).font(Signal.sans(12)).foregroundStyle(Signal.inkMuted).lineLimit(1) }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onAppear(perform: appear)
+        .sheet(isPresented: $showVersions) { BibleVersionsSheet() }
+    }
 
-            if embedded {
-                preview.frame(maxHeight: .infinity)
-            } else {
-                preview.frame(minHeight: 260, maxHeight: 380)
+    private var sheet: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Bible").font(Signal.heading)
+                Spacer()
+                Button("Versions…") { showVersions = true }
+                    .help("Import or remove Bible versions")
             }
-
+            versionRow
+            referenceField
+            options
+            preview.frame(minHeight: 260, maxHeight: 380)
             if let note { Text(note).font(Signal.bodySm).foregroundStyle(Signal.inkMuted) }
             HStack(spacing: 10) {
-                if !embedded { Button("Close") { dismiss() } }
+                Button("Close") { dismiss() }
                 Spacer()
-                if embedded {
-                    Button("Make slides") { make(addToService: false, show: false) }.disabled(!ok)
-                    Button("Add to service") { make(addToService: true, show: false) }.disabled(!ok)
-                    Button("Show now") { make(addToService: false, show: true) }.buttonStyle(.signalPrimary).disabled(!ok)
-                        .help("Make the slides and put the first on screen, in the scripture theme")
-                } else {
-                    Button("Show now") { make(addToService: false, show: true) }.disabled(!ok)
-                    Button("Add to service") { make(addToService: true, show: false) }.disabled(!ok)
-                    Button("Make slides") { make(addToService: false, show: false) }.keyboardShortcut(.defaultAction).buttonStyle(.signalPrimary).disabled(!ok)
-                }
+                Button("Show now") { make(addToService: false, show: true) }.disabled(!ok)
+                Button("Add to service") { make(addToService: true, show: false) }.disabled(!ok)
+                Button("Make slides") { make(addToService: false, show: false) }.keyboardShortcut(.defaultAction).buttonStyle(.signalPrimary).disabled(!ok)
             }
         }
-        .padding(embedded ? 14 : 20)
-        .frame(width: embedded ? nil : 720)
-        .frame(maxWidth: embedded ? .infinity : nil, maxHeight: embedded ? .infinity : nil, alignment: .topLeading)
-        .onAppear {
-            if !embedded { focused = true }
-            versionNames = versionNames.filter { library.bible($0) != nil }
-            if versionNames.isEmpty { versionNames = ["KJV"] }
-            #if DEBUG
-            if let r = Self.startReference { reference = r }
-            #endif
-        }
+        .padding(20)
+        .frame(width: 720)
+        .onAppear(perform: appear)
         .sheet(isPresented: $showVersions) { BibleVersionsSheet() }
+    }
+
+    /// The reference, looked up as it is typed. Return makes the slides; in the panel it also shows the first.
+    private var referenceField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "book").font(.system(size: 12)).foregroundStyle(Signal.inkSubtle)
+            TextField("John 3:16, Psalm 23, 1 Cor 13:4-7; Matthew 11:28-30", text: $reference)
+                .textFieldStyle(.plain).font(Signal.sans(embedded ? 14 : 16)).focused($focused)
+                .onSubmit { make(addToService: false, show: embedded) }
+                .accessibilityLabel("Bible reference")
+        }
+        .padding(.horizontal, 9).frame(height: embedded ? 28 : 32)
+        .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(Signal.surfaceRaised))
+        .overlay(RoundedRectangle(cornerRadius: Signal.rSM).stroke(focused ? Signal.accent : Signal.line))
+    }
+
+    private var options: some View {
+        HStack(spacing: 14) {
+            Toggle("Verse numbers", isOn: $verseNumbers).toggleStyle(.checkbox)
+            HStack(spacing: 6) {
+                Text("Words a slide")
+                Slider(value: $maxChars, in: 100...420, step: 20).frame(width: 120)
+                    .accessibilityLabel("Words a slide")
+                Text(maxChars < 180 ? "Fewer" : (maxChars > 300 ? "More" : "Standard")).foregroundStyle(Signal.inkMuted)
+                    .frame(width: 58, alignment: .leading)
+            }
+        }
+        .font(Signal.bodySm)
+        .fixedSize()
+    }
+
+    private func appear() {
+        if !embedded { focused = true }
+        versionNames = versionNames.filter { library.bible($0) != nil }
+        if versionNames.isEmpty { versionNames = ["KJV"] }
+        #if DEBUG
+        if let r = Self.startReference { reference = r }
+        #endif
     }
 
     /// A menu per version shown, the first the main one; more go side by side.
@@ -108,7 +137,7 @@ struct BibleSheet: View {
                         }
                     } label: { Text(name).font(Signal.sans(13, .semibold)) }
                     .menuStyle(.borderlessButton).fixedSize()
-                    .help(i == 0 ? "The version the reference is read in" : "Shown beside the first")
+                    .help(i == 0 ? (library.installed.first { $0.abbreviation == name }?.name ?? name) : "Shown beside the first")
                     if versionNames.count > 1 {
                         Button { versionNames.remove(at: i); remember() } label: { Image(systemName: "xmark.circle.fill") }
                             .buttonStyle(.plain).foregroundStyle(Signal.inkSubtle).help("Take this version off")
@@ -126,10 +155,10 @@ struct BibleSheet: View {
                     Button("Import more versions…") { showVersions = true }
                 } label: { Label("Side by side", systemImage: "plus").font(Signal.sans(12)) }
                 .menuStyle(.borderlessButton).fixedSize()
-                .help("Show another version beside these, on the same slides")
+                .help("Show another version beside these")
             }
-            Spacer()
-            if let first = versionNames.first, let v = library.installed.first(where: { $0.abbreviation == first }) {
+            Spacer(minLength: 0)
+            if !embedded, let first = versionNames.first, let v = library.installed.first(where: { $0.abbreviation == first }) {
                 Text(v.name).font(Signal.bodySm).foregroundStyle(Signal.inkMuted).lineLimit(1)
             }
         }
@@ -147,10 +176,10 @@ struct BibleSheet: View {
 
     @ViewBuilder private var preview: some View {
         if reference.trimmingCharacters(in: .whitespaces).isEmpty {
-            Text("Type a reference. Book names can be short (jn, ps, 1 cor), and several passages go together with a semicolon. "
-                 + "Add a version with Side by side to show two to four versions together, each in its own column.")
+            Text("Verses show here as they will split onto slides")
                 .font(Signal.bodySm).foregroundStyle(Signal.inkSubtle)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(Signal.surfaceSunken))
         } else {
             switch lookup {
             case .failure(let e):
@@ -173,9 +202,9 @@ struct BibleSheet: View {
                                         Text("\(i + 1)").font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle).frame(width: 18, alignment: .trailing)
                                         ForEach(Array(found.versions.enumerated()), id: \.offset) { c, v in
                                             VStack(alignment: .leading, spacing: 2) {
-                                                if found.versions.count > 1 { Text(v.abbreviation).font(Signal.sans(10, .bold)).foregroundStyle(Signal.inkSubtle) }
+                                                if found.versions.count > 1 { Text(v.abbreviation).font(Signal.sans(11, .semibold)).foregroundStyle(Signal.inkSubtle) }
                                                 Text(s.texts[c].isEmpty ? "(Not in this translation)" : s.texts[c])
-                                                    .font(Signal.sans(found.versions.count > 2 ? 11 : 13))
+                                                    .font(Signal.sans(found.versions.count > 2 ? 12 : 13))
                                                     .foregroundStyle(s.texts[c].isEmpty ? Signal.inkSubtle : Signal.ink)
                                                     .fixedSize(horizontal: false, vertical: true)
                                             }
@@ -187,7 +216,7 @@ struct BibleSheet: View {
                         }
                         let credits = found.versions.map(\.credit).filter { !$0.isEmpty }
                         if !credits.isEmpty {
-                            Text(credits.joined(separator: "  ")).font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle)
+                            Text(credits.joined(separator: "  ")).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
                         }
                     }
                     .padding(12)
