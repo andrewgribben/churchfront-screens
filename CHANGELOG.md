@@ -6,6 +6,16 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Fixed
+- Downloads through MeTube save into a library on another disk again. The file MeTube sends arrives in the
+  Mac's temporary folder on the start-up disk, and moving it straight onto the library's disk failed with
+  "couldn't be saved in the folder YouTube", whatever the video's title. It is now copied into the YouTube
+  folder under a hidden name first and swapped in from there. A video MeTube still lists whose file this Mac
+  couldn't save is reported instead of being downloaded again, and a download is asked for again only when
+  MeTube no longer has the file.
+- When MeTube takes a link but no download comes of it, the YouTube tab and the connector now say why in a full
+  sentence, with MeTube's own message when it gave one, instead of stopping at "MeTube didn't start a
+  download." A download of the same video someone else started is followed to the end, a finished copy MeTube
+  already had is brought in, and the app waits a few seconds for MeTube to list a new download before giving up.
 - The Macros drawer in Edit > Slides (the grid button next to the clock) works again: drop a macro tile onto a
   slide in the slide strip, or onto the slide canvas, to add that macro to the slide's actions, the same as
   Actions > Add action. The slide under the pointer lights up with a plus while a tile is over it, a dropped

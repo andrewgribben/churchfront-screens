@@ -72,6 +72,38 @@ extension BugfixSelfTest {
         check("youtube.filter.words", YouTubePaneProbe.shown("second").map(\.id) == [a.id] && YouTubePaneProbe.shown("no such words").isEmpty)
         try? FileManager.default.removeItem(at: dir.appendingPathComponent("b.mp4"))
         store.editShow { $0.youtube = saved }
+
+        // A finished download is placed from the system's temporary folder (often another disk) into the YouTube
+        // folder under the server's name, fullwidth bars and all, replacing an older copy, with nothing left behind.
+        let fm = FileManager.default
+        let name = "Joy in a Troubled World \u{FF5C} 13 December 2026 \u{FF5C} Selftest - [selfTest002].mp4"
+        let to = dir.appendingPathComponent(name)
+        func download(_ text: String) -> URL {
+            let u = fm.temporaryDirectory.appendingPathComponent("metube-selftest-\(UUID().uuidString).tmp")
+            fm.createFile(atPath: u.path, contents: Data(text.utf8)); return u
+        }
+        let first = download("first"), second = download("second")
+        let placed = (try? MeTube.place(first, at: to)) != nil
+        let replaced = (try? MeTube.place(second, at: to)) != nil
+        let leftovers = ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? []).filter { $0.hasPrefix(".download-") }
+        check("youtube.place.fullwidthName", placed && replaced && (try? String(contentsOf: to, encoding: .utf8)) == "second"
+              && !fm.fileExists(atPath: first.path) && !fm.fileExists(atPath: second.path) && leftovers.isEmpty)
+        check("youtube.place.isVideo", MediaRef.from(url: to)?.kind == .video)
+        try? fm.removeItem(at: to)
+
+        // When MeTube takes a link but nothing comes of it, the message says so in a full sentence with MeTube's
+        // reason, never an empty one.
+        let quiet = MeTube.notStarted(reply: ["status": "ok"], retried: true, dropped: [])
+        let said = MeTube.notStarted(reply: ["status": "ok", "msg": "Already in queue: Joy"], retried: false, dropped: [])
+        let gone = MeTube.notStarted(reply: ["status": "ok", "msg": "  "], retried: true, dropped: ["Joy"])
+        check("youtube.notStarted.reason", quiet.contains("redownload") && quiet.hasSuffix(".") && !quiet.contains(". .")
+              && said.contains("Already in queue: Joy") && gone.contains("Joy") && MeTube.said(["msg": "  "]) == nil)
+        // The rows that belong to a call: new since it began, or the same video still downloading under an older time.
+        let listed: [(row: [String: Any], done: Bool)] = [
+            (["id": "selfTest003", "timestamp": 5], false), (["id": "selfTest003", "timestamp": 6], true),
+            (["id": "other000000", "timestamp": 7], false), (["id": "other000000", "timestamp": 9], true)]
+        let mine = MeTube.ours(listed, before: [5, 6, 7], videoID: "selfTest003").compactMap { $0.row["timestamp"] as? Int }
+        check("youtube.ours", mine == [5, 9])
     }
 }
 #endif

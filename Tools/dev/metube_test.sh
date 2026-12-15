@@ -20,7 +20,9 @@ cat > "$WORK/calls.json" <<'JSON'
  ["metube", {"action": "download", "url": "https://youtu.be/archivedVid"}],
  ["metube", {"action": "download", "url": "https://www.youtube.com/watch?v=archivedVid&t=10s"}],
  ["metube", {"action": "download", "url": "https://www.youtube.com/watch?v=nopresetVid"}],
- ["metube", {"action": "list"}]]
+ ["metube", {"action": "list"}],
+ ["metube", {"action": "download", "url": "https://www.youtube.com/watch?v=fullwidthVd"}],
+ ["metube", {"action": "download", "url": "https://video.example/silent"}]]
 JSON
 mkdir "$WORK/library"
 # A first run makes the starter library, so the test can name one of its playlists.
@@ -70,8 +72,14 @@ checks = {
                     and sum(v["videoID"] == "archivedVid" for v in yt) == 1,
     "noPresetOneLine": out[10]["error"] and "redownload" in out[10]["result"] and "\n" not in out[10]["result"],
     "listed": not out[11]["error"] and "Seen Clip [seenOnServr]" in out[11]["result"],
-    # Adds sent: the first clip, the failing one, the escaping one and the archived one (with the preset).
-    "addsOnlyWhenNeeded": adds == 4,
+    # A title with fullwidth bars in its file name, inside a channel folder on the server.
+    "fullwidthTitle": not out[12]["error"] and os.path.exists(ytdir + "Joy in a Troubled World \uff5c 13 December 2026 \uff5c Test - [fullwidthVd].mp4")
+                      and any(v["videoID"] == "fullwidthVd" and v["title"] == "Joy in a Troubled World | 13 December 2026 | Test" for v in yt),
+    "noHiddenLeftovers": not any(f.startswith(".download-") for f in os.listdir(ytdir)),
+    # Taken but never listed: a full sentence, not a message that stops short.
+    "silentSaysWhy": out[13]["error"] and "didn't start a download" in out[13]["result"] and out[13]["result"].endswith("."),
+    # Adds sent: the first clip, the failing one, the escaping one, the archived one (with the preset) and the fullwidth one.
+    "addsOnlyWhenNeeded": adds == 5,
 }
 bad = [k for k, v in checks.items() if not v]
 print(f"METUBE: {len(checks) - len(bad)} of {len(checks)} passed" + (f"; failed: {', '.join(bad)}" if bad else ""))
