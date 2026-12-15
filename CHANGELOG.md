@@ -6,6 +6,12 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Fixed
+- Adding a YouTube link that MeTube downloaded before no longer fails with "Already recorded in the download
+  archive". A video already in the YouTube tab is found and picked; one MeTube still lists as finished is
+  brought in from MeTube; one whose file was deleted on the server is asked for again with the MeTube preset
+  named "redownload" (`{"download_archive": null}` in the server's YTDL_OPTIONS_PRESETS). If the server has no
+  such preset, the tab says so in one line. Downloads are matched by the YouTube id in the link, so watch?v=,
+  youtu.be and shorts links to one video count as the same video.
 - Switching from Show to Edit opens the Slides canvas for the selected presentation and slide. With no
   selection, it starts with the first presentation in the service or library. Choosing slides, changing
   presentations and navigating the service in Edit leaves what is on air alone. Show closes the canvas.
@@ -14,6 +20,18 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   a slide live. Edit as text applies changed words
   when leaving the editor. The connector's open tool takes a slide number in canvas order and get_now
   reports that number as canvas_n while editing.
+
+### Changed
+- Show's YouTube tab is where downloaded YouTube videos live: a grid of them with YouTube's thumbnail and title,
+  no sidebar, searchable from the field at the top, with filters for the current service, sort and size. The same
+  field takes a link, or words for the top YouTube match, and downloads in progress show as tiles in the grid.
+  Click plays a video on the media layer once, holding its last frame; drag puts it on a slide; the menu adds it
+  to the service, opens it on the web, shows the file or removes it. Downloads go to the library's Media/YouTube
+  folder and no longer into the media bin. The connector's metube tool says when a video was already downloaded
+  and lists the tab's videos (list).
+- Show's Bibles tab is compact: versions and options on one row, the reference with Make slides, Add to service
+  and Show now on the next, the verse preview below. The paragraph of instructions is gone, and no text is under
+  11 points.
 
 ### Added
 - A scheduled go-live no longer needs an end. In Settings > Library and backups > Scheduled going live, each time

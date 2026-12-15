@@ -133,6 +133,19 @@ struct TextStyle: Codable, Hashable {
 
 enum MediaKind: String, Codable { case image, video, audio, color, camera, ndi, window, web }   // camera: path is "camera:<device id>"; window: "window:<bundle id>|<app>|<title>"; web: the page's address
 
+/// A video downloaded through MeTube, kept in Show's YouTube tab. The file lives in the library's Media/YouTube
+/// folder and plays once, holding its last frame, like any video put on a slide.
+struct YouTubeVideo: Codable, Hashable, Identifiable {
+    var id = UUID()
+    var videoID: String = ""      // the site's own id (YouTube's 11 characters); empty when it isn't known
+    var title: String
+    var link: String              // the page it was downloaded from
+    var media: MediaRef
+    var added = Date()
+
+    var fileExists: Bool { FileManager.default.fileExists(atPath: media.path) }
+}
+
 struct MediaRef: Codable, Hashable, Identifiable {
     var id = UUID()
     var path: String                     // absolute path, or "#RRGGBB" for a color
@@ -1656,6 +1669,7 @@ struct ShowConfig: Codable {
     static let defaultStagePhrases = ["Wrap it up", "Two minutes", "Go to chorus", "Stretch", "Watch me"]
     var mediaCollections: [ItemCollection] = []  // named groups of media bin items
     var mediaFolders: [MediaFolder] = []          // folders on this Mac the media and audio browser shows in place
+    var youtube: [YouTubeVideo] = []              // videos downloaded through MeTube, newest first (Show's YouTube tab)
     var serviceTimes: [ServiceTime] = []          // when the church meets, for countdowns to the next service
     var actionColors: [String: RGBA] = [:]        // each kind of slide action's chip colour, by ActionCategory raw value; missing ones take the default
     var playlistFolders: [ItemCollection] = []    // folders of playlists (items are playlist ids, in order)
@@ -1694,6 +1708,7 @@ struct ShowConfig: Codable {
         stagePhrases = (try? c.decode([String].self, forKey: .stagePhrases)) ?? Self.defaultStagePhrases
         mediaCollections = c.decodeLossy([ItemCollection].self, forKey: .mediaCollections) ?? []
         mediaFolders = c.decodeLossy([MediaFolder].self, forKey: .mediaFolders) ?? []
+        youtube = c.decodeLossy([YouTubeVideo].self, forKey: .youtube) ?? []
         serviceTimes = c.decodeLossy([ServiceTime].self, forKey: .serviceTimes) ?? []
         playlistFolders = c.decodeLossy([ItemCollection].self, forKey: .playlistFolders) ?? []
         actionColors = (try? c.decode([String: RGBA].self, forKey: .actionColors)) ?? [:]

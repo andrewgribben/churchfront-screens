@@ -23,6 +23,11 @@ enum MeTube {
         return u
     }
 
+    /// MeTube's preset for downloading again what yt-dlp's download archive already lists: `{"download_archive": null}`
+    /// in the server's YTDL_OPTIONS_PRESETS. Asked for by name; the app never sends raw yt-dlp options (MeTube's
+    /// README warns that per-download overrides can run commands on the server).
+    static let redownloadPreset = "redownload"
+
     private static func request(_ path: String, post: [String: Any]? = nil) async throws -> [String: Any] {
         guard let base, let url = URL(string: path, relativeTo: base) else {
             throw Problem(message: "MeTube isn't set up. Add its address in Settings, General, MeTube.")
@@ -37,7 +42,9 @@ enum MeTube {
         let (data, resp) = try await URLSession.shared.data(for: req)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code), let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw Problem(message: "MeTube at \(base.absoluteString) answered \(code).")
+            // A refused request says why in plain text ("400: ytdl_options_presets must only contain ..."); a web page doesn't.
+            let said = String(decoding: data.prefix(300), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            throw Problem(message: "MeTube at \(base.absoluteString) answered \(code)" + (said.isEmpty || said.hasPrefix("<") ? "." : ": \(said)"))
         }
         return obj
     }
@@ -59,27 +66,70 @@ enum MeTube {
         return "ytsearch1:" + t
     }
 
+    /// The YouTube video id in a link (watch?v=, youtu.be/, /shorts/, /live/, /embed/), which is also the id
+    /// MeTube lists the download under. Nil for anything else.
+    static func videoID(_ link: String) -> String? {
+        guard let u = URLComponents(string: link.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let host = u.host?.lowercased() else { return nil }
+        func valid(_ s: String?) -> String? {
+            guard let s, s.count == 11, s.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) && $0.isASCII || $0 == "-" || $0 == "_" }) else { return nil }
+            return s
+        }
+        let parts = u.path.split(separator: "/").map(String.init)
+        if host == "youtu.be" { return valid(parts.first) }
+        let youtube = ["youtube.com", "youtube-nocookie.com"].contains { host == $0 || host.hasSuffix("." + $0) }
+        guard youtube else { return nil }
+        if parts.first == "watch" { return valid(u.queryItems?.first { $0.name == "v" }?.value) }
+        if parts.count >= 2, ["shorts", "live", "embed", "v", "e"].contains(parts[0]) { return valid(parts[1]) }
+        return nil
+    }
+
+    /// Whether MeTube's answer to add says yt-dlp skipped the link because its download archive lists it.
+    static func isArchived(_ message: String) -> Bool {
+        message.localizedCaseInsensitiveContains("download archive") || message.localizedCaseInsensitiveContains("recorded in the archive")
+    }
+
     /// How far a download has got, for the lower panel's YouTube tab: the title once MeTube knows it, a status
     /// word and a share done (0...1) when MeTube reports one.
     struct Progress { var title: String?; var status: String; var fraction: Double? }
 
-    /// Sends the link, waits for MeTube to finish, and brings the files into the library's Media folder and
-    /// the media bin. A link to a playlist brings every video in it. With `search`, words that aren't a link
-    /// get the first YouTube match. `progress` hears each poll.
-    static func fetch(_ link: String, search: Bool = false, progress: ((Progress) -> Void)? = nil) async throws -> [MediaRef] {
-        var link = link.trimmingCharacters(in: .whitespacesAndNewlines)
+    /// Gets a link's video into the YouTube tab and returns it. Finds it before downloading anything: a video
+    /// already in the tab with its file comes straight back; one MeTube still lists as finished is brought in
+    /// from there. Otherwise the link goes to MeTube, which downloads it; when yt-dlp's download archive says it
+    /// was downloaded before (its file since removed), it is asked once more with the redownload preset. A link to
+    /// a playlist brings every video in it. With `search`, words that aren't a link get the first YouTube match.
+    /// `progress` hears each step.
+    static func fetch(_ typed: String, search: Bool = false, progress: ((Progress) -> Void)? = nil) async throws -> [YouTubeVideo] {
+        var link = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         if search, let term = searchTerm(link) { link = term }
         else {
             guard let u = URL(string: link), ["http", "https"].contains(u.scheme), u.host != nil else {
                 throw Problem(message: "That isn't a web link: \(link)")
             }
         }
+        let vid = videoID(link)
+        if let vid, let have = Store.shared.show.youtube.first(where: { $0.videoID == vid && $0.fileExists }) { return [have] }
+
         progress?(Progress(title: nil, status: "Sending to MeTube", fraction: nil))
+        let listed = try await history()
+        if let vid, let row = listed.first(where: { $0.done && $0.row["id"] as? String == vid && isVideoFile($0.row) }) {
+            progress?(Progress(title: row.row["title"] as? String, status: "Bringing in", fraction: 1))
+            // MeTube may still list a download whose file was deleted on the server; then it is downloaded again.
+            if let v = try? await bringIn(row.row, link: link) { return [v] }
+        }
         // shortcut: this call's downloads are the ones that weren't listed before it, so someone else adding to
         // the same MeTube in the same second gets brought in too; match on an id if MeTube ever returns one from add.
-        let before = Set(try await history().compactMap { $0.row["timestamp"] as? Int })
+        let before = Set(listed.compactMap { $0.row["timestamp"] as? Int })
         // H.264 in an mp4 ("ios" in MeTube's format list) plays everywhere this app sends video.
-        let reply = try await request("add", post: ["url": link, "download_type": "video", "format": "ios", "quality": "best"])
+        var body: [String: Any] = ["url": link, "download_type": "video", "format": "ios", "quality": "best"]
+        var reply = try await request("add", post: body)
+        if reply["status"] as? String == "error", isArchived(reply["msg"] as? String ?? "") {
+            progress?(Progress(title: nil, status: "Downloading again", fraction: nil))
+            body["ytdl_options_presets"] = [redownloadPreset]
+            do { reply = try await request("add", post: body) } catch let p as Problem where p.message.contains("preset") {
+                throw Problem(message: "MeTube needs a \"\(redownloadPreset)\" preset to download this again.")
+            }
+        }
         if reply["status"] as? String == "error" { throw Problem(message: "MeTube: \(reply["msg"] as? String ?? "couldn't add the link.")") }
 
         var mine: [(row: [String: Any], done: Bool)] = []
@@ -90,40 +140,76 @@ enum MeTube {
             if let progress {
                 let shares = mine.map { r in r.done ? 100 : (r.row["percent"] as? Double ?? 0) }
                 let title = mine.compactMap { $0.row["title"] as? String }.first
-                let word = mine.allSatisfy(\.done) ? "Bringing into the media bin" : (mine.first { !$0.done }?.row["status"] as? String).map { $0 == "pending" ? "Waiting" : "Downloading" } ?? "Downloading"
+                let word = mine.allSatisfy(\.done) ? "Bringing in" : (mine.first { !$0.done }?.row["status"] as? String).map { $0 == "pending" ? "Waiting" : "Downloading" } ?? "Downloading"
                 progress(Progress(title: title, status: word, fraction: shares.reduce(0, +) / Double(shares.count) / 100))
             }
             if mine.allSatisfy(\.done) { break }
-            guard Date() < deadline else { throw Problem(message: "MeTube is still downloading. Bring the file in from MeTube when it finishes.") }
+            guard Date() < deadline else { throw Problem(message: "MeTube is still downloading. Add the link again when it finishes.") }
             try await Task.sleep(nanoseconds: 2_000_000_000)
         } while true
 
-        let store = Store.shared
-        var refs: [MediaRef] = [], problems: [String] = []
+        var videos: [YouTubeVideo] = [], problems: [String] = []
         for (row, _) in mine {
             let title = row["title"] as? String ?? link
-            guard row["status"] as? String == "finished", let file = row["filename"] as? String, !file.isEmpty else {
+            guard row["status"] as? String == "finished" else {
                 problems.append("\(title): \(row["msg"] as? String ?? row["error"] as? String ?? "failed")"); continue
             }
-            // The name is the server's: only its last part is used, so it can't leave the Media folder.
-            let to = store.mediaDir.appendingPathComponent(URL(fileURLWithPath: file).lastPathComponent)
-            guard MediaRef.from(url: to) != nil else { problems.append("\(title): \(to.pathExtension) isn't a file this app plays"); continue }
-            guard let enc = file.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
-                  let from = URL(string: "download/" + enc, relativeTo: base) else { problems.append("\(title): bad file name"); continue }
-            let (tmp, resp) = try await URLSession.shared.download(from: from)
-            guard (resp as? HTTPURLResponse)?.statusCode == 200 else {
-                problems.append("\(title): MeTube answered \((resp as? HTTPURLResponse)?.statusCode ?? 0) for the file"); continue
-            }
-            try FileManager.default.createDirectory(at: store.mediaDir, withIntermediateDirectories: true)
-            _ = try FileManager.default.replaceItemAt(to, withItemAt: tmp)
-            guard let ref = MediaRef.from(url: to) else { continue }
-            let kept = store.show.media.first { $0.path == ref.path } ?? ref
-            if kept.id == ref.id { store.editShow { $0.media.append(ref) } }
-            refs.append(kept)
+            do { videos.append(try await bringIn(row, link: link)) } catch { problems.append(error.localizedDescription) }
         }
-        if refs.isEmpty { throw Problem(message: problems.isEmpty ? "MeTube finished with no file." : problems.joined(separator: "\n")) }
-        return refs
+        if videos.isEmpty { throw Problem(message: problems.isEmpty ? "MeTube finished with no file." : problems.joined(separator: "\n")) }
+        return videos
     }
+
+    /// A finished history row whose file is a video this app plays (MeTube may also hold an audio download of
+    /// the same video).
+    private static func isVideoFile(_ row: [String: Any]) -> Bool {
+        guard row["status"] as? String == "finished", let file = row["filename"] as? String, !file.isEmpty else { return false }
+        return MediaRef.from(url: URL(fileURLWithPath: file))?.kind == .video
+    }
+
+    /// Copies a finished download's file from MeTube into Media/YouTube and records it in the YouTube tab.
+    private static func bringIn(_ row: [String: Any], link: String) async throws -> YouTubeVideo {
+        let title = row["title"] as? String ?? link
+        guard let file = row["filename"] as? String, !file.isEmpty else { throw Problem(message: "\(title): MeTube finished with no file.") }
+        let store = Store.shared
+        // The name is the server's: only its last part is used, so it can't leave the YouTube folder.
+        let to = store.youTubeDir.appendingPathComponent(URL(fileURLWithPath: file).lastPathComponent)
+        guard var ref = MediaRef.from(url: to), ref.kind == .video else { throw Problem(message: "\(title): \(to.pathExtension) isn't a video this app plays") }
+        guard let enc = file.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+              let from = URL(string: "download/" + enc, relativeTo: base) else { throw Problem(message: "\(title): bad file name") }
+        let (tmp, resp) = try await URLSession.shared.download(from: from)
+        guard (resp as? HTTPURLResponse)?.statusCode == 200 else {
+            throw Problem(message: "\(title): MeTube answered \((resp as? HTTPURLResponse)?.statusCode ?? 0) for the file")
+        }
+        try FileManager.default.createDirectory(at: store.youTubeDir, withIntermediateDirectories: true)
+        _ = try FileManager.default.replaceItemAt(to, withItemAt: tmp)
+        ref.loop = false                        // plays once and holds its last frame
+        let pageLink = (row["url"] as? String).flatMap { $0.contains("://") ? $0 : nil } ?? (link.contains("://") ? link : "")
+        let v = record(YouTubeVideo(videoID: videoID(pageLink) ?? (row["id"] as? String) ?? "", title: title, link: pageLink, media: ref))
+        await YouTubeThumbs.shared.load(v)
+        return v
+    }
+
+    /// Adds a video to the YouTube tab, newest first, or refreshes the one with the same id or file (keeping
+    /// its place on slides that already play it).
+    @discardableResult static func record(_ v: YouTubeVideo) -> YouTubeVideo {
+        let store = Store.shared
+        if let i = store.show.youtube.firstIndex(where: { (!v.videoID.isEmpty && $0.videoID == v.videoID) || $0.media.path == v.media.path }) {
+            var kept = store.show.youtube[i]
+            kept.title = v.title; kept.media.path = v.media.path
+            if kept.link.isEmpty { kept.link = v.link }
+            if kept.videoID.isEmpty { kept.videoID = v.videoID }
+            store.editShow { $0.youtube[i] = kept }
+            return kept
+        }
+        store.editShow { $0.youtube.insert(v, at: 0) }
+        return v
+    }
+}
+
+extension Store {
+    /// Where videos downloaded through MeTube are kept, with their thumbnails.
+    var youTubeDir: URL { mediaDir.appendingPathComponent("YouTube") }
 }
 
 /// MeTube for the assistant.
@@ -135,30 +221,42 @@ enum MeTubeTools {
         "name": "metube",
         "description": """
             Downloads a video from a web link (YouTube, Vimeo and most video sites) through the church's MeTube server \
-            and adds it to the media bin, and to a playlist when one is named. Waits for the download, up to nine \
-            minutes. status says whether MeTube is set up; the operator sets its address in Settings, General, MeTube. \
-            Only for videos the church has the right to use.
+            into Show's YouTube tab, and onto the end of a playlist as a slide when one is named. A video already \
+            downloaded is found, not downloaded again. Waits for the download, up to nine minutes. list gives the \
+            videos in the YouTube tab; status says whether MeTube is set up (the operator sets its address in \
+            Settings, General, MeTube). Only for videos the church has the right to use.
             """,
         "input_schema": ["type": "object", "properties": [
-            "action": ["type": "string", "enum": ["download", "status"]],
+            "action": ["type": "string", "enum": ["download", "list", "status"]],
             "url": ["type": "string", "description": "The video's link, for download"],
             "playlist": ["type": "string", "description": "Name or id of a playlist to add the video to the end of"],
         ], "required": ["action"]],
     ]]
 
     static func run(_ input: [String: Any]) async throws -> Outcome {
+        if input["action"] as? String == "list" {
+            let list = Store.shared.show.youtube
+            if list.isEmpty { return Outcome(text: "No YouTube videos yet.") }
+            return Outcome(text: list.map { v in
+                "\(v.title)" + (v.videoID.isEmpty ? "" : " [\(v.videoID)]") + (v.fileExists ? "" : " (file missing)")
+            }.joined(separator: "\n"))
+        }
         guard input["action"] as? String == "download" else {
             guard MeTube.base != nil else { return Outcome(text: "MeTube isn't set up. The operator adds its address in Settings, General, MeTube.") }
             return Outcome(text: "MeTube is set up, version \(try await MeTube.version()).")
         }
         // Checked first, so a wrong playlist name doesn't cost a download.
         let playlist = try (input["playlist"] as? String).map { try AssistantTools.playlist($0) }
-        let refs = try await MeTube.fetch(input["url"] as? String ?? "")
+        let had = Set(Store.shared.show.youtube.filter(\.fileExists).map(\.id))
+        let videos = try await MeTube.fetch(input["url"] as? String ?? "")
         if let playlist {
             // Into the service as one-slide presentations, like a drop: a slide can carry lighting cues.
-            Store.shared.insertMediaSlides(refs, into: playlist.id, at: nil)
+            Store.shared.insertMediaSlides(videos.map(\.media), into: playlist.id, at: nil, addToBin: false)
         }
-        let names = refs.map(\.name).joined(separator: ", ")
-        return Outcome(text: "Added \(names) to the media bin" + (playlist.map { " and to the playlist \($0.name)." } ?? "."), summary: "MeTube: \(names)")
+        YouTubeDownloads.shared.selected = videos.first?.id
+        let names = videos.map(\.title).joined(separator: ", ")
+        let found = videos.allSatisfy { had.contains($0.id) }
+        return Outcome(text: (found ? "Already downloaded: \(names), in the YouTube tab" : "Downloaded \(names) into the YouTube tab")
+                       + (playlist.map { " and added it to the playlist \($0.name)." } ?? "."), summary: "MeTube: \(names)")
     }
 }

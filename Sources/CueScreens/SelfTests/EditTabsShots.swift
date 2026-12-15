@@ -57,16 +57,29 @@ enum EditTabsShots {
                 ui.bottom = b
                 await shot("02-show-lower-\(slug(b.rawValue))")
             }
+            // The Bibles tab with a passage typed, as it opens with one.
+            BibleSheet.startReference = "Psalm 23:1-4"
+            ui.bottom = .media
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            ui.bottom = .bibles
+            await shot("02-show-lower-bibles-passage")
+            BibleSheet.startReference = nil
             // With CUESCREENS_SHOTS_METUBE (the stand-in server's address), a download from the YouTube tab, as it
-            // runs and when it has landed in the media bin.
+            // runs and when it has landed in the grid, then a link already downloaded being found.
             if let address = ProcessInfo.processInfo.environment["CUESCREENS_SHOTS_METUBE"] {
                 let was = UserDefaults.standard.string(forKey: MeTube.addressKey)
                 UserDefaults.standard.set(address, forKey: MeTube.addressKey)
                 ui.bottom = .youtube
                 YouTubeDownloads.shared.start("https://video.example/watch?v=1")
                 await shot("02-show-lower-youtube-downloading")
-                for _ in 0..<40 where !(YouTubeDownloads.shared.jobs.first?.finished ?? true) { try? await Task.sleep(nanoseconds: 250_000_000) }
+                for _ in 0..<40 where YouTubeDownloads.shared.jobs.contains(where: { $0.failed == nil }) { try? await Task.sleep(nanoseconds: 250_000_000) }
                 await shot("02-show-lower-youtube-done")
+                // A link already downloaded is found and picked, not downloaded again.
+                if let first = store.show.youtube.last(where: { !$0.link.isEmpty }) {
+                    YouTubeDownloads.shared.start(first.link)
+                    for _ in 0..<40 where !YouTubeDownloads.shared.jobs.isEmpty { try? await Task.sleep(nanoseconds: 250_000_000) }
+                    await shot("02-show-lower-youtube-found")
+                }
                 UserDefaults.standard.set(was, forKey: MeTube.addressKey)
             }
             ui.bottom = .media; ui.browserOff = true

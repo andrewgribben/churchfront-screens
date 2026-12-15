@@ -612,21 +612,11 @@ struct MediaPane: View {
         if panel.runModal() == .OK { add(panel.urls) }
     }
 
-    /// Downloads a link's video through MeTube into the bin (and the open collection), in the background.
+    /// Downloads a link's video through MeTube; it lands in Show's YouTube tab, where its progress shows.
     private func fromLink() {
-        guard let link = askForName("Video from a link", "MeTube downloads it and it shows here when it's ready.", "") else { return }
-        let source = source
-        Live.shared.log("MeTube: downloading \(link)")
-        Task { @MainActor in
-            do {
-                let refs = try await MeTube.fetch(link)
-                if case .collection(let id) = source { addTo(id, refs) }
-                Live.shared.log("MeTube: added \(refs.map(\.name).joined(separator: ", "))")
-            } catch {
-                Live.shared.log("MeTube: \(error.localizedDescription)")
-                let a = NSAlert(); a.messageText = "The video wasn't downloaded"; a.informativeText = error.localizedDescription; a.runModal()
-            }
-        }
+        guard let link = askForName("Video from a link", "It downloads into the YouTube tab.", "") else { return }
+        YouTubeDownloads.shared.start(link)
+        if UIState.shared.mode == .operate { UIState.shared.bottom = .youtube }
     }
 
     private func linkFolder() {
