@@ -15,7 +15,8 @@ It runs on Macs with Apple silicon (M1 or later), macOS 14 or later. Building fr
 ## What it does
 
 - **Services:** songs, sermons, scripture and announcements in a service order, with arrangements, chord charts and
-  notes. The KJV Bible is built in.
+  notes. The KJV Bible is built in; other versions the church licenses in ProPresenter can be imported from
+  ProPresenter's Bible files on the same Mac.
 - **Screens and looks:** any number of screens, each showing its own layers (media, slide, announcements, overlays,
   messages). A look decides what each screen shows, so the stream can get lower thirds while the room gets full
   screen lyrics. Canvases spread one picture across several LED walls.

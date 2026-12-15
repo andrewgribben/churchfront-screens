@@ -2,9 +2,13 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// The Bible: pick a version (or up to four side by side), type a reference, see the verses as they will
-/// split onto slides, make slides. Versions are downloaded, imported and removed under Versions.
+/// split onto slides, make slides. Versions are imported (from ProPresenter or a file) and removed under Versions.
 /// `embedded`: the same view as a tab of Show's lower panel, where Return puts the verses on screen.
 struct BibleSheet: View {
+    #if DEBUG
+    /// The reference a new panel starts with, for the screenshot self-test.
+    static var startReference: String?
+    #endif
     var embedded = false
     @Environment(\.dismiss) private var dismiss
     @State private var reference = ""
@@ -32,14 +36,14 @@ struct BibleSheet: View {
                 HStack(alignment: .center, spacing: 10) {
                     versionRow
                     Button("Versions…") { showVersions = true }
-                        .help("Download, import or remove Bible versions")
+                        .help("Import Bible versions from ProPresenter or a file, or remove them")
                 }
             } else {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Bible").font(Signal.heading)
                     Spacer()
                     Button("Versions…") { showVersions = true }
-                        .help("Download, import or remove Bible versions")
+                        .help("Import Bible versions from ProPresenter or a file, or remove them")
                 }
                 versionRow
             }
@@ -81,7 +85,14 @@ struct BibleSheet: View {
         .padding(embedded ? 14 : 20)
         .frame(width: embedded ? nil : 720)
         .frame(maxWidth: embedded ? .infinity : nil, maxHeight: embedded ? .infinity : nil, alignment: .topLeading)
-        .onAppear { if !embedded { focused = true }; versionNames = versionNames.filter { library.bible($0) != nil }; if versionNames.isEmpty { versionNames = ["KJV"] } }
+        .onAppear {
+            if !embedded { focused = true }
+            versionNames = versionNames.filter { library.bible($0) != nil }
+            if versionNames.isEmpty { versionNames = ["KJV"] }
+            #if DEBUG
+            if let r = Self.startReference { reference = r }
+            #endif
+        }
         .sheet(isPresented: $showVersions) { BibleVersionsSheet() }
     }
 
@@ -112,7 +123,7 @@ struct BibleSheet: View {
                         Button("\(v.abbreviation)  \(v.name)") { versionNames.append(v.abbreviation); remember() }
                     }
                     Divider()
-                    Button("Get more versions…") { showVersions = true }
+                    Button("Import more versions…") { showVersions = true }
                 } label: { Label("Side by side", systemImage: "plus").font(Signal.sans(12)) }
                 .menuStyle(.borderlessButton).fixedSize()
                 .help("Show another version beside these, on the same slides")
@@ -163,7 +174,7 @@ struct BibleSheet: View {
                                         ForEach(Array(found.versions.enumerated()), id: \.offset) { c, v in
                                             VStack(alignment: .leading, spacing: 2) {
                                                 if found.versions.count > 1 { Text(v.abbreviation).font(Signal.sans(10, .bold)).foregroundStyle(Signal.inkSubtle) }
-                                                Text(s.texts[c].isEmpty ? "(Not in the \(v.abbreviation))" : s.texts[c])
+                                                Text(s.texts[c].isEmpty ? "(Not in this translation)" : s.texts[c])
                                                     .font(Signal.sans(found.versions.count > 2 ? 11 : 13))
                                                     .foregroundStyle(s.texts[c].isEmpty ? Signal.inkSubtle : Signal.ink)
                                                     .fixedSize(horizontal: false, vertical: true)
@@ -197,21 +208,22 @@ struct BibleSheet: View {
     }
 }
 
-/// The versions in the library, and those that can be downloaded.
+/// The versions in the library, with Import from ProPresenter and Import a file.
 struct BibleVersionsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var library = BibleLibrary.shared
     @State private var message: String?
     @State private var failed = false
-    @State private var askPermission: BibleLibrary.Available?
     @State private var askRemove: BibleLibrary.Installed?
     @State private var editingCredit: String?
     @State private var creditText = ""
+    @State private var showProPresenter = false
+    @State private var importing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Bible versions").font(Signal.heading)
-            Text("Downloaded and imported versions are kept in the library's Bibles folder, so app updates leave them alone. The KJV is built in.")
+            Text("Imported versions are kept in the library's Bibles folder, so app updates leave them alone. The KJV is built in.")
                 .font(Signal.bodySm).foregroundStyle(Signal.inkMuted).fixedSize(horizontal: false, vertical: true)
 
             LabelText("In this library", size: 11).foregroundStyle(Signal.inkSubtle)
@@ -219,37 +231,23 @@ struct BibleVersionsSheet: View {
                 ForEach(library.installed) { v in installedRow(v) }
             }
             .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(Signal.surfaceSunken))
-
-            HStack {
-                LabelText("Download", size: 11).foregroundStyle(Signal.inkSubtle)
-                Spacer()
-                Link("From \(BibleLibrary.repository)", destination: URL(string: BibleLibrary.repositoryPage)!).font(Signal.sans(11))
-            }
-            VStack(spacing: 0) {
-                ForEach(library.available) { v in availableRow(v) }
-            }
-            .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(Signal.surfaceSunken))
-            if let n = library.catalogNote { Text(n).font(Signal.sans(11)).foregroundStyle(Signal.warning) }
-            Text("That repository publishes public-domain versions only. For a version under copyright (NIV, ESV and others), import the file your church has, with the publisher's permission.")
+            Text("Versions under copyright (NIV, ESV, NLT, The Message and others) come from the Bibles your church licenses in ProPresenter on this Mac. Show them only as your licence allows, with their copyright line.")
                 .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
 
             if let message { Text(message).font(Signal.bodySm).foregroundStyle(failed ? Signal.warning : Signal.inkMuted).fixedSize(horizontal: false, vertical: true) }
             HStack {
-                Button("Import a file…") { importFile() }
-                    .help("A Bible as JSON: the app's own format, or book, chapter and verse")
+                Button("Import from ProPresenter…") { showProPresenter = true }.buttonStyle(.signalPrimary)
+                    .help("List the Bibles ProPresenter has on this Mac and import the ones you pick")
+                Button("Import a file…") { importFile() }.disabled(importing)
+                    .help("A ProPresenter Bible file (.rvbible), or a Bible saved as JSON")
+                if importing { ProgressView().controlSize(.small) }
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.signalPrimary)
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
         }
         .padding(20)
         .frame(width: 560)
-        .task { await library.refreshCatalog() }
-        .alert("Copyright", isPresented: Binding(get: { askPermission != nil }, set: { if !$0 { askPermission = nil } }), presenting: askPermission) { v in
-            Button("Download") { download(v, confirmed: true) }
-            Button("Cancel", role: .cancel) {}
-        } message: { v in
-            Text("The \(v.abbreviation) isn't known to be in the public domain. Download it only if your church has the publisher's permission to show it.")
-        }
+        .sheet(isPresented: $showProPresenter) { ProPresenterBiblesSheet() }
         .alert("Remove version", isPresented: Binding(get: { askRemove != nil }, set: { if !$0 { askRemove = nil } }), presenting: askRemove) { v in
             Button("Remove", role: .destructive) { remove(v) }
             Button("Cancel", role: .cancel) {}
@@ -291,42 +289,7 @@ struct BibleVersionsSheet: View {
         .padding(.horizontal, 10).padding(.vertical, 7)
     }
 
-    private func availableRow(_ v: BibleLibrary.Available) -> some View {
-        let have = library.installed.contains { $0.abbreviation.caseInsensitiveCompare(v.abbreviation) == .orderedSame }
-        return HStack(spacing: 10) {
-            Text(v.abbreviation).font(Signal.sans(13, .bold)).frame(width: 56, alignment: .leading)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(v.name).font(Signal.bodySm)
-                Text((v.publicDomain ? "Public domain" : "Copyright: needs the publisher's permission") + (v.language == "en" ? "" : " · \(v.language)"))
-                    .font(Signal.sans(11)).foregroundStyle(v.publicDomain ? Signal.inkSubtle : Signal.warning)
-            }
-            Spacer()
-            if library.downloading.contains(v.abbreviation) {
-                ProgressView().controlSize(.small)
-                Text("Downloading").font(Signal.sans(11)).foregroundStyle(Signal.inkMuted)
-            } else if have {
-                Text(v.abbreviation == Bible.kjv.abbreviation ? "Built in" : "Installed").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
-            } else {
-                Button("Download") { download(v, confirmed: false) }
-            }
-        }
-        .padding(.horizontal, 10).padding(.vertical, 7)
-    }
-
     private func say(_ s: String, failed f: Bool = false) { message = s; failed = f }
-
-    private func download(_ v: BibleLibrary.Available, confirmed: Bool) {
-        if !v.publicDomain && !confirmed { askPermission = v; return }
-        say("Downloading the \(v.abbreviation)…")
-        Task {
-            do {
-                let got = try await library.install(v)
-                say("The \(got.abbreviation) is ready. Pick it in the Bible panel.")
-            } catch {
-                say("The \(v.abbreviation) didn't download: \(error.localizedDescription)", failed: true)
-            }
-        }
-    }
 
     private func remove(_ v: BibleLibrary.Installed) {
         do { try library.remove(v.abbreviation); say("Removed the \(v.abbreviation).") }
@@ -335,14 +298,108 @@ struct BibleVersionsSheet: View {
 
     private func importFile() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.json]
-        panel.message = "Choose a Bible saved as JSON"
+        panel.allowedContentTypes = [.json, UTType(filenameExtension: "rvbible") ?? .data]
+        panel.message = "Choose a ProPresenter Bible (.rvbible) or a Bible saved as JSON"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            let got = try library.importFile(url)
-            say("Imported the \(got.abbreviation) (\(got.name))." + (got.publicDomain ? "" : " Check its copyright line under Credit."))
-        } catch {
-            say("Couldn't import it: \(error.localizedDescription)", failed: true)
+        importing = true
+        say("Importing \(url.lastPathComponent)…")
+        Task {
+            defer { importing = false }
+            do {
+                let got = try await library.importFile(url)
+                say("Imported the \(got.abbreviation) (\(got.name))." + (got.publicDomain ? "" : " Check its copyright line under Credit."))
+            } catch {
+                say("Couldn't import it: \(error.localizedDescription)", failed: true)
+            }
+        }
+    }
+}
+
+/// The Bibles ProPresenter has on this Mac, a checkbox each, those in the library already marked; Import
+/// brings in the ones picked (one with the same abbreviation as a version here replaces it).
+struct ProPresenterBiblesSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var library = BibleLibrary.shared
+    @State private var picked: Set<String> = []
+    @State private var scanned = false
+    @State private var working = false
+    @State private var message: String?
+    @State private var failed = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Import from ProPresenter").font(Signal.heading)
+            Text("The Bibles ProPresenter has on this Mac, in its Bibles folders. Pick the ones to bring into this library. ProPresenter's files are only read, never changed.")
+                .font(Signal.bodySm).foregroundStyle(Signal.inkMuted).fixedSize(horizontal: false, vertical: true)
+            if !scanned {
+                ProgressView().controlSize(.small)
+            } else if library.proPresenter.isEmpty {
+                Text("No ProPresenter Bibles were found on this Mac.").font(Signal.bodySm).foregroundStyle(Signal.inkSubtle)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(library.proPresenter) { f in row(f) }
+                }
+                .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(Signal.surfaceSunken))
+            }
+            if let message { Text(message).font(Signal.bodySm).foregroundStyle(failed ? Signal.warning : Signal.inkMuted).fixedSize(horizontal: false, vertical: true) }
+            HStack {
+                Button("Look again") { scan() }.disabled(working)
+                if working { ProgressView().controlSize(.small); Text("Importing…").font(Signal.sans(11)).foregroundStyle(Signal.inkMuted) }
+                Spacer()
+                Button("Close") { dismiss() }
+                Button(picked.isEmpty ? "Import" : "Import \(picked.count)") { run() }
+                    .buttonStyle(.signalPrimary).keyboardShortcut(.defaultAction).disabled(picked.isEmpty || working)
+            }
+        }
+        .padding(20)
+        .frame(width: 560)
+        .task { scan() }
+    }
+
+    private func row(_ f: RVBible.Found) -> some View {
+        let st = library.status(f)
+        let on = Binding(get: { picked.contains(f.id) }, set: { if $0 { picked.insert(f.id) } else { picked.remove(f.id) } })
+        return HStack(spacing: 10) {
+            Toggle("", isOn: on).toggleStyle(.checkbox).labelsHidden().disabled(st.builtIn || working)
+                .accessibilityLabel("Import \(f.name)")
+            Text(f.abbreviation).font(Signal.sans(13, .bold)).frame(width: 56, alignment: .leading)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(f.name).font(Signal.bodySm)
+                Text(f.url.lastPathComponent + (f.publicDomain ? " · Public domain" : ""))
+                    .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
+            }
+            Spacer()
+            if st.builtIn {
+                Text("Built in").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
+            } else if st.fromThisFile {
+                Label("Imported", systemImage: "checkmark").font(Signal.sans(11)).foregroundStyle(Signal.inkMuted)
+            } else if st.have {
+                Text("Replaces the \(f.abbreviation) here").font(Signal.sans(11)).foregroundStyle(Signal.inkMuted)
+            }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 7)
+    }
+
+    private func scan() {
+        Task {
+            await library.scanProPresenter()
+            scanned = true
+        }
+    }
+
+    private func run() {
+        let picks = library.proPresenter.filter { picked.contains($0.id) }
+        working = true
+        message = nil
+        Task {
+            let (done, bad) = await library.importProPresenter(picks)
+            working = false
+            picked = []
+            failed = !bad.isEmpty
+            var parts: [String] = []
+            if !done.isEmpty { parts.append("Imported " + done.map(\.abbreviation).joined(separator: ", ") + ". Pick them in the Bible panel.") }
+            if !bad.isEmpty { parts.append("Not imported: " + bad.joined(separator: "; ") + ".") }
+            message = parts.joined(separator: " ")
         }
     }
 }
@@ -384,21 +441,23 @@ enum BibleTools {
     nonisolated(unsafe) static let definitions: [[String: Any]] = [[
         "name": "bible", "eager_input_streaming": true,
         "description": """
-            Scripture in any installed Bible version, one or up to four side by side. The KJV is built in; more can be \
-            downloaded (public-domain versions from github.com/arron-taylor/bible-versions) or imported by the operator. \
-            versions lists the installed versions and those that can be downloaded. install downloads one (version: its \
-            abbreviation); remove takes a downloaded one out (the operator is asked). lookup returns the verses for a \
-            reference ("John 3:16", "Psalm 23", "1 Cor 13:4-7; Matthew 11:28-30") in each version given. slides makes a \
-            scripture presentation (a slide per screenful, the reference on each), optionally added to the upcoming service \
-            or shown now. With two or more versions, each slide shows the same verses in a column per version, its \
-            abbreviation above and "John 3:16 (NIV / ESV)" below; a lower third shows only the first version. version or \
-            versions default to the one last used in the Bible panel.
+            Scripture in any installed Bible version, one or up to four side by side. The KJV is built in; more come from \
+            the Bibles the church licenses in ProPresenter on this Mac (or a Bible file the operator picks). versions lists \
+            the installed versions. propresenter lists ProPresenter's Bibles on this Mac (name, abbreviation, file, whether \
+            imported). import brings in ProPresenter Bibles (versions: their abbreviations or file names; the operator is \
+            asked); one with the abbreviation of a version already here replaces it. remove takes an imported one out (the \
+            operator is asked). lookup returns the verses for a reference ("John 3:16", "Psalm 23", "1 Cor 13:4-7; Matthew \
+            11:28-30") in each version given. slides makes a scripture presentation (a slide per screenful, the reference on \
+            each), optionally added to the upcoming service or shown now. With two or more versions, each slide shows the \
+            same verses in a column per version, its abbreviation above and "John 3:16 (NIV / ESV)" below; a lower third \
+            shows only the first version. A book a version doesn't have (The Passion Translation has 30) is reported as not \
+            in this translation. version or versions default to the one last used in the Bible panel.
             """,
         "input_schema": ["type": "object", "properties": [
-            "action": ["type": "string", "enum": ["lookup", "slides", "versions", "install", "remove"]],
+            "action": ["type": "string", "enum": ["lookup", "slides", "versions", "propresenter", "import", "remove"]],
             "reference": ["type": "string"],
-            "version": ["type": "string", "description": "An abbreviation: KJV, WEB…"],
-            "versions": ["type": "array", "items": ["type": "string"], "description": "Up to four, side by side; the first is the one the reference is read in"],
+            "version": ["type": "string", "description": "An abbreviation: KJV, NIV, MSG…"],
+            "versions": ["type": "array", "items": ["type": "string"], "description": "Up to four, side by side; the first is the one the reference is read in. For import: ProPresenter Bibles by abbreviation or file name"],
             "name": ["type": "string", "description": "Presentation name; defaults to the reference and versions"],
             "verse_numbers": ["type": "boolean"],
             "max_chars": ["type": "integer", "description": "About how many characters a slide holds in one version; 220 by default. Side by side, each column holds less"],
@@ -412,33 +471,52 @@ enum BibleTools {
         let action = input["action"] as? String ?? "lookup"
         switch action {
         case "versions":
-            await lib.refreshCatalog()
-            var out: [String: Any] = [
+            let out: [String: Any] = [
                 "installed": lib.installed.map { v -> [String: Any] in
                     ["abbreviation": v.abbreviation, "name": v.name, "built_in": v.builtIn, "public_domain": v.publicDomain,
                      "credit": v.credit, "source": v.source] },
-                "available": lib.available.map { v -> [String: Any] in
-                    ["abbreviation": v.abbreviation, "name": v.name, "language": v.language, "public_domain": v.publicDomain,
-                     "installed": lib.bible(v.abbreviation) != nil] },
                 "default": lib.defaultVersion.abbreviation,
+                "more": "More versions come from ProPresenter's Bibles on this Mac: action propresenter lists them, import brings them in.",
             ]
-            if let n = lib.catalogNote { out["note"] = n }
             return Outcome(text: AssistantTools.json(out))
-        case "install":
-            guard let want = (input["version"] as? String ?? (input["versions"] as? [String])?.first)?.trimmingCharacters(in: .whitespaces), !want.isEmpty else {
-                throw Bible.Problem(message: "Say which version to install, like WEB.")
+        case "propresenter":
+            let found = await lib.scanProPresenter()
+            let list = found.map { f -> [String: Any] in
+                let st = lib.status(f)
+                return ["abbreviation": f.abbreviation, "name": f.name, "file": f.url.lastPathComponent, "folder": f.url.deletingLastPathComponent().path,
+                        "public_domain": f.publicDomain, "imported": st.fromThisFile, "built_in": st.builtIn,
+                        "replaces_installed": st.have && !st.fromThisFile && !st.builtIn]
             }
-            if lib.bible(want) != nil { return Outcome(text: "The \(want.uppercased()) is installed already.") }
-            if !lib.available.contains(where: { $0.abbreviation.caseInsensitiveCompare(want) == .orderedSame }) { await lib.refreshCatalog() }
-            guard let v = lib.available.first(where: { $0.abbreviation.caseInsensitiveCompare(want) == .orderedSame }) else {
-                throw Bible.Problem(message: "The \(want.uppercased()) can't be downloaded. Available: \(lib.available.map(\.abbreviation).joined(separator: ", ")).")
+            return Outcome(text: AssistantTools.json(["propresenter_bibles": list, "folders": RVBible.folders.map(\.path)]))
+        case "import", "install":
+            // "install" is the older name, from when versions were downloaded.
+            var wanted = input["versions"] as? [String] ?? []
+            if let one = input["version"] as? String { wanted += one.split(whereSeparator: { $0 == "/" || $0 == "," }).map(String.init) }
+            wanted = wanted.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            guard !wanted.isEmpty else { throw Bible.Problem(message: "Say which ProPresenter Bibles to import, like MSG or tpt-en.rvbible (action propresenter lists them).") }
+            let found = await lib.scanProPresenter()
+            var picks: [RVBible.Found] = [], unknown: [String] = []
+            for w in wanted {
+                if let f = found.first(where: { $0.abbreviation.caseInsensitiveCompare(w) == .orderedSame || $0.url.lastPathComponent.caseInsensitiveCompare(w) == .orderedSame
+                    || $0.url.deletingPathExtension().lastPathComponent.caseInsensitiveCompare(w) == .orderedSame }) {
+                    if !picks.contains(f) { picks.append(f) }
+                } else { unknown.append(w) }
             }
-            // Copyright: only the operator installs a version that needs the publisher's permission.
-            guard v.publicDomain else {
-                throw Bible.Problem(message: "The \(v.abbreviation) isn't known to be public domain, so only the operator can install it (Bible > Versions).")
+            guard unknown.isEmpty else {
+                throw Bible.Problem(message: "ProPresenter has no Bible \(unknown.joined(separator: ", ")) on this Mac. It has: "
+                                    + (found.isEmpty ? "none" : found.map { "\($0.abbreviation) (\($0.name))" }.joined(separator: ", ")) + ".")
             }
-            let got = try await lib.install(v)
-            return Outcome(text: "Installed the \(got.abbreviation) (\(got.name)).", summary: "Installed the \(got.abbreviation)")
+            let names = picks.map { "\($0.abbreviation) (\($0.name))" }.joined(separator: ", ")
+            guard await confirm("Let Claude import \(names) from ProPresenter into this library?") else {
+                return Outcome(text: "The operator said no. Nothing was imported.", isError: true, summary: "Didn't import Bible versions")
+            }
+            let (done, bad) = await lib.importProPresenter(picks)
+            var parts: [String] = []
+            if !done.isEmpty { parts.append("Imported " + done.map { "\($0.abbreviation) (\($0.name))" }.joined(separator: ", ") + ".") }
+            if !bad.isEmpty { parts.append("Not imported: " + bad.joined(separator: "; ") + ".") }
+            let doneNames: String = done.map(\.abbreviation).joined(separator: ", ")
+            return Outcome(text: parts.joined(separator: " "), isError: done.isEmpty,
+                           summary: done.isEmpty ? "Didn't import Bible versions" : "Imported \(doneNames)")
         case "remove":
             guard let want = input["version"] as? String ?? (input["versions"] as? [String])?.first, let v = lib.bible(want) else {
                 throw Bible.Problem(message: "That version isn't installed.")
@@ -466,13 +544,21 @@ enum BibleTools {
                            summary: "Scripture: \(passages.map(\.reference).joined(separator: "; ")) (\(Bible.names(versions)))")
         }
         let first = versions[0]
-        let primaryIndex = passages.first?.numbered.first?.book ?? 0
         let text = passages.flatMap { p -> [String] in
             versions.map { v -> String in
-                let b = v === first ? primaryIndex : v.matchingBook(p.book, index: p.numbered.first?.book ?? primaryIndex, of: first.books.count)
+                let index = p.numbered.first?.book ?? 0
+                guard let b = v.matchingBook(of: first, index: index) else {
+                    return p.reference + " (\(v.abbreviation))\n\(first.books[index].name) is not in this translation (\(v.abbreviation))."
+                }
+                var given: Set<Int> = []
                 let lines = p.numbered.compactMap { n -> String? in
-                    let t = v === first ? n.text : v.text(book: b, chapter: n.chapter, verse: n.verse)
-                    return t.isEmpty ? (v === first ? nil : "\(n.verse) [not in the \(v.abbreviation)]") : "\(n.verse) \(t)"
+                    if v === first { return n.text.isEmpty ? nil : "\(v.verseLabel(book: b, chapter: n.chapter, verse: n.verse)) \(n.text)" }
+                    // A version printing several verses as one passage gives it once, numbered as it prints it.
+                    let starts = v.holders(book: b, chapter: n.chapter, verse: n.verse).filter { !given.contains(n.chapter * 1000 + $0) }
+                    given.formUnion(starts.map { n.chapter * 1000 + $0 })
+                    let parts = starts.map { "\(v.verseLabel(book: b, chapter: n.chapter, verse: $0)) \(v.text(book: b, chapter: n.chapter, verse: $0))" }
+                    if !parts.isEmpty { return parts.joined(separator: " ") }
+                    return v.holders(book: b, chapter: n.chapter, verse: n.verse).isEmpty ? "\(n.verse) [not in the \(v.abbreviation)]" : nil
                 }
                 return p.reference + " (\(v.abbreviation))\n" + lines.joined(separator: " ") + (v.credit.isEmpty ? "" : "\n" + v.credit)
             }
