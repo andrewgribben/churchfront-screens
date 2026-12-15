@@ -27,6 +27,15 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   reports that number as canvas_n while editing.
 
 ### Changed
+- Design's source list is a plain Mac source list. Every row is one line: a grey icon in one slot, then the name,
+  with the full name in its help. The second lines and badges are gone: a theme's types are on its page (Default
+  theme for), a lower third's looks and a message style's messages under Used by, a canvas's size under its name,
+  and the show's transitions on the Transitions page. Only On air (red) and On stage stay, as one small dot and word
+  at the row's end. Section headers are small grey titles with the + and the fold chevron at the trailing edge;
+  the title still folds the section. Each + is labelled for what it makes. Selection is unchanged.
+- Design's pages drop the sentences under their headings that explained the screen: Looks, Message style, Canvas,
+  Transitions, a stage layout, and a lower third. Drag and snap hints moved to the help on the canvases they
+  describe, and empty lists say None, No look or No message.
 - Show's YouTube tab is where downloaded YouTube videos live: a grid of them with YouTube's thumbnail and title,
   no sidebar, searchable from the field at the top, with filters for the current service, sort and size. The same
   field takes a link, or words for the top YouTube match, and downloads in progress show as tiles in the grid.

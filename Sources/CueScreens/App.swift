@@ -119,6 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MessageStylesShots.runIfAsked()
             Step3Shots.runIfAsked()
             Step4Shots.runIfAsked()
+            DesignShots.runIfAsked()
             BibleShots.runIfAsked()
             #endif
         }

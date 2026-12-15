@@ -83,6 +83,17 @@ extension BugfixSelfTest {
         defaults.removeObject(forKey: key)
         let open = await rows()
         shot("design-sidebar-open")
+        // One line a row: every item row has the same height, and headers one other, so no row carries a second
+        // line (the themes' types, the transitions' summary) or a badge that makes it taller.
+        func table(_ v: NSView) -> NSTableView? { (v as? NSTableView) ?? v.subviews.lazy.compactMap(table).first }
+        if let t = w.contentView.flatMap(table), t.numberOfRows > 0 {
+            let heights = Set((0..<t.numberOfRows).map { Int(t.rect(ofRow: $0).height.rounded()) })
+            check("designSidebar.oneLine", heights.count <= 2)
+        } else { check("designSidebar.oneLine", false) }
+        check("designSidebar.status", SourceRow.Status.onAir.text == "On air" && SourceRow.Status.onStage.text == "On stage"
+              && SourceRow.Status.onAir.color == Signal.program && SourceRow.Status.onStage.color != Signal.program)
+        check("designSidebar.addLabels", DesignSection.allCases.map(\.singular).prefix(6)
+              == ["look", "theme", "stage layout", "lower third", "message style", "canvas"])
         DesignSection.set(.themes, open: false)
         let folded = await rows()
         shot("design-sidebar-themes-folded")

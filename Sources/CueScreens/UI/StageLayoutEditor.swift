@@ -38,6 +38,7 @@ struct StageLayoutEditor: View {
                     .aspectRatio(layout.canvasOrientation.aspect, contentMode: .fit)
                     .frame(maxWidth: layout.canvasOrientation == .portrait ? 315 : .infinity)
                     .frame(minWidth: 360, maxWidth: .infinity, alignment: .leading)
+                    .help("Drag to move, drag the corner to size. Edges snap; hold Option to place freely.")
                 HStack(spacing: 8) {
                     Menu("Add item") {
                         ForEach(StageItemKind.allCases, id: \.self) { k in
@@ -48,8 +49,6 @@ struct StageLayoutEditor: View {
                     ColorPicker("Background", selection: Binding(get: { layout.background.color }, set: { layout.background = RGBA($0) }))
                     Spacer()
                 }
-                Text("Drag to move, drag the corner to size. Edges snap; hold Option to place freely.")
-                    .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
             }
             inspector.frame(width: 250)
         }
@@ -331,8 +330,6 @@ struct StageLayoutEditor: View {
                     }
                     .buttonStyle(.plain).font(Signal.bodySm)
                 }
-                Text("Click an item on the canvas or in this list to change it.")
-                    .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
             }
         }
     }

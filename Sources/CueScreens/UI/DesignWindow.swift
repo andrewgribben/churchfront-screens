@@ -253,6 +253,39 @@ struct DesignView: View {
 
 // MARK: - The source list
 
+/// One row of Design's source list: a grey icon in a fixed slot so every name starts on one edge, the name on one
+/// line (the full name in its help), and at most one status at the trailing edge, only where an operator needs it.
+struct SourceRow: View {
+    enum Status {
+        case onAir, onStage
+        var text: String { self == .onAir ? "On air" : "On stage" }
+        /// Red only for on air; on stage in the app's success colour.
+        var color: Color { self == .onAir ? Signal.program : Signal.success }
+    }
+    var title: String
+    var icon: String
+    var status: Status? = nil
+    /// Where the name starts, from the row's leading edge: the icon slot and the gap after it.
+    static let textInset: CGFloat = 26
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon).foregroundStyle(Signal.inkSubtle).frame(width: 18)
+            Text(title).lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: 4)
+            if let status {
+                HStack(spacing: 4) {
+                    Circle().fill(status.color).frame(width: 6, height: 6)
+                    Text(status.text).font(Signal.sans(11, .medium)).foregroundStyle(status.color)
+                }
+                .fixedSize()
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .help(status.map { "\(title), \($0.text.lowercased())" } ?? title)
+    }
+}
+
 /// The Design sidebar's sections, each folded or open by the chevron in its header. Which are folded is kept
 /// between launches under its own key; the system's own sidebar folding is turned off, because its chevron shows
 /// only on hover and sits under the header's + button, so a folded section could not be found again.
@@ -269,6 +302,19 @@ enum DesignSection: String, CaseIterable {
         case .canvases: "Canvases"
         case .show: "Show"
         case .brand: "Brand"
+        }
+    }
+
+    /// One of the section's things, for its + button's label and help.
+    var singular: String {
+        switch self {
+        case .looks: "look"
+        case .themes: "theme"
+        case .stage: "stage layout"
+        case .lowerThirds: "lower third"
+        case .messageStyles: "message style"
+        case .canvases: "canvas"
+        case .show, .brand: title.lowercased()
         }
     }
 
@@ -314,18 +360,8 @@ struct DesignSidebar: View {
             Section {
                 if isOpen(.looks) {
                     ForEach(store.show.looks) { l in
-                        HStack(spacing: 6) {
-                            Image(systemName: "rectangle.3.group").foregroundStyle(Signal.inkSubtle)
-                            Text(l.name).lineLimit(2).layoutPriority(1).help(l.name)
-                            Spacer()
-                            if l.id == store.currentLook.id {
-                                HStack(spacing: 4) {
-                                    Circle().fill(Signal.program).frame(width: 6, height: 6)
-                                    Text("On air").font(Signal.sans(11, .semibold)).foregroundStyle(Signal.program)
-                                }
-                                .fixedSize()
-                            }
-                        }
+                        SourceRow(title: l.name, icon: "rectangle.3.group",
+                                  status: l.id == store.currentLook.id ? .onAir : nil)
                         .tag(DesignWindow.Pick.look(l.id))
                         .contextMenu {
                             Button("Make live") { live.perform(.setLook(l.id)) }
@@ -342,17 +378,8 @@ struct DesignSidebar: View {
             Section {
                 if isOpen(.themes) {
                     ForEach(store.show.themes) { t in
-                        HStack(spacing: 6) {
-                            Image(systemName: "textformat").foregroundStyle(Signal.inkSubtle)
-                            // The types a theme is for sit under its name, so neither cuts the other off.
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(t.name).lineLimit(2).help(t.name)
-                                if !typesUsing(t).isEmpty {
-                                    Text(typesUsing(t)).font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
-                                }
-                            }
-                            Spacer()
-                        }
+                        // The types a theme is the default for are on its page ("Default theme for"), not here.
+                        SourceRow(title: t.name, icon: "textformat")
                         .tag(DesignWindow.Pick.themes(t.id))
                         .draggable(ThemeDrag.prefix + t.id.uuidString)
                         .contextMenu {
@@ -374,14 +401,8 @@ struct DesignSidebar: View {
             Section {
                 if isOpen(.stage) {
                     ForEach(store.show.stageLayouts) { l in
-                        HStack(spacing: 6) {
-                            Image(systemName: "music.mic").foregroundStyle(Signal.inkSubtle)
-                            Text(l.name).lineLimit(2).layoutPriority(1).help(l.name)
-                            Spacer()
-                            if store.show.screens.contains(where: { $0.role == .stage && store.stageLayoutID(for: $0) == l.id }) {
-                                Badge(text: "On stage", tone: .success).fixedSize()
-                            }
-                        }
+                        SourceRow(title: l.name, icon: "music.mic",
+                                  status: store.show.screens.contains(where: { $0.role == .stage && store.stageLayoutID(for: $0) == l.id }) ? .onStage : nil)
                         .tag(DesignWindow.Pick.stage(l.id))
                         // Drag onto a slide in the main window: the slide puts this layout up.
                         .slideCommand(SlideCommand(title: "Stage \(l.name)", actions: [.setStageLayout(screen: nil, layout: l.id)]))
@@ -400,14 +421,8 @@ struct DesignSidebar: View {
             Section {
                 if isOpen(.lowerThirds) {
                     ForEach(store.show.lowerThirds) { l in
-                        HStack(spacing: 6) {
-                            Image(systemName: "rectangle.bottomthird.inset.filled").foregroundStyle(Signal.inkSubtle)
-                            Text(l.name).lineLimit(2).layoutPriority(1).help(l.name)
-                            Spacer()
-                            if store.show.looks.contains(where: { $0.screens.values.contains { $0.lowerThirdID == l.id } }) {
-                                Badge(text: "In a look", tone: .success).fixedSize()
-                            }
-                        }
+                        // The looks that use it are on its page ("Used by"), not here.
+                        SourceRow(title: l.name, icon: "rectangle.bottomthird.inset.filled")
                         .tag(DesignWindow.Pick.lowerThird(l.id))
                         .contextMenu {
                             Button("Duplicate") { var c = l; c.id = UUID(); c.name += " copy"; store.editShow { $0.lowerThirds.append(c) }; design.pick = .lowerThird(c.id) }
@@ -428,9 +443,11 @@ struct DesignSidebar: View {
                                 DesignSection.set(.lowerThirds, open: true); design.pick = .lowerThird(n.id)
                             }
                         }
-                    } label: { Image(systemName: "plus").font(.system(size: 10, weight: .semibold)) }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().foregroundStyle(Signal.inkMuted)
-                    .help("New, from a starting design")
+                    } label: { Image(systemName: "plus").font(.system(size: 10, weight: .semibold)).frame(width: 14, height: 16).contentShape(Rectangle()) }
+                    // A plain button-style menu, so its + draws at the same size as the other sections' +.
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().foregroundStyle(Signal.inkSubtle)
+                    .help("New lower third, from a starting design")
+                    .accessibilityLabel("New lower third")
                 }
             }
             .collapsible(false)
@@ -440,13 +457,8 @@ struct DesignSidebar: View {
                 if isOpen(.messageStyles) {
                     ForEach(store.show.messageStyles) { m in
                         let used = store.show.messages(styled: m.id).count
-                        HStack(spacing: 6) {
-                            Image(systemName: m.box.h >= 900 ? "rectangle" : "rectangle.bottomthird.inset.filled").foregroundStyle(Signal.inkSubtle)
-                            Text(m.name).lineLimit(2).layoutPriority(1).help(m.name)
-                            Spacer()
-                            Text(used == 0 ? "none" : "\(used) message\(used == 1 ? "" : "s")")
-                                .font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle).fixedSize()
-                        }
+                        // The messages that use it are in its inspector ("Used by"), not here.
+                        SourceRow(title: m.name, icon: "text.bubble")
                         .tag(DesignWindow.Pick.messageStyle(m.id))
                         .contextMenu {
                             Button("Duplicate") { duplicateMessageStyle(m) }
@@ -464,19 +476,15 @@ struct DesignSidebar: View {
             Section {
                 if isOpen(.canvases) {
                     ForEach(store.show.canvases) { c in
-                        HStack(spacing: 6) {
-                            Image(systemName: "rectangle.split.3x1").foregroundStyle(Signal.inkSubtle)
-                            Text(c.name).lineLimit(2).layoutPriority(1).help(c.name)
-                            Spacer()
-                            Text("\(c.width) × \(c.height)").font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle).fixedSize()
-                        }
+                        // Its size is under its name on its page, not here.
+                        SourceRow(title: c.name, icon: "rectangle.split.3x1")
                         .tag(DesignWindow.Pick.canvas(c.id))
                         .contextMenu {
                             Button("Delete…", role: .destructive) { deleting = .canvas(c.id) }
                         }
                     }
                     if store.show.canvases.isEmpty {
-                        Text("None yet").foregroundStyle(Signal.inkSubtle).tag(DesignWindow.Pick.canvas(nil))
+                        Text("None").foregroundStyle(Signal.inkSubtle).padding(.leading, SourceRow.textInset).tag(DesignWindow.Pick.canvas(nil))
                     }
                 }
             } header: { header(.canvases) { addCanvas() } }
@@ -485,16 +493,9 @@ struct DesignSidebar: View {
             // The one home for transitions: the show's, each screen's, and who has their own.
             Section {
                 if isOpen(.show) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "rectangle.righthalf.inset.filled.arrow.right").foregroundStyle(Signal.inkSubtle)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Transitions")
-                            Text("Words \(store.show.slideTransition.summary), media \(store.show.mediaTransition.summary)")
-                                .font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
-                        }
-                        Spacer()
-                    }
-                    .tag(DesignWindow.Pick.transitions)
+                    // What the show's transitions are is on the page, not here.
+                    SourceRow(title: "Transitions", icon: "rectangle.righthalf.inset.filled.arrow.right")
+                        .tag(DesignWindow.Pick.transitions)
                 }
             } header: { header(.show) { EmptyView() } }
             .collapsible(false)
@@ -502,25 +503,9 @@ struct DesignSidebar: View {
             // The church's colours and fonts, which new designs start from, and the logo Clear to logo shows.
             Section {
                 if isOpen(.brand) {
-                    // One line a row, like the sections above; what's set shows on the page, not here.
-                    HStack(spacing: 6) {
-                        Image(systemName: "paintpalette").foregroundStyle(Signal.inkSubtle)
-                        Text("Colours and fonts").lineLimit(1)
-                        Spacer()
-                        if store.show.brand.isEmpty {
-                            Text("Not set").font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle).fixedSize()
-                        }
-                    }
-                    .tag(DesignWindow.Pick.brand)
-                    HStack(spacing: 6) {
-                        Image(systemName: "seal").foregroundStyle(Signal.inkSubtle)
-                        Text("Logo").lineLimit(1)
-                        Spacer()
-                        if store.show.logo == nil {
-                            Text("None").font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle).fixedSize()
-                        }
-                    }
-                    .tag(DesignWindow.Pick.logo)
+                    // What's set shows on each page, not here.
+                    SourceRow(title: "Colours and fonts", icon: "paintpalette").tag(DesignWindow.Pick.brand)
+                    SourceRow(title: "Logo", icon: "seal").tag(DesignWindow.Pick.logo)
                 }
             } header: { header(.brand) { EmptyView() } }
             .collapsible(false)
@@ -538,38 +523,40 @@ struct DesignSidebar: View {
     private func header(_ section: DesignSection, add: @escaping () -> Void) -> some View {
         header(section) {
             Button { DesignSection.set(section, open: true); add() } label: {
-                Image(systemName: "plus").font(.system(size: 10, weight: .semibold))
+                Image(systemName: "plus").font(.system(size: 10, weight: .semibold)).frame(width: 14, height: 16).contentShape(Rectangle())
             }
-            .buttonStyle(.plain).foregroundStyle(Signal.inkMuted).help("New")
+            .buttonStyle(.plain).foregroundStyle(Signal.inkSubtle).help("New \(section.singular)")
+            .accessibilityLabel("New \(section.singular)")
         }
     }
 
     private func header(_ section: DesignSection, @ViewBuilder trailing: () -> some View) -> some View {
         let open = isOpen(section)
-        return HStack(spacing: 4) {
+        // As a Mac source list's group header: a small grey title, with the section's + and its fold chevron at the
+        // trailing edge. The chevron is always shown (the system's shows only on hover), and the title folds too.
+        return HStack(spacing: 10) {
             Button { DesignSection.set(section, open: nil) } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .bold))
-                        .rotationEffect(.degrees(open ? 90 : 0))
-                        .frame(width: 10)
-                        .foregroundStyle(Signal.inkMuted)
-                    Text(section.title)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
+                Text(section.title)
+                    .font(Signal.sans(11, .semibold)).foregroundStyle(Signal.inkSubtle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(open ? "Fold \(section.title)" : "Open \(section.title)")
             .accessibilityLabel(section.title)
             .accessibilityValue(open ? "Open" : "Folded")
             trailing()
+            Button { DesignSection.set(section, open: nil) } label: {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .rotationEffect(.degrees(open ? 90 : 0))
+                    .frame(width: 12, height: 16)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).foregroundStyle(Signal.inkSubtle)
+            .help(open ? "Fold \(section.title)" : "Open \(section.title)")
+            .accessibilityHidden(true)
         }
-    }
-
-    /// "Songs, Scripture": the types that use this theme.
-    private func typesUsing(_ t: Theme) -> String {
-        PresentationKind.allCases.filter { store.show.typeThemes?[$0.rawValue] == t.id }.map(\.plural).joined(separator: ", ")
     }
 
     private func addLook() {
@@ -1013,8 +1000,6 @@ struct StageDesigner: View {
                                 }
                             })).toggleStyle(.checkbox)
                         }
-                        Text("A look can change it, and so can a slide with this layout dropped on it, until the next look.")
-                            .font(Signal.bodySm).foregroundStyle(Signal.inkSubtle)
                     }
                 }
             }

@@ -42,7 +42,6 @@ struct LowerThirdEditor: View {
                         .help("A picture to preview it over, such as a frame of your stream")
                     if backdrop != nil { PillButton(title: "No backdrop") { backdrop = nil } }
                     Spacer()
-                    Text("Drag the bar to move it.").font(Signal.bodySm).foregroundStyle(Signal.inkSubtle)
                 }
                 usedBy
                 Spacer(minLength: 0)
@@ -105,7 +104,7 @@ struct LowerThirdEditor: View {
         return VStack(alignment: .leading, spacing: 6) {
             Caps("Used by")
             if looks.isEmpty {
-                Text("No look uses it yet. Open a look and choose it as a screen's lower third, usually the stream's.")
+                Text("No look")
                     .font(Signal.bodySm).foregroundStyle(Signal.inkMuted)
             } else {
                 Text(looks.map(\.name).joined(separator: ", ")).font(Signal.bodySm).foregroundStyle(Signal.inkMuted)
