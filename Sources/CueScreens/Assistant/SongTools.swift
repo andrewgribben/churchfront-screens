@@ -36,11 +36,15 @@ enum SongTools {
                 first website box, adding a 1000x560 box in the middle when it has none; "" removes its website boxes. \
                 A website is never a background or a layer of its own, only a box). delete: true removes the slide; \
                 insert_after: true adds a new slide after it with the given fields (styled like it, no cues). \
+                start_timer_when_shown (a countdown slide, one whose words hold {timer:Name}): true starts each \
+                countdown or count-up timer it names when the slide goes live, unless that timer is already running \
+                (a timer counting to a time of day is never started; clearing the slide never stops it). \
                 Numbers refer to the presentation before this call.
                 """,
                  ["presentation": pres, "edits": ["type": "array", "items": ["type": "object", "properties": slideFields.merging([
                     "slide": ["description": "Number in play order, or slide id"],
                     "enabled": ["type": "boolean"], "media": str,
+                    "start_timer_when_shown": ["type": "boolean"],
                     "website": ["type": "string", "description": "A web address for the slide's website box, or \"\" to remove it"],
                     "actions": ["type": "array", "items": ["type": "object"]],
                     "add_actions": ["type": "array", "items": ["type": "object"]],
@@ -142,6 +146,7 @@ enum SongTools {
         if let n = e["notes"] as? String { s.notes = n }
         if let l = e["label"] as? String { s.label = l }
         if let b = e["enabled"] as? Bool { s.enabled = b }
+        if let b = e["start_timer_when_shown"] as? Bool { s.startsTimer = b }
         if let m = e["media"] as? String {
             if m.isEmpty { s.media = nil }
             else {

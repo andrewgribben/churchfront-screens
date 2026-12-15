@@ -386,6 +386,9 @@ struct Slide: Codable, Hashable, Identifiable {
     /// What a lower third or a screen with its own theme shows when the slide holds more than fits there
     /// (parallel scripture shows its first version there); nil is every text box's words.
     var condensed: CondensedWords? = nil
+    /// A countdown slide's "Start timer when shown": going live starts each countdown or count-up timer its words
+    /// name ({timer:Name}) that is not already running. nil (every slide from before) and false start nothing.
+    var startsTimer: Bool? = nil
 
     /// Text a stage display or remote shows: every text element joined.
     var plainText: String {
@@ -476,6 +479,7 @@ struct Slide: Codable, Hashable, Identifiable {
         background = try? c.decode(RGBA.self, forKey: .background)
         cuesBy = try? c.decode(String.self, forKey: .cuesBy)
         condensed = try? c.decode(CondensedWords.self, forKey: .condensed)
+        startsTimer = try? c.decode(Bool.self, forKey: .startsTimer)
     }
 }
 

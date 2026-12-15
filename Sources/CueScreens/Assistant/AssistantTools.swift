@@ -112,9 +112,10 @@ enum AssistantTools {
                  ["name": str, "kind": ["type": "string", "enum": ["countdown", "countdownToTime", "elapsed", "toNextService"]],
                   "minutes": ["type": "number"], "time": ["type": "string", "description": "HH:MM, 24 hour, for countdownToTime"]],
                  ["name", "kind"]),
-            tool("timer", "One timer's places and countdown slide. where: every place it shows (stage layouts' timer boxes, and slides, messages and props whose words hold {timer:Name}), each with kind, where and id; a timer has no look of its own, each place draws it in its own style. countdown_slide: adds a slide holding {timer:Name} to the Countdowns presentation (an announcement, made the first time, in the Announcements theme) and returns its ids; it starts nothing.",
+            tool("timer", "One timer's places and countdown slide. where: every place it shows (stage layouts' timer boxes, and slides, messages and props whose words hold {timer:Name}), each with kind, where and id; a timer has no look of its own, each place draws it in its own style. countdown_slide: adds a slide holding {timer:Name} to the Countdowns presentation (an announcement, made the first time, in the Announcements theme) and returns its ids; its Start timer when shown is on (start_when_shown false turns it off): going live starts the timer unless it is already running, never resetting a running countdown, and a timer counting to a time of day is never started. edit_slides start_timer_when_shown changes it later.",
                  ["timer": ["type": "string", "description": "The timer's name or id"],
-                  "action": ["type": "string", "enum": ["where", "countdown_slide"]]], ["timer", "action"]),
+                  "action": ["type": "string", "enum": ["where", "countdown_slide"]],
+                  "start_when_shown": ["type": "boolean", "description": "countdown_slide: start the timer when the slide goes live (default true)"]], ["timer", "action"]),
             tool("set_screen", "Add or change an output screen. Output is none, window, the name of a display, or blackmagic <n> (a DeckLink output by its number in get_show; add key to use that card's hardware keyer, fill on its first connector and key on its second), or blackmagic fill <n> key <m> (fill and key on two outputs, such as two connectors of a DeckLink Duo 2 or Quad 2; for lower thirds into an ATEM, set the ATEM's key to pre-multiplied), with an optional mode such as 1080p5994 (default 1080p2997), or ndi [name] (optionally with alpha), which sends the screen to the network as an NDI source. An NDI source or camera goes live with the live command \"ndi <source>\" or \"camera <name>\", on the video input layer (set_look's video layer picks the screens that show it).",
                  ["name": str, "role": ["type": "string", "enum": ["audience", "stage"]], "output": str, "enabled": bool,
                   "width": ["type": "integer", "description": "The screen's size in pixels (default 1920 by 1080), such as 2064 by 1032 for a 2:1 LED wall"],
@@ -434,8 +435,10 @@ enum AssistantTools {
                 case "where":
                     return Outcome(text: json(["timer": t.name, "where_it_shows": TimerPlaces.of(t).map(\.json)]))
                 case "countdown_slide":
-                    let made = TimerPlaces.makeCountdownSlide(t)
-                    return Outcome(text: json(["presentation": TimerPlaces.countdownsName, "presentation_id": made.presentation.uuidString, "slide_id": made.slide.uuidString]),
+                    let starts = input["start_when_shown"] as? Bool ?? true
+                    let made = TimerPlaces.makeCountdownSlide(t, startWhenShown: starts)
+                    return Outcome(text: json(["presentation": TimerPlaces.countdownsName, "presentation_id": made.presentation.uuidString, "slide_id": made.slide.uuidString,
+                                               "start_timer_when_shown": starts && TimerPlaces.startsFromSlide(t)]),
                                    summary: "Made a countdown slide for \(t.name)")
                 default: throw ToolError(message: "action is where or countdown_slide.")
                 }
@@ -1123,6 +1126,7 @@ enum AssistantTools {
                     d["id"] = ps.slide.id.uuidString; d["group_id"] = ps.group.id.uuidString
                     if let c = ps.slide.chords { d["chords"] = c }
                     if !ps.slide.actions.isEmpty { d["actions"] = plain(ps.slide.actions) }
+                    if let st = ps.slide.startsTimer { d["start_timer_when_shown"] = st }
                     if let m = ps.slide.media { d["media"] = plain(m) }
                     let others = ps.slide.elements.filter { $0.kind != .text }.count
                     if others > 0 { d["objects"] = others }

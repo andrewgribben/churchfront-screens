@@ -447,6 +447,11 @@ final class Live {
         if let m = (p.kind == .announcement ? nil : ps.slide.pictureMedia) ?? ps.slide.media { playMedia(m, transition: mediaTransitionNow) }
         if let a = ps.slide.audio, !a.showsSame(as: AudioDeck.shared.playing) { playMedia(a) }
         if !ps.slide.actions.isEmpty { run(ps.slide.actions) }
+        // A countdown slide set to start its timer: only a timer that is not running, so going back to the slide
+        // never resets or restarts a countdown on its way down. Clearing the slide leaves the timer running.
+        for id in TimerPlaces.startsOnShow(ps.slide, timers: store.show.timers) where timers[id]?.running != true {
+            run([.startTimer(id)])
+        }
         PlaybackSync.shared.slideWentLive(cue)
     }
 

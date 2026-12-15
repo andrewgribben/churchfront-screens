@@ -10,10 +10,17 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   Stage screens as Quick phrases (or type `edit phrases`): change, reorder, remove and add them, or go back to the
   first five. Show's Stage card shows the library's phrases. A show from before keeps today's five: Wrap it up, Two
   minutes, Go to chorus, Stretch, Watch me. The connector reads and writes them as the setting stagePhrases.
-- A timer's settings in Edit's Timers tab list Where it shows: each stage layout's timer box, slide, message and
-  prop that shows it, with a link to open each one. Make a countdown slide adds a slide showing the timer to the
-  Countdowns announcement (made if missing); it starts nothing. The connector's setup tool timer does both
-  (action where or countdown_slide).
+- A timer's settings in Edit's Timers tab list Where it shows, with a link to open each place in Design or Edit:
+  stage layouts' timer boxes, and their current and next slide boxes while a slide naming it is up; slides; the
+  themes that draw those slides (the presentation's own, and any a look sets); lower thirds a look shows the words
+  in; messages; and props. Make a countdown slide adds a slide showing the timer to the Countdowns announcement
+  (made if missing). The connector's setup tool timer does both (action where or countdown_slide).
+- A countdown slide (one whose words name a timer) has Start timer when shown, in the slide inspector's Timing,
+  on for every slide Make a countdown slide adds. Going live starts the timer only if it is not already running,
+  so coming back to the slide never resets a countdown on its way down, and clearing the slide leaves it running.
+  Timers counting to a time of day or to the next service are never started by a slide. Slides from before are
+  off. The connector sets it with edit_slides start_timer_when_shown, reads it in get_presentation detail, and
+  timer countdown_slide takes start_when_shown.
 - Messages share their look. How a message looks on the audience screens (font, place and bar colour) is a
   message style, edited in Design under Message styles, with a preview and the messages that use it. Each message
   picks a style in Edit's Messages tab (Look), with a preview, Edit style in Design, and Give it a style of its own

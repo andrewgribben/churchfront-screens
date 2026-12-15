@@ -97,6 +97,127 @@ extension BugfixSelfTest {
         let missing = await AssistantTools.run("timer", ["timer": "Nope", "action": "where"], confirm: { _ in true })
         check("connector.unknownTimer", missing.isError)
         check("connector.setupTool", ConnectorTools.setupOnly.contains("timer") && AssistantTools.definitions.contains { $0["name"] as? String == "timer" })
+
+        await countdownStarts(timer: timer, first: first, check)
+        await placesEverywhere(timer: timer, check)
+    }
+
+    /// A countdown slide's Start timer when shown: on for a made slide, starts only a timer that is not running,
+    /// never resets one on its way down, never stops it on clearing, leaves time-of-day timers alone, and is off for
+    /// every slide from before. Through edit_slides, get_presentation and the timer tool too.
+    @MainActor static func countdownStarts(timer: TimerDef, first: (presentation: UUID, slide: UUID), _ check: (String, Bool) -> Void) async {
+        let store = Store.shared, live = Live.shared
+        let wasRun = live.timers[timer.id], wasAnnouncement = live.announcement
+        defer { live.timers[timer.id] = wasRun; live.perform(.clear(.announcements)); if let wasAnnouncement { live.announcement = wasAnnouncement } }
+        func index(_ slide: UUID) -> Int? { store.presentation(first.presentation)?.ordered().firstIndex { $0.slide.id == slide } }
+        // Going live runs the slide's starts as its actions run: just after, on the main actor.
+        func show(_ slide: UUID) async {
+            if let i = index(slide) { live.trigger(Live.Cue(presentationID: first.presentation, index: i)) }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+        func made(_ id: UUID) -> Slide? { store.presentation(first.presentation)?.groups.flatMap(\.slides).first { $0.id == id } }
+
+        check("start.onForMade", made(first.slide)?.startsTimer == true)
+        live.timers[timer.id] = nil
+        await show(first.slide)
+        check("start.startsWhenShown", live.timers[timer.id]?.running == true)
+        // Running for two minutes: coming back to the slide must leave it alone.
+        let twoMinutesIn = Date().addingTimeInterval(-120)
+        live.timers[timer.id] = Live.TimerRun(running: true, startedAt: twoMinutesIn, banked: 0, target: nil)
+        await show(first.slide)
+        check("start.neverResets", live.timers[timer.id]?.running == true && live.timers[timer.id]?.startedAt == twoMinutesIn
+              && abs(live.timerValue(timer.id) - 180) < 2)
+        live.perform(.clear(.announcements))
+        check("start.clearKeepsRunning", live.timers[timer.id]?.running == true && live.timers[timer.id]?.startedAt == twoMinutesIn)
+        // Paused at 1:00 used: showing the slide carries on from there, not from the top.
+        live.timers[timer.id] = Live.TimerRun(running: false, startedAt: nil, banked: 60, target: nil)
+        await show(first.slide)
+        check("start.pausedResumes", live.timers[timer.id]?.running == true && live.timers[timer.id]?.banked == 60)
+
+        // Off: nothing starts.
+        store.editSlide(first.slide, in: first.presentation) { $0.startsTimer = false }
+        live.timers[timer.id] = nil
+        await show(first.slide)
+        check("start.offStartsNothing", live.timers[timer.id]?.running != true)
+
+        // A timer counting to a time of day, and one counting to the next service, are never started by a slide.
+        let clock = TimerDef(name: "Doors Time", kind: .countdownToTime, duration: 0)
+        let service = TimerDef(name: "Next Service", kind: .toNextService, duration: 0)
+        store.editShow { $0.timers += [clock, service] }
+        var both = Slide.text("{timer:Doors Time} {timer:Next Service}", label: "Clock")
+        both.startsTimer = true
+        check("start.timeOfDayIgnored", TimerPlaces.startsOnShow(both, timers: store.show.timers).isEmpty
+              && TimerPlaces.named(in: both, timers: store.show.timers).count == 2)
+        if var p = store.presentation(first.presentation) {
+            p.groups[p.groups.count - 1].slides.append(both); store.update(p)
+        }
+        await show(both.id)
+        check("start.timeOfDayNotRun", live.timers[clock.id]?.running != true && live.timers[service.id]?.running != true)
+        let clockSlide = TimerPlaces.makeCountdownSlide(clock)
+        check("start.timeOfDayMadeSlide", TimerPlaces.startsOnShow(made(clockSlide.slide) ?? both, timers: store.show.timers).isEmpty)
+
+        // Slides from before have no setting: off. The setting saves and loads.
+        let old = try? JSONDecoder().decode(Slide.self, from: Data(#"{"label":"Old","elements":[]}"#.utf8))
+        check("start.oldSlideOff", old != nil && old?.startsTimer == nil)
+        var on = Slide.text("{timer:Walk In}"); on.startsTimer = true
+        let round = (try? JSONEncoder().encode(on)).flatMap { try? JSONDecoder().decode(Slide.self, from: $0) }
+        check("start.roundTrip", round?.startsTimer == true && TimerPlaces.startsOnShow(on, timers: store.show.timers) == [timer.id])
+
+        // Connector: edit_slides sets it, get_presentation detail reads it, the timer tool can make one off.
+        let edited = await AssistantTools.run("edit_slides", ["presentation": first.presentation.uuidString,
+                                                              "edits": [["slide": first.slide.uuidString, "start_timer_when_shown": true]]], confirm: { _ in true })
+        check("start.connector.edit", !edited.isError && made(first.slide)?.startsTimer == true)
+        let detail = await AssistantTools.run("get_presentation", ["presentation": first.presentation.uuidString, "detail": true], confirm: { _ in true }).text
+        check("start.connector.read", detail.contains("start_timer_when_shown"))
+        let offMade = await AssistantTools.run("timer", ["timer": "Walk In", "action": "countdown_slide", "start_when_shown": false], confirm: { _ in true })
+        let offID = (try? JSONSerialization.jsonObject(with: Data(offMade.text.utf8)) as? [String: Any])?["slide_id"] as? String
+        check("start.connector.madeOff", !offMade.isError && offID.flatMap(UUID.init(uuidString:)).flatMap(made)?.startsTimer == false)
+        check("start.connector.described", (AssistantTools.definitions.first { $0["name"] as? String == "timer" }?["input_schema"] as? [String: Any])
+              .flatMap { $0["properties"] as? [String: Any] }?["start_when_shown"] != nil)
+    }
+
+    /// Where it shows reaches every place that can draw a timer: stage layouts' timer and slide boxes, slides, the
+    /// themes that draw those slides (a presentation's own and a look's), lower thirds a look shows words in,
+    /// messages and props, each linking to Design or Edit.
+    @MainActor static func placesEverywhere(timer: TimerDef, _ check: (String, Bool) -> Void) async {
+        let store = Store.shared, ui = UIState.shared, design = DesignWindow.shared
+        var sermon = Presentation(name: "Sermon test", kind: .message)
+        sermon.groups = [SlideGroup(name: "Point", color: SlideGroup.defaultColor(for: "Point"), slides: [.text("Back in {timer:Walk In}")])]
+        store.update(sermon)
+        let lookTheme = Theme(name: "Stream words test")
+        var lt = LowerThird(name: "Name bar test")
+        lt.position = .left
+        let screenA = UUID(), screenB = UUID()
+        var look = Look(name: "Stream test")
+        look.screens[screenA] = ScreenLook(lowerThirdID: lt.id)
+        look.screens[screenB] = ScreenLook(themeID: lookTheme.id)
+        var monitor = StageLayout(name: "Monitor test")
+        monitor.items = [StageItem(kind: .currentSlide, box: Box(x: 0, y: 0, w: 960, h: 540))]
+        store.editShow { s in s.themes.append(lookTheme); s.lowerThirds.append(lt); s.looks.append(look); s.stageLayouts.append(monitor) }
+
+        let places = TimerPlaces.of(timer)
+        let own = store.baseTheme(for: sermon)
+        check("where.theme.own", places.contains { $0.kind == .theme && $0.ownerID == own.id && $0.title.contains("Sermon test") })
+        check("where.theme.look", places.contains { $0.kind == .theme && $0.ownerID == lookTheme.id && $0.title.contains("Sermon test") })
+        check("where.theme.once", places.filter { $0.kind == .theme && $0.ownerID == own.id }.count == 1)
+        check("where.lowerThird", places.contains { $0.kind == .lowerThird && $0.ownerID == lt.id && $0.title == "Name bar test, showing Sermon test" })
+        check("where.stage.slideBox", places.contains { $0.kind == .stage && $0.ownerID == monitor.id && $0.title.hasPrefix("Monitor test, current slide box") })
+        check("where.stage.timerBoxFirst", places.first?.kind == .stage && places.first?.title.contains("timer box") == true)
+        check("where.json", places.first { $0.kind == .lowerThird }?.json["kind"] as? String == "lower_third")
+        // A timer no slide names has no theme, lower third or slide-box places.
+        let unnamed = TimerDef(name: "Unused test", kind: .countdown, duration: 60)
+        check("where.unnamedNone", TimerPlaces.of(unnamed).isEmpty)
+
+        if let p = places.first(where: { $0.kind == .theme && $0.ownerID == lookTheme.id }) { TimerWhereItShows.open(p) }
+        await Task.yield()
+        check("where.link.theme", ui.editTab == .design && design.pick == .themes(lookTheme.id))
+        if let p = places.first(where: { $0.kind == .lowerThird }) { TimerWhereItShows.open(p) }
+        await Task.yield()
+        check("where.link.lowerThird", ui.editTab == .design && design.pick == .lowerThird(lt.id))
+        check("where.link.titles", places.filter { $0.kind == .theme || $0.kind == .lowerThird }.allSatisfy { TimerWhereItShows.linkTitle($0) == "Design" })
+
+        let text = await AssistantTools.run("timer", ["timer": "Walk In", "action": "where"], confirm: { _ in true }).text
+        check("where.connector.all", text.contains("lower_third") && text.contains("Name bar test") && text.contains("Stream words test") && text.contains("Monitor test"))
     }
 }
 #endif

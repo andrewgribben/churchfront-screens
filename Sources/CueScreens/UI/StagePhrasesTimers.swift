@@ -68,7 +68,7 @@ struct TimerWhereItShows: View {
         VStack(alignment: .leading, spacing: 8) {
             Caps("Where it shows")
             if places.isEmpty {
-                Text("Nowhere yet. A stage layout's timer box, or {timer:\(timer.name)} in a slide, message or prop, shows it there.")
+                Text("Nowhere yet. A stage layout's timer box, or {timer:\(timer.name)} in a slide, message or prop, shows it there. Themes, lower thirds and stage slide boxes show it by drawing a slide that names it.")
                     .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
             }
             ForEach(places, id: \.self) { p in
@@ -90,7 +90,9 @@ struct TimerWhereItShows: View {
                 made = "Added to \(TimerPlaces.countdownsName)."
             }
             .help("Add a slide showing this timer to the \(TimerPlaces.countdownsName) presentation")
-            Text((made.map { $0 + " " } ?? "") + "Adds a slide to \(TimerPlaces.countdownsName), an announcement, with this timer in the Announcements theme. It starts nothing: start the timer from Show, a cue or a macro.")
+            Text((made.map { $0 + " " } ?? "") + (TimerPlaces.startsFromSlide(timer)
+                 ? "Adds a slide to \(TimerPlaces.countdownsName), an announcement, with this timer in the Announcements theme. Showing it starts the timer unless it is already running (the slide's Start timer when shown)."
+                 : "Adds a slide to \(TimerPlaces.countdownsName), an announcement, with this timer in the Announcements theme. This timer counts to a time of day, so it runs to its clock and the slide never starts it."))
                 .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
         }
         .onChange(of: timer.id) { _, _ in made = nil }
@@ -100,6 +102,7 @@ struct TimerWhereItShows: View {
         switch p.kind {
         case .stage: "Design"
         case .slide: "Slides"
+        case .theme, .lowerThird: "Design"
         case .message: "Messages"
         case .prop: "Props"
         }
@@ -115,6 +118,8 @@ struct TimerWhereItShows: View {
             ui.editTab = .slides
             ui.presentationID = p.ownerID
             ui.selectedSlideID = p.slideID
+        case .theme: DesignWindow.open(.themes(p.ownerID))
+        case .lowerThird: DesignWindow.open(.lowerThird(p.ownerID))
         case .message: ui.editMessage(p.ownerID)
         case .prop: ui.editProp(p.ownerID, canvas: true)
         }
