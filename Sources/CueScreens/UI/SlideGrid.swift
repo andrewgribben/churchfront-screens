@@ -7,13 +7,19 @@ struct SlideArea: View {
     var body: some View {
         VStack(spacing: 0) {
             content
-            if !ui.editing, ui.presentationID != nil || ui.playlistID != nil { SlideSizeBar() }
+            if ui.showMode, ui.presentationID != nil || ui.playlistID != nil { SlideSizeBar() }
         }
+        .onAppear { if !ui.showMode { ui.selectDefaultEditPresentation() } }
     }
 
     @ViewBuilder private var content: some View {
-        if ui.editing, let id = ui.presentationID, store.presentation(id) != nil {
-            EditorView(presentationID: id).id(id)
+        if !ui.showMode {
+            if let id = ui.presentationID, store.presentation(id) != nil {
+                EditorView(presentationID: id).id(id)
+            } else {
+                EmptyNote(text: "Choose a presentation from the library or a playlist.")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         } else if let plid = ui.playlistID, let pl = store.playlist(plid), inPlaylist(pl) {
             // From a playlist: every item's slides in one scroll.
             PlaylistSlides(playlistID: plid).id(plid)
@@ -230,7 +236,7 @@ struct SlideGrid: View {
                                            // No picking slides up in Show mode, where a click
                                            // that wiggled a few points started a drag and didn't fire.
                                            draggable: !ui.showMode))
-                    .modifier(SlideClick(firesOnPress: ui.showMode) { select(p, ps); if ui.allows(.fireSlides) { trigger(p, ps.index) } })
+                    .modifier(SlideClick(firesOnPress: ui.showMode) { activate(p, ps) })
                     .contextMenu {
                         Button("Copy") { _ = SlideClipboard.copy([ps.slide.id], from: p.id) }
                         // Every change below is "Edit slides" in Show mode.
@@ -243,7 +249,7 @@ struct SlideGrid: View {
                         Button("New slide after…") { if ui.allows(.editSlides) { ui.newSlideAfter = NewSlideRequest(presentationID: p.id, after: ps.slide.id) } }
                         Divider()
                         Button(ps.slide.enabled ? "Disable slide" : "Enable slide") { if ui.allows(.editSlides) { toggleEnabled(p, ps) } }
-                        Button("Edit") { edit(p) }
+                        Button("Edit") { edit(p, slide: ps.slide.id) }
                         Button("Delete slide", role: .destructive) { if ui.allows(.editSlides) { confirmDelete = ps } }
                         if let m = ps.slide.media {
                             Divider()
@@ -265,15 +271,14 @@ struct SlideGrid: View {
     private func cellID(_ ps: PlaySlide) -> String { item.map { "\($0)-\(ps.id)" } ?? ps.id }
 
     /// A click makes this the presentation (and playlist spot) Copy, Paste and Edit work on.
-    private func select(_ p: Presentation, _ ps: PlaySlide) {
-        ui.selectedSlideID = ps.slide.id
-        if item != nil {
-            ui.presentationID = p.id
-            ui.itemIndex = item
-        }
+    func activate(_ p: Presentation, _ ps: PlaySlide) {
+        ui.selectPresentation(p.id, playlist: playlistID, item: item ?? ui.itemIndex, slide: ps.slide.id)
+        if ui.showMode && ui.allows(.fireSlides) { trigger(p, ps.index) }
     }
 
-    private func edit(_ p: Presentation) { ui.editPresentation(p.id, item: item) }
+    func edit(_ p: Presentation, slide: UUID? = nil) {
+        ui.editPresentation(p.id, item: item ?? ui.itemIndex, slide: slide)
+    }
 
     /// The order this playlist item plays in: its own arrangement when it has one.
     private func ordered(_ p: Presentation) -> [PlaySlide] { p.playOrder(shownArrangement(p)) }

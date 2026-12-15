@@ -66,7 +66,7 @@ enum MacKeysSelfTest {
             let window = NSApp.windows.first { $0.title == TestCopy.mainWindowTitle }
             check("operator window uses the application name", window?.title == "Churchfront Screens")
             if let p = store.presentations.first(where: { $0.groups.contains { $0.slides.count >= 2 } }), let window {
-                ui.editing = false
+                ui.mode = .operate
                 ui.presentationID = p.id
                 let g = p.groups.first { $0.slides.count >= 2 }!
                 let count = p.groups.flatMap(\.slides).count
@@ -207,7 +207,7 @@ enum MacKeysSelfTest {
         let songs = store.presentations.filter { !$0.groups.flatMap(\.slides).isEmpty && $0.kind != .announcement }
         if songs.count >= 2 {
             let a = songs[0], b = songs[1]
-            ui.editing = false
+            ui.mode = .operate
             live.perform(.triggerSlide(presentation: a.id, index: 0), source: "test")
             ui.presentationID = b.id
             KeyMap.perform(.showLivePresentation)
@@ -370,7 +370,7 @@ enum MacKeysSelfTest {
         store.update(p)
         let o = p.ordered()
         let starts = o.filter { $0.group.id == gv2.id && $0.slideIndex == 0 }.map(\.index)
-        ui.editing = false
+        ui.mode = .operate
         if let w = NSApp.windows.first(where: { $0.title == TestCopy.mainWindowTitle }), starts.count == 2 {
             w.makeFirstResponder(nil)
             func press(_ c: String, _ code: UInt16) -> Bool {

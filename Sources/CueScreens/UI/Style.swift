@@ -196,7 +196,9 @@ final class UIState {
     }
     var playlistID: UUID? { didSet { Live.shared.focusPlaylistID = playlistID } }
     var itemIndex: Int? { didSet { Live.shared.focusItemIndex = itemIndex } }
-    var editing = false
+    var editing: Bool { mode == .program && editTab == .slides && presentationID != nil }
+    /// Done returns to Show only when the slide editor was opened there directly.
+    var returnToShowAfterSlideEdit = false
     /// Customizing Show mode: every part shows with a badge to change it.
     var customizingShow = false { didSet { if !customizingShow { fitToShowMode() } } }
     /// Edit mode when Customize Show Mode began: Done goes back to it.
@@ -259,6 +261,11 @@ final class UIState {
             UserDefaults.standard.set(mode.rawValue, forKey: "uiMode")
             UserDefaults.standard.set(mode == .operate, forKey: "showMode")
             if mode != .operate { customizingShow = false }
+            if mode == .operate { returnToShowAfterSlideEdit = false }
+            if oldValue == .operate && mode == .program {
+                editTab = .slides
+                selectDefaultEditPresentation()
+            }
             if !Bottom.visible(in: .operate).contains(bottom) { bottom = .media }
             fitToShowMode()
         }
@@ -480,6 +487,7 @@ final class UIState {
             UserDefaults.standard.set(editTab.rawValue, forKey: "editTab")
             guard editTab != oldValue else { return }
             if editTab != .props { propCanvasOpen = false }
+            if editTab != .slides { returnToShowAfterSlideEdit = false }
         }
     }
     /// Edit's tabs in the operator's order, kept between launches. Tabs missing from the saved order (a newer

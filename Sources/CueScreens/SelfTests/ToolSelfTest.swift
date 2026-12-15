@@ -191,7 +191,7 @@ enum ToolSelfTest {
                 try? "no presentation \(name)".write(toFile: log, atomically: true, encoding: .utf8); return
             }
             UIState.shared.presentationID = p.id
-            UIState.shared.editing = true
+            UIState.shared.editPresentation(p.id, item: nil)
             Thread.detachNewThread {
                 var lines: [String] = []
                 for t in 0..<40 {
@@ -355,16 +355,16 @@ enum ToolSelfTest {
                 var r: [String: Any] = [:]
                 for editing in [false, true] {
                     live.perform(.clearAll)
-                    ui.editing = false
+                    ui.mode = .operate
                     ui.presentationID = a.id; ui.playlistID = pl.id; ui.itemIndex = 0
                     live.perform(.triggerPlaylistItem(playlist: pl.id, item: 0, slide: a.ordered().count - 1))
-                    ui.editing = editing
+                    if editing { ui.editPresentation(a.id, item: 0) }
                     live.perform(.next)
                     r[editing ? "while_editing" : "watching_live"] = ["live": store.presentation(live.slide?.presentationID)?.name ?? "-",
                                                                      "center": store.presentation(ui.presentationID)?.name ?? "-", "item": ui.itemIndex ?? -1]
                 }
                 // Looking at another presentation: the center stays put.
-                live.perform(.clearAll); ui.editing = false
+                live.perform(.clearAll); ui.mode = .operate
                 ui.presentationID = a.id; ui.playlistID = pl.id; ui.itemIndex = 0
                 live.perform(.triggerPlaylistItem(playlist: pl.id, item: 0, slide: a.ordered().count - 1))
                 let other = store.presentations.first { $0.id != a.id && $0.id != b.id }!
@@ -372,7 +372,7 @@ enum ToolSelfTest {
                 live.perform(.triggerPlaylistItem(playlist: pl.id, item: 1, slide: 0))
                 r["looking_elsewhere"] = ["live": store.presentation(live.slide?.presentationID)?.name ?? "-", "center": store.presentation(ui.presentationID)?.name ?? "-"]
                 r["a"] = a.name; r["b"] = b.name
-                live.perform(.clearAll); ui.editing = false
+                live.perform(.clearAll); ui.mode = .operate
                 store.editShow { $0.playlists.removeAll { $0.id == pl.id } }
                 out.append(["followtest": r])
             }

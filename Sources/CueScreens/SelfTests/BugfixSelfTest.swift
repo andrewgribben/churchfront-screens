@@ -85,6 +85,7 @@ enum BugfixSelfTest {
             await messageStyles(check)
             await stagePhrasesAndTimerPlaces(check)
             itemEditSwitchesMode(check)
+            await slideEditing(check)
             // A self-test run stays out of the Dock and Command-Tab and never activates over the operator's work.
             check("selftest.hidden.accessory", NSApp.activationPolicy() == .accessory && !NSApp.isActive)
             await recordingControls(check)
@@ -2374,8 +2375,8 @@ enum BugfixSelfTest {
         check("sk.live.verse1Next", live.slide?.index == start(v1, 1))
 
         // Through the key handler on the operator window: letters jump; typing in a text field doesn't.
-        let wasEditing = ui.editing, wasShow = ui.showMode
-        ui.editing = false
+        let wasShow = ui.showMode, wasTab = ui.editTab
+        ui.mode = .operate
         if let w = NSApp.windows.first(where: { $0.title == TestCopy.mainWindowTitle }) {
             func key(_ c: String, _ code: UInt16) -> Bool {
                 let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber,
@@ -2397,7 +2398,7 @@ enum BugfixSelfTest {
         } else {
             check("sk.key.mainWindow", false)
         }
-        ui.editing = wasEditing; ui.showMode = wasShow
+        ui.showMode = wasShow; ui.editTab = wasTab
         live.perform(.clear(.slide), source: "test")
         store.delete(p.id)
     }

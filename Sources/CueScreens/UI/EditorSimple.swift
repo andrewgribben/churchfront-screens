@@ -335,7 +335,6 @@ struct FormatBar: View {
 /// Every slide as a small picture, under its group's name and colour.
 struct SlideThumbRail: View {
     @Binding var presentation: Presentation
-    @Binding var groupID: UUID?
     @Binding var slideID: UUID?
     var theme: Theme
     /// One row along the bottom of the editor.
@@ -354,7 +353,7 @@ struct SlideThumbRail: View {
                             HStack(spacing: 6) {
                                 RoundedRectangle(cornerRadius: 2).fill(g.color.color).frame(width: 8, height: 8)
                                 Text(g.name).font(Signal.sans(11, .semibold)).foregroundStyle(Signal.inkMuted).lineLimit(1)
-                                Button { let s = Slide.text(""); g.slides.append(s); groupID = g.id; slideID = s.id } label: {
+                                Button { let s = Slide.text(""); g.slides.append(s); slideID = s.id } label: {
                                     Image(systemName: "plus").font(.system(size: 9, weight: .bold))
                                 }.buttonStyle(.plain).foregroundStyle(Signal.inkSubtle).help("Add a slide to \(g.name)")
                             }
@@ -363,14 +362,14 @@ struct SlideThumbRail: View {
                                     thumb(s, n: i + 1, on: s.id == slideID)
                                         .frame(height: 76)
                                         .id(s.id)
-                                        .onTapGesture { NSApp.keyWindow?.makeFirstResponder(nil); groupID = g.id; slideID = s.id }
+                                        .onTapGesture { NSApp.keyWindow?.makeFirstResponder(nil); slideID = s.id }
                                         .contextMenu {
-                                            Button("Duplicate slide") { var c = s; c.id = UUID(); g.slides.insert(c, at: i + 1); groupID = g.id; slideID = c.id }
+                                            Button("Duplicate slide") { var c = s; c.id = UUID(); g.slides.insert(c, at: i + 1); slideID = c.id }
                                             Button("Delete slide", role: .destructive) {
                                                 // Stay on a neighbouring slide rather than blanking the editor.
                                                 if s.id == slideID { slideID = i + 1 < g.slides.count ? g.slides[i + 1].id : (i > 0 ? g.slides[i - 1].id : nil) }
                                                 g.slides.remove(at: i)
-                                                if slideID == nil, let ng = presentation.groups.first(where: { !$0.slides.isEmpty }) { groupID = ng.id; slideID = ng.slides[0].id }
+                                                if slideID == nil, let ng = presentation.groups.first(where: { !$0.slides.isEmpty }) { slideID = ng.slides[0].id }
                                             }
                                         }
                                 }
@@ -395,7 +394,7 @@ struct SlideThumbRail: View {
                             RoundedRectangle(cornerRadius: 2).fill(g.color.color).frame(width: 8, height: 8)
                             Text(g.name).font(Signal.sans(11, .semibold)).foregroundStyle(Signal.inkMuted).lineLimit(1)
                             Spacer()
-                            Button { let s = Slide.text(""); g.slides.append(s); groupID = g.id; slideID = s.id } label: {
+                            Button { let s = Slide.text(""); g.slides.append(s); slideID = s.id } label: {
                                 Image(systemName: "plus").font(.system(size: 9, weight: .bold))
                             }.buttonStyle(.plain).foregroundStyle(Signal.inkSubtle).help("Add a slide to \(g.name)")
                         }
@@ -403,14 +402,14 @@ struct SlideThumbRail: View {
                         ForEach(Array(g.slides.enumerated()), id: \.element.id) { i, s in
                             thumb(s, n: i + 1, on: s.id == slideID)
                                 .id(s.id)
-                                .onTapGesture { NSApp.keyWindow?.makeFirstResponder(nil); groupID = g.id; slideID = s.id }
+                                .onTapGesture { NSApp.keyWindow?.makeFirstResponder(nil); slideID = s.id }
                                 .contextMenu {
-                                    Button("Duplicate slide") { var c = s; c.id = UUID(); g.slides.insert(c, at: i + 1); groupID = g.id; slideID = c.id }
+                                    Button("Duplicate slide") { var c = s; c.id = UUID(); g.slides.insert(c, at: i + 1); slideID = c.id }
                                     Button("Delete slide", role: .destructive) {
                                                 // Stay on a neighbouring slide rather than blanking the editor.
                                                 if s.id == slideID { slideID = i + 1 < g.slides.count ? g.slides[i + 1].id : (i > 0 ? g.slides[i - 1].id : nil) }
                                                 g.slides.remove(at: i)
-                                                if slideID == nil, let ng = presentation.groups.first(where: { !$0.slides.isEmpty }) { groupID = ng.id; slideID = ng.slides[0].id }
+                                                if slideID == nil, let ng = presentation.groups.first(where: { !$0.slides.isEmpty }) { slideID = ng.slides[0].id }
                                             }
                                 }
                         }
