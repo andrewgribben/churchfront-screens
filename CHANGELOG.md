@@ -85,6 +85,11 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   named, and in its fonts when this Mac has them. Things already made are left alone, and a library with no brand
   makes everything as before. The connector reads and writes it as the setting brand. Tools/brand/gcc-brand.json
   holds the church's brand guide colours and fonts, ready to put in the library.
+  The Brand page follows Design's inspector layout: a sample that fills the centre, and on the right the main
+  colours, the heading and body fonts (Font and Weight, with the app's own font as the Font menu's first choice and
+  a warning when this Mac lacks the family), and the brand's other colours in a list. One colour from the list is
+  edited at a time (name and colour), with + and − under it, Delete and a right-click Remove, and drag to reorder.
+  The source list's Brand rows are one line each, like the rest of Design's.
 - Import from ProPresenter, in Bible > Versions and in Settings > Library: lists the Bibles ProPresenter has on
   this Mac (its Bibles folders for the user and for the Mac, one entry per file, the newer copy when both have it),
   by name and abbreviation with a checkbox each, marks those already in the library, and imports the ones picked.

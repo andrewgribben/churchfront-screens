@@ -6,7 +6,7 @@ import SwiftUI
 /// CUESCREENS_STEP4SHOTSTEST=<dir> on a throwaway library: draws the operator window off screen on Design's Brand
 /// group (colours and fonts, then the logo), then a new theme, lower third and message style as Design's + makes
 /// them from the brand, and Settings' General page with its link to the logo, and writes each as a PNG. Outputs are
-/// set to none; nothing goes live.
+/// set to none; nothing goes live. CUESCREENS_SHOTSIZE=<w>x<h> draws at another window size (1560x940 otherwise).
 @MainActor
 enum Step4Shots {
     static func runIfAsked() {
@@ -17,7 +17,9 @@ enum Step4Shots {
             try? await Task.sleep(nanoseconds: 3_000_000_000)
             let store = Store.shared, ui = UIState.shared, design = DesignWindow.shared
             store.editShow { s in for i in s.screens.indices { s.screens[i].output = .none } }
-            if let w = NSApp.windows.first(where: { $0.title == TestCopy.mainWindowTitle }) { w.setContentSize(NSSize(width: 1560, height: 940)) }
+            let size = (ProcessInfo.processInfo.environment["CUESCREENS_SHOTSIZE"] ?? "").split(separator: "x").compactMap { Double($0) }
+            let wide = size.count == 2 ? NSSize(width: size[0], height: size[1]) : NSSize(width: 1560, height: 940)
+            if let w = NSApp.windows.first(where: { $0.title == TestCopy.mainWindowTitle }) { w.setContentSize(wide) }
             @MainActor func write(_ w: NSWindow?, _ name: String) {
                 guard let v = w?.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
                 v.cacheDisplay(in: v.bounds, to: rep)

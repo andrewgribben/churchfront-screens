@@ -502,30 +502,23 @@ struct DesignSidebar: View {
             // The church's colours and fonts, which new designs start from, and the logo Clear to logo shows.
             Section {
                 if isOpen(.brand) {
+                    // One line a row, like the sections above; what's set shows on the page, not here.
                     HStack(spacing: 6) {
                         Image(systemName: "paintpalette").foregroundStyle(Signal.inkSubtle)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Colours and fonts")
-                            if !store.show.brand.allColors.isEmpty {
-                                HStack(spacing: 2) {
-                                    ForEach(store.show.brand.allColors.prefix(8)) { c in
-                                        RoundedRectangle(cornerRadius: 2).fill(c.color.color).frame(width: 10, height: 10)
-                                    }
-                                }
-                            } else {
-                                Text("Not set").font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle)
-                            }
-                        }
+                        Text("Colours and fonts").lineLimit(1)
                         Spacer()
+                        if store.show.brand.isEmpty {
+                            Text("Not set").font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle).fixedSize()
+                        }
                     }
                     .tag(DesignWindow.Pick.brand)
                     HStack(spacing: 6) {
                         Image(systemName: "seal").foregroundStyle(Signal.inkSubtle)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Logo")
-                            Text(store.show.logo?.name ?? "None").font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
-                        }
+                        Text("Logo").lineLimit(1)
                         Spacer()
+                        if store.show.logo == nil {
+                            Text("None").font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle).fixedSize()
+                        }
                     }
                     .tag(DesignWindow.Pick.logo)
                 }

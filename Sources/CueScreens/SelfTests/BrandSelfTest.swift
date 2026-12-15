@@ -107,6 +107,14 @@ extension BugfixSelfTest {
         DesignWindow.open(.brand)
         await Task.yield()
         check("brand.open.brand", ui.editTab == .design && design.pick == .brand)
+        // More colours: one colour is edited at a time. The pick falls back to the first, and removing the
+        // picked one hands the pick to its neighbour.
+        let ids = [UUID(), UUID(), UUID()]
+        check("brand.morePick", BrandPage.pick(nil, in: ids) == ids[0] && BrandPage.pick(ids[2], in: ids) == ids[2]
+              && BrandPage.pick(UUID(), in: ids) == ids[0] && BrandPage.pick(nil, in: []) == nil)
+        check("brand.moreRemovePick", BrandPage.pickAfterRemoving(at: 1, rest: [ids[0], ids[2]]) == ids[2]
+              && BrandPage.pickAfterRemoving(at: 2, rest: [ids[0], ids[1]]) == ids[1]
+              && BrandPage.pickAfterRemoving(at: 0, rest: []) == nil)
         check("brand.changeName", ChangeEntry.partName("brand") == "the brand")
         let tool = AssistantTools.definitions.first { $0["name"] as? String == "design_graphic" }?["description"] as? String ?? ""
         check("brand.connector.graphicsDescribed", tool.contains("brand"))

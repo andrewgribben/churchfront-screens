@@ -4,37 +4,59 @@ import SwiftUI
 // graphics start from, and the logo Clear to logo shows.
 
 /// A card in the brand's colours and fonts: a heading, a line of body words and the accent's rule, on the dark.
+/// It is laid out for a 640-point card and scales with the width it is given, so it can fill a column.
 struct BrandSample: View {
     var brand: Brand
 
     var body: some View {
         let dark = brand.dark?.color ?? Color(red: 0.1, green: 0.1, blue: 0.12)
         let light = brand.light?.color ?? .white
-        VStack(alignment: .leading, spacing: 10) {
-            Text("WELCOME").font(BrandPage.font(brand.headingFont ?? brand.bodyFont, size: 14)).tracking(2)
-                .foregroundStyle(brand.accent?.color ?? light.opacity(0.7))
-            Text("Christmas Carol Service").font(BrandPage.font(brand.headingFont ?? brand.bodyFont, size: 30))
-                .foregroundStyle(light).lineLimit(1).minimumScaleFactor(0.4)
-            Rectangle().fill(brand.accent?.color ?? light.opacity(0.4)).frame(width: 64, height: 4)
-            Text("Sunday at 6pm. Everyone welcome.").font(BrandPage.font(brand.bodyFont ?? brand.headingFont, size: 17))
-                .foregroundStyle(light.opacity(0.9)).lineLimit(2).minimumScaleFactor(0.5)
+        GeometryReader { g in
+            let k = max(0.5, g.size.width / 640)
+            VStack(alignment: .leading, spacing: 10 * k) {
+                Spacer(minLength: 0)
+                Text("WELCOME").font(BrandPage.font(brand.headingFont ?? brand.bodyFont, size: 14 * k)).tracking(2 * k)
+                    .foregroundStyle(brand.accent?.color ?? light.opacity(0.7))
+                Text("Christmas Carol Service").font(BrandPage.font(brand.headingFont ?? brand.bodyFont, size: 34 * k))
+                    .foregroundStyle(light).lineLimit(1).minimumScaleFactor(0.4)
+                Rectangle().fill(brand.accent?.color ?? light.opacity(0.4)).frame(width: 64 * k, height: 4 * k)
+                Text("Sunday at 6pm. Everyone welcome.").font(BrandPage.font(brand.bodyFont ?? brand.headingFont, size: 18 * k))
+                    .foregroundStyle(light.opacity(0.9)).lineLimit(2).minimumScaleFactor(0.5)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 44 * k)
+            .frame(width: g.size.width, height: g.size.height, alignment: .leading)
         }
-        .padding(28)
-        .frame(maxWidth: .infinity, alignment: .leading)
         .aspectRatio(16 / 9, contentMode: .fit)
         .background(dark)
         .clipShape(RoundedRectangle(cornerRadius: 4))
         .overlay(RoundedRectangle(cornerRadius: 4).stroke(Signal.line))
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Sample in the brand's colours and fonts")
     }
 }
 
-/// Design › Brand › Colours and fonts.
+/// Design › Brand › Colours and fonts. The centre shows a sample in the brand; the inspector edits it, with the
+/// brand's other colours in a list where one is picked and edited at a time.
 struct BrandPage: View {
     var store = Store.shared
     @Environment(\.columnWidths) private var columns
+    @State private var picked: BrandColor.ID?
 
     private var brand: Binding<Brand> { store.showBinding.brand }
+    /// The colour the More colours list has picked: the first one until another is picked.
+    private var pickedID: BrandColor.ID? { Self.pick(picked, in: store.show.brand.swatches.map(\.id)) }
+
+    /// The colour a list shows picked: the one asked for while it exists, else the first.
+    static func pick(_ wanted: BrandColor.ID?, in ids: [BrandColor.ID]) -> BrandColor.ID? {
+        if let wanted, ids.contains(wanted) { return wanted }
+        return ids.first
+    }
+
+    /// The pick after the colour at `index` was removed from a list that now holds `rest`: its neighbour.
+    static func pickAfterRemoving(at index: Int, rest: [BrandColor.ID]) -> BrandColor.ID? {
+        rest.isEmpty ? nil : rest[min(index, rest.count - 1)]
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -42,43 +64,23 @@ struct BrandPage: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Brand").font(Signal.sans(12, .semibold)).foregroundStyle(Signal.accent)
                     Text("Colours and fonts").font(Signal.sans(20, .bold))
-                    Text("New themes, lower thirds and message styles start from these, and so do the graphics Claude draws when no palette is named. Changing them leaves what is already made alone.")
-                        .font(Signal.bodySm).foregroundStyle(Signal.inkMuted).fixedSize(horizontal: false, vertical: true)
                 }
-                BrandSample(brand: store.show.brand).frame(maxWidth: 640).frame(maxWidth: .infinity, alignment: .leading)
-                if !store.show.brand.allColors.isEmpty {
-                    Caps("Every colour")
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 8)], alignment: .leading, spacing: 8) {
-                        ForEach(store.show.brand.allColors) { c in
-                            VStack(alignment: .leading, spacing: 3) {
-                                RoundedRectangle(cornerRadius: 4).fill(c.color.color).frame(height: 34)
-                                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(Signal.line))
-                                Text(c.name).font(Signal.sans(11, .semibold)).lineLimit(1)
-                                Text(c.color.hexString).font(Signal.mono(10)).foregroundStyle(Signal.inkSubtle)
-                            }
-                            .help("\(c.name) \(c.color.hexString)")
-                        }
-                    }
-                }
+                BrandSample(brand: store.show.brand).frame(maxWidth: 960)
                 Spacer(minLength: 0)
             }
             .padding(18)
-            .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             Hairline(vertical: true)
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Caps("Main colours")
-                        colorRow("Accent", "Edges, rules and highlights", brand.accent)
-                        colorRow("Dark", "Backgrounds and bars", brand.dark)
-                        colorRow("Light", "Words", brand.light)
+                    group("Main colours") {
+                        colorRow("Accent", brand.accent, start: .refresh)
+                        colorRow("Dark", brand.dark, start: .midnight)
+                        colorRow("Light", brand.light, start: .white)
                     }
-                    VStack(alignment: .leading, spacing: 8) {
-                        Caps("Fonts")
-                        fontRow("Headings", "Titles and a lower third's first line", brand.headingFont)
-                        fontRow("Body", "Lyrics, scripture, messages and second lines", brand.bodyFont)
-                    }
-                    swatches
+                    group("Heading font") { fontRows("Heading", brand.headingFont, weight: 800) }
+                    group("Body font") { fontRows("Body", brand.bodyFont, weight: 500) }
+                    moreColours
                 }
                 .padding(16)
             }
@@ -87,74 +89,148 @@ struct BrandPage: View {
         }
     }
 
-    private func colorRow(_ title: String, _ what: String, _ c: Binding<RGBA?>) -> some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(Signal.sans(12, .semibold))
-                Text(what).font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle)
-            }
-            Spacer()
-            if let v = c.wrappedValue {
-                Text(v.hexString).font(Signal.mono(11)).foregroundStyle(Signal.inkMuted)
-                ColorPicker(title, selection: Binding(get: { v.color }, set: { c.wrappedValue = RGBA($0) }), supportsOpacity: false).labelsHidden()
-                Button { c.wrappedValue = nil } label: { Image(systemName: "xmark.circle") }.buttonStyle(.plain)
-                    .foregroundStyle(Signal.inkSubtle).help("No \(title.lowercased()) colour: new things keep the app's own")
-            } else {
-                PillButton(title: "Set") { c.wrappedValue = title == "Light" ? .white : title == "Dark" ? .midnight : .refresh }
-                    .help("Give the brand a \(title.lowercased()) colour")
+    /// An inspector group: a heading over label-and-control rows whose labels line up.
+    private func group(_ title: String, @ViewBuilder rows: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Caps(title)
+            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) { rows() }
+        }
+    }
+
+    private func label(_ s: String) -> some View {
+        Text(s).foregroundStyle(Signal.inkMuted).gridColumnAlignment(.leading)
+    }
+
+    private func colorRow(_ title: String, _ c: Binding<RGBA?>, start: RGBA) -> some View {
+        GridRow {
+            label(title)
+            HStack(spacing: 8) {
+                if let v = c.wrappedValue {
+                    ColorPicker(title, selection: Binding(get: { v.color }, set: { c.wrappedValue = RGBA($0) }), supportsOpacity: false)
+                        .labelsHidden()
+                    Text(v.hexString).font(Signal.mono(11)).foregroundStyle(Signal.inkMuted).textSelection(.enabled)
+                    Spacer(minLength: 0)
+                    Button { c.wrappedValue = nil } label: { Image(systemName: "xmark.circle") }.buttonStyle(.plain)
+                        .foregroundStyle(Signal.inkSubtle)
+                        .help("No \(title.lowercased()) colour: new things keep the app's own")
+                        .accessibilityLabel("Remove the \(title.lowercased()) colour")
+                } else {
+                    PillButton(title: "Set") { c.wrappedValue = start }.help("Give the brand a \(title.lowercased()) colour")
+                    Spacer(minLength: 0)
+                }
             }
         }
     }
 
-    private func fontRow(_ title: String, _ what: String, _ f: Binding<BrandFont?>) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(Signal.sans(12, .semibold))
-                    Text(what).font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle)
-                }
-                Spacer()
-                if f.wrappedValue != nil {
-                    Button { f.wrappedValue = nil } label: { Image(systemName: "xmark.circle") }.buttonStyle(.plain)
-                        .foregroundStyle(Signal.inkSubtle).help("No \(title.lowercased()) font: new things keep the app's own")
+    /// Font and Weight rows. The Font menu's first choice, the app's own, clears the brand font.
+    @ViewBuilder private func fontRows(_ title: String, _ f: Binding<BrandFont?>, weight: Int) -> some View {
+        let family = f.wrappedValue?.family ?? ""
+        GridRow {
+            label("Font")
+            Picker("\(title) font", selection: Binding(get: { family }, set: { new in
+                if new.isEmpty { f.wrappedValue = nil }
+                else if f.wrappedValue == nil { f.wrappedValue = BrandFont(family: new, weight: weight) }
+                else { f.wrappedValue?.family = new }
+            })) {
+                Text("The app's own").tag("")
+                Divider()
+                ForEach(family.isEmpty ? TextStyleEditor.families : TextStyleEditor.choices(for: family), id: \.self) {
+                    Text(TextStyleEditor.label($0)).tag($0)
                 }
             }
-            if let v = f.wrappedValue {
-                Picker("Font", selection: Binding(get: { v.family }, set: { f.wrappedValue?.family = $0 })) {
-                    ForEach(TextStyleEditor.choices(for: v.family), id: \.self) { Text(TextStyleEditor.label($0)).tag($0) }
-                }
-                Picker("Weight", selection: Binding(get: { v.weight }, set: { f.wrappedValue?.weight = $0 })) {
+            .labelsHidden()
+        }
+        if let v = f.wrappedValue {
+            GridRow {
+                label("Weight")
+                Picker("\(title) weight", selection: Binding(get: { v.weight }, set: { f.wrappedValue?.weight = $0 })) {
                     ForEach([100, 200, 300, 400, 500, 600, 700, 800, 900], id: \.self) { Text(ThemeTextInspector.weightName($0)).tag($0) }
                 }
-                Text("The quick brown fox").font(Self.font(v, size: 18)).lineLimit(1)
-                if !v.installed {
-                    Text("\(v.family) isn't on this Mac, so things made here use the app's font until it is installed.")
-                        .font(Signal.sans(10)).foregroundStyle(Signal.warning).fixedSize(horizontal: false, vertical: true)
+                .labelsHidden()
+            }
+            if !v.installed {
+                GridRow {
+                    Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                    Label("Not on this Mac. The app's font is used until it's installed.", systemImage: "exclamationmark.triangle.fill")
+                        .font(Signal.sans(11)).foregroundStyle(Signal.warning).fixedSize(horizontal: false, vertical: true)
                 }
-            } else {
-                PillButton(title: "Choose a font") { f.wrappedValue = BrandFont(family: TextStyleEditor.defaultFamily, weight: title == "Headings" ? 800 : 500) }
             }
         }
     }
 
-    private var swatches: some View {
-        VStack(alignment: .leading, spacing: 8) {
+    /// The brand's other colours: a list to pick one from, + and − under it, and the picked one's name and colour.
+    private var moreColours: some View {
+        let swatches = store.show.brand.swatches
+        return VStack(alignment: .leading, spacing: 8) {
             Caps("More colours")
-            Text("The brand's other colours, by name, for picking in themes, lower thirds and styles.")
-                .font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
-            ForEach(brand.swatches) { $s in
-                HStack(spacing: 6) {
-                    ColorPicker(s.name, selection: Binding(get: { s.color.color }, set: { s.color = RGBA($0) }), supportsOpacity: false).labelsHidden()
-                    TextField("Name", text: $s.name).textFieldStyle(.roundedBorder)
-                    Text(s.color.hexString).font(Signal.mono(10)).foregroundStyle(Signal.inkSubtle)
-                    Button { store.editShow { $0.brand.swatches.removeAll { $0.id == s.id } } } label: { Image(systemName: "minus.circle") }
-                        .buttonStyle(.plain).foregroundStyle(Signal.inkSubtle).help("Remove \(s.name)")
+            VStack(spacing: 0) {
+                List(selection: Binding(get: { pickedID }, set: { picked = $0 })) {
+                    ForEach(swatches) { s in
+                        HStack(spacing: 8) {
+                            RoundedRectangle(cornerRadius: 3).fill(s.color.color).frame(width: 14, height: 14)
+                                .overlay(RoundedRectangle(cornerRadius: 3).stroke(Signal.line))
+                            Text(s.name).lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text(s.color.hexString).font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle)
+                        }
+                        .tag(s.id)
+                        .accessibilityElement(children: .combine)
+                        .contextMenu {
+                            Button("Remove \(s.name)", role: .destructive) { remove(s.id) }
+                        }
+                    }
+                    .onMove { from, to in store.editShow { $0.brand.swatches.move(fromOffsets: from, toOffset: to) } }
                 }
+                .listStyle(.bordered(alternatesRowBackgrounds: false))
+                .onDeleteCommand { remove() }
+                .frame(height: 188)
+                .overlay { if swatches.isEmpty { Text("None").foregroundStyle(Signal.inkSubtle) } }
+                HStack(spacing: 0) {
+                    Button { add() } label: { Image(systemName: "plus").frame(width: 24, height: 20) }
+                        .help("Add a colour").accessibilityLabel("Add a colour")
+                    Divider().frame(height: 14)
+                    Button { remove() } label: { Image(systemName: "minus").frame(width: 24, height: 20) }
+                        .disabled(pickedID == nil)
+                        .help("Remove the picked colour").accessibilityLabel("Remove the picked colour")
+                    Spacer()
+                }
+                .buttonStyle(.borderless)
+                .padding(.top, 4)
             }
-            PillButton(title: "Add a colour") {
-                store.editShow { $0.brand.swatches.append(BrandColor(name: "Colour \($0.brand.swatches.count + 1)", color: .grey)) }
+            if let id = pickedID, let i = swatches.firstIndex(where: { $0.id == id }) {
+                let s = brand.swatches[i]
+                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
+                    GridRow {
+                        label("Name")
+                        TextField("Name", text: s.name).textFieldStyle(.roundedBorder).labelsHidden()
+                    }
+                    GridRow {
+                        label("Colour")
+                        HStack(spacing: 8) {
+                            ColorPicker(s.wrappedValue.name, selection: Binding(get: { s.wrappedValue.color.color }, set: { s.wrappedValue.color = RGBA($0) }),
+                                        supportsOpacity: false).labelsHidden()
+                            Text(s.wrappedValue.color.hexString).font(Signal.mono(11)).foregroundStyle(Signal.inkMuted).textSelection(.enabled)
+                        }
+                    }
+                }
+                .padding(.top, 4)
             }
         }
+    }
+
+    private func add() {
+        let c = BrandColor(name: "Colour \(store.show.brand.swatches.count + 1)", color: .grey)
+        store.editShow { $0.brand.swatches.append(c) }
+        picked = c.id
+    }
+
+    private func remove(_ which: BrandColor.ID? = nil) {
+        guard let id = which ?? pickedID, let i = store.show.brand.swatches.firstIndex(where: { $0.id == id }) else { return }
+        let wasPicked = id == pickedID
+        store.editShow { $0.brand.swatches.remove(at: i) }
+        // Removing the picked colour hands the pick to its neighbour, so − can be pressed again.
+        guard wasPicked else { return }
+        picked = Self.pickAfterRemoving(at: i, rest: store.show.brand.swatches.map(\.id))
     }
 
     /// A SwiftUI font for a brand font, falling back to the system font when the family isn't installed.
@@ -173,8 +249,6 @@ struct LogoPage: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Brand").font(Signal.sans(12, .semibold)).foregroundStyle(Signal.accent)
                 Text("Logo").font(Signal.sans(20, .bold))
-                Text("Clear to logo (F12, or a macro) clears the words and shows this on the media layer of every screen whose look shows media.")
-                    .font(Signal.bodySm).foregroundStyle(Signal.inkMuted).fixedSize(horizontal: false, vertical: true)
             }
             if let logo = store.show.logo {
                 Group {
@@ -190,21 +264,20 @@ struct LogoPage: View {
                 .clipShape(RoundedRectangle(cornerRadius: 4))
                 .overlay(RoundedRectangle(cornerRadius: 4).stroke(Signal.line))
                 Text(logo.name).font(Signal.sans(13, .semibold))
-                Text(logo.path).font(Signal.mono(10)).foregroundStyle(Signal.inkSubtle).lineLimit(2).textSelection(.enabled)
+                Text(logo.path).font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle).lineLimit(1).truncationMode(.middle)
+                    .textSelection(.enabled).help(logo.path)
             } else {
-                Text("No logo yet. Clear to logo clears to black until one is chosen.").foregroundStyle(Signal.inkMuted)
+                Text("No logo").foregroundStyle(Signal.inkMuted)
             }
             HStack(spacing: 8) {
                 PillButton(title: store.show.logo == nil ? "Choose…" : "Change…") {
                     if let p = pickFile(), let m = MediaRef.from(url: URL(fileURLWithPath: p)) { store.editShow { $0.logo = m } }
                 }
-                .help("A picture or video for Clear to logo")
+                .help("A picture or video for Clear to logo (F12). A picture in the media bin can also be made the logo from its right-click menu.")
                 if store.show.logo != nil {
                     PillButton(title: "Remove") { store.editShow { $0.logo = nil } }.help("No logo: Clear to logo clears to black")
                 }
             }
-            Text("A picture in the media bin can also be made the logo from its right-click menu, Use as logo.")
-                .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
             Spacer()
         }
         .padding(18)
