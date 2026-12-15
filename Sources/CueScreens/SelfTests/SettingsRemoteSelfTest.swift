@@ -160,9 +160,12 @@ extension BugfixSelfTest {
         live.focusPlaylistID = playlist.id
 
         // Every example on the Help page is a command the app takes.
+        // The examples run, so the Design sidebar's folds they change are put back after.
+        let folds = UserDefaults.standard.string(forKey: DesignSection.foldedKey)
         var unknown: [String] = []
         for s in RemoteCommands.text { for e in s.entries { for x in e.examples where CommandParser.parse(x).isEmpty { unknown.append(x) } } }
         await settled()
+        UserDefaults.standard.set(folds, forKey: DesignSection.foldedKey)
         check("remote.reference.everyExampleParses", unknown.isEmpty)
         if !unknown.isEmpty { Live.shared.log("Remote reference examples not understood: " + unknown.joined(separator: ", ")) }
         check("remote.reference.covered", RemoteCommands.text.flatMap(\.entries).count >= 35 && RemoteCommands.presentationAPI.count >= 20)

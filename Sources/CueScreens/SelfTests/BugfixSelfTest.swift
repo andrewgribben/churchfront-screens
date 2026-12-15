@@ -78,6 +78,7 @@ enum BugfixSelfTest {
             await oneTransitionsControl(check)
             await streamPanel(check)
             await redesignAuditFixes(check)
+            await designSidebarFolds(check)
             await layoutGrammar(check)
             await sharedRightColumn(check)
             itemEditSwitchesMode(check)

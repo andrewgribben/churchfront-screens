@@ -20,6 +20,13 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 - The macro icon menu (Edit, Macros) starts with Default (bolt), so a chosen icon can be taken back.
 
 ### Fixed
+- A folded section of Edit, Design's sidebar can be opened again. Each section (Looks, Themes, Stage layouts, Lower
+  thirds, Props, Canvases, Show) has a chevron that is always shown, and a click on the chevron or the title folds or
+  opens it. The system's own sidebar folding is off: its chevron showed only on hover, under the section's + button,
+  so a folded section had no way back. Which sections are folded is kept between launches under a new setting, so
+  every section starts open, including ones folded before. A + opens its section, so what it makes is in view. The
+  Lower thirds + no longer shows a menu arrow that looked like a second chevron. Remotes and the connector's live
+  tool fold and open them too (view design <section> [open|fold|toggle]); get_now's view lists the folded ones.
 - Show mode's Record gate works again. It covers the GO LIVE button and the Stream panel: open (standard), locked (the
   button carries a lock and still opens the panel to watch, with a line saying so and its buttons off) or hidden (no
   GO LIVE in Show mode, it keeps its place, and View, Stream beeps; a panel left open shows again in Edit). Customize

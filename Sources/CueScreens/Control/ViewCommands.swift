@@ -5,6 +5,7 @@ import Foundation
 /// can show, hide or open from a menu can be driven without the mouse.
 ///
 ///     view monitors|service|playlists|media|audio|mixer [on|off|toggle]   (no state toggles, as the menu does)
+///     view design <section> [open|fold|toggle] (a Design sidebar section: looks, themes, stage layouts, ...)
 ///     customize show [done]                    (View > Customize Show Mode, and Done)
 ///     screens identify | screens reopen        (Screens > Identify Displays, Reopen Output Windows)
 ///     key <command>                            (any command in Settings, Shortcuts, by its name: key monitors)
@@ -64,6 +65,7 @@ enum ViewCommands {
         var d: [String: Any] = [:]
         for p in Part.allCases { d[p.rawValue] = isOn(p) }
         d["customizing_show"] = UIState.shared.customizingShow
+        d["design_folded"] = DesignSection.allCases.filter { !DesignSection.isOpen($0) }.map(\.rawValue)
         return d
     }
 
@@ -71,8 +73,8 @@ enum ViewCommands {
     static func state(_ w: String) -> Bool?? {
         switch w {
         case "", "toggle": return .some(nil)
-        case "on", "show", "open", "1", "true", "yes": return .some(true)
-        case "off", "hide", "close", "0", "false", "no": return .some(false)
+        case "on", "show", "open", "expand", "1", "true", "yes": return .some(true)
+        case "off", "hide", "close", "fold", "collapse", "0", "false", "no": return .some(false)
         default: return nil
         }
     }
@@ -80,6 +82,7 @@ enum ViewCommands {
     /// What a line asks for.
     enum Op: Equatable {
         case view(Part, Bool?)          // nil toggles
+        case designSection(DesignSection, Bool?)   // true opens, nil toggles
         case customize(Bool)            // true starts, false is Done
         case identify, reopen
         case key(KeyMap.Command)
@@ -97,6 +100,11 @@ enum ViewCommands {
             // The part is every word but a last on/off/toggle, so two-word names ("media browser") work.
             var name = lower, s: Bool? = nil
             if let last = words.last, words.count > 1, let st = state(last) { s = st; name = words.dropLast().joined(separator: " ") }
+            // view design <section> [open|fold|toggle]: a Design sidebar section, as its header's chevron does.
+            if name.hasPrefix("design ") {
+                let section = String(name.dropFirst("design ".count)).trimmingCharacters(in: .whitespaces)
+                return .some(DesignSection.named(section).map { .designSection($0, s) })
+            }
             return .some(Part.named(name).map { .view($0, s) })
         case "customize", "customise":
             // customize show [mode] [done]
@@ -130,6 +138,7 @@ enum ViewCommands {
         let ui = UIState.shared
         switch op {
         case .view(let p, let on): set(p, on)
+        case .designSection(let section, let open): DesignSection.set(section, open: open)
         case .customize(true): ui.customizeShowMode()
         case .customize(false): if ui.customizingShow { ui.finishCustomizing() }
         case .identify: OutputWindows.shared.identify()

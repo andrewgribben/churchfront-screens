@@ -234,182 +234,255 @@ struct DesignView: View {
 
 // MARK: - The source list
 
+/// The Design sidebar's sections, each folded or open by the chevron in its header. Which are folded is kept
+/// between launches under its own key; the system's own sidebar folding is turned off, because its chevron shows
+/// only on hover and sits under the header's + button, so a folded section could not be found again.
+enum DesignSection: String, CaseIterable {
+    case looks, themes, stage, lowerThirds, props, canvases, show
+
+    var title: String {
+        switch self {
+        case .looks: "Looks"
+        case .themes: "Themes"
+        case .stage: "Stage layouts"
+        case .lowerThirds: "Lower thirds"
+        case .props: "Props"
+        case .canvases: "Canvases"
+        case .show: "Show"
+        }
+    }
+
+    /// The folded sections' names, one per line. A new key: nothing folded before this was kept by the app, so every
+    /// section starts open.
+    static let foldedKey = "designSidebarFolded"
+
+    /// A section by its name or title, singular too ("theme", "stage layouts", "lower third").
+    static func named(_ w: String) -> DesignSection? {
+        let k = w.lowercased().replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "-", with: "")
+        return allCases.first { s in
+            let t = s.title.lowercased().replacingOccurrences(of: " ", with: "")
+            return [s.rawValue.lowercased(), t].contains(k) || [k + "s", k + "es"].contains(t)
+        } ?? (["stagelayout", "stages"].contains(k) ? .stage : ["transitions", "transition"].contains(k) ? .show : nil)
+    }
+
+    static func folded(_ raw: String) -> Set<DesignSection> {
+        Set(raw.split(separator: "\n").compactMap { DesignSection(rawValue: String($0)) })
+    }
+    static func raw(_ folded: Set<DesignSection>) -> String { folded.map(\.rawValue).sorted().joined(separator: "\n") }
+
+    static var folded: Set<DesignSection> { folded(UserDefaults.standard.string(forKey: foldedKey) ?? "") }
+    static func isOpen(_ s: DesignSection) -> Bool { !folded.contains(s) }
+
+    /// Opens (true), folds (false) or flips (nil) a section, as its chevron does.
+    static func set(_ s: DesignSection, open: Bool?) {
+        var f = folded
+        if open ?? f.contains(s) { f.remove(s) } else { f.insert(s) }
+        UserDefaults.standard.set(raw(f), forKey: foldedKey)
+    }
+}
+
 struct DesignSidebar: View {
     @Bindable var design = DesignWindow.shared
     var store = Store.shared
     var live = Live.shared
     @State private var deleting: DesignWindow.Pick?
+    @AppStorage(DesignSection.foldedKey) private var foldedRaw = ""
+    private func isOpen(_ s: DesignSection) -> Bool { !DesignSection.folded(foldedRaw).contains(s) }
 
     var body: some View {
         List(selection: Binding<DesignWindow.Pick?>(get: { design.pick }, set: { if let p = $0 { design.pick = p } })) {
             Section {
-                ForEach(store.show.looks) { l in
-                    HStack(spacing: 6) {
-                        Image(systemName: "rectangle.3.group").foregroundStyle(Signal.inkSubtle)
-                        Text(l.name).lineLimit(2).layoutPriority(1).help(l.name)
-                        Spacer()
-                        if l.id == store.currentLook.id {
-                            HStack(spacing: 4) {
-                                Circle().fill(Signal.program).frame(width: 6, height: 6)
-                                Text("On air").font(Signal.sans(11, .semibold)).foregroundStyle(Signal.program)
-                            }
-                            .fixedSize()
-                        }
-                    }
-                    .tag(DesignWindow.Pick.look(l.id))
-                    .contextMenu {
-                        Button("Make live") { live.perform(.setLook(l.id)) }
-                        Button("Duplicate") { duplicateLook(l) }
-                        Divider()
-                        Button("Delete…", role: .destructive) { deleting = .look(l.id) }
-                    }
-                }
-                .onMove { from, to in store.editShow { s in s.looks.move(fromOffsets: from, toOffset: to) } }
-            } header: { header("Looks") { addLook() } }
-
-            Section {
-                ForEach(store.show.themes) { t in
-                    HStack(spacing: 6) {
-                        Image(systemName: "textformat").foregroundStyle(Signal.inkSubtle)
-                        // The types a theme is for sit under its name, so neither cuts the other off.
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(t.name).lineLimit(2).help(t.name)
-                            if !typesUsing(t).isEmpty {
-                                Text(typesUsing(t)).font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
+                if isOpen(.looks) {
+                    ForEach(store.show.looks) { l in
+                        HStack(spacing: 6) {
+                            Image(systemName: "rectangle.3.group").foregroundStyle(Signal.inkSubtle)
+                            Text(l.name).lineLimit(2).layoutPriority(1).help(l.name)
+                            Spacer()
+                            if l.id == store.currentLook.id {
+                                HStack(spacing: 4) {
+                                    Circle().fill(Signal.program).frame(width: 6, height: 6)
+                                    Text("On air").font(Signal.sans(11, .semibold)).foregroundStyle(Signal.program)
+                                }
+                                .fixedSize()
                             }
                         }
-                        Spacer()
+                        .tag(DesignWindow.Pick.look(l.id))
+                        .contextMenu {
+                            Button("Make live") { live.perform(.setLook(l.id)) }
+                            Button("Duplicate") { duplicateLook(l) }
+                            Divider()
+                            Button("Delete…", role: .destructive) { deleting = .look(l.id) }
+                        }
                     }
-                    .tag(DesignWindow.Pick.themes(t.id))
-                    .draggable(ThemeDrag.prefix + t.id.uuidString)
-                    .contextMenu {
-                        Menu("Use for") {
-                            ForEach(PresentationKind.allCases, id: \.self) { k in
-                                Button(k.plural) { store.setTypeTheme(k, t.id) }
+                    .onMove { from, to in store.editShow { s in s.looks.move(fromOffsets: from, toOffset: to) } }
+                }
+            } header: { header(.looks) { addLook() } }
+            .collapsible(false)
+
+            Section {
+                if isOpen(.themes) {
+                    ForEach(store.show.themes) { t in
+                        HStack(spacing: 6) {
+                            Image(systemName: "textformat").foregroundStyle(Signal.inkSubtle)
+                            // The types a theme is for sit under its name, so neither cuts the other off.
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(t.name).lineLimit(2).help(t.name)
+                                if !typesUsing(t).isEmpty {
+                                    Text(typesUsing(t)).font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
+                                }
+                            }
+                            Spacer()
+                        }
+                        .tag(DesignWindow.Pick.themes(t.id))
+                        .draggable(ThemeDrag.prefix + t.id.uuidString)
+                        .contextMenu {
+                            Menu("Use for") {
+                                ForEach(PresentationKind.allCases, id: \.self) { k in
+                                    Button(k.plural) { store.setTypeTheme(k, t.id) }
+                                }
+                            }
+                            Button("Duplicate") { duplicateTheme(t) }
+                            Divider()
+                            Button("Delete…", role: .destructive) { deleting = .themes(t.id) }
+                        }
+                    }
+                    .onMove { from, to in store.editShow { s in s.themes.move(fromOffsets: from, toOffset: to) } }
+                }
+            } header: { header(.themes) { addTheme() } }
+            .collapsible(false)
+
+            Section {
+                if isOpen(.stage) {
+                    ForEach(store.show.stageLayouts) { l in
+                        HStack(spacing: 6) {
+                            Image(systemName: "music.mic").foregroundStyle(Signal.inkSubtle)
+                            Text(l.name).lineLimit(2).layoutPriority(1).help(l.name)
+                            Spacer()
+                            if store.show.screens.contains(where: { $0.role == .stage && store.stageLayoutID(for: $0) == l.id }) {
+                                Badge(text: "On stage", tone: .success).fixedSize()
                             }
                         }
-                        Button("Duplicate") { duplicateTheme(t) }
-                        Divider()
-                        Button("Delete…", role: .destructive) { deleting = .themes(t.id) }
-                    }
-                }
-                .onMove { from, to in store.editShow { s in s.themes.move(fromOffsets: from, toOffset: to) } }
-            } header: { header("Themes") { addTheme() } }
-
-            Section {
-                ForEach(store.show.stageLayouts) { l in
-                    HStack(spacing: 6) {
-                        Image(systemName: "music.mic").foregroundStyle(Signal.inkSubtle)
-                        Text(l.name).lineLimit(2).layoutPriority(1).help(l.name)
-                        Spacer()
-                        if store.show.screens.contains(where: { $0.role == .stage && store.stageLayoutID(for: $0) == l.id }) {
-                            Badge(text: "On stage", tone: .success).fixedSize()
+                        .tag(DesignWindow.Pick.stage(l.id))
+                        // Drag onto a slide in the main window: the slide puts this layout up.
+                        .slideCommand(SlideCommand(title: "Stage \(l.name)", actions: [.setStageLayout(screen: nil, layout: l.id)]))
+                        .contextMenu {
+                            Button("Show on stage now") { live.perform(.setStageLayout(screen: nil, layout: l.id)) }
+                            Button("Duplicate") { duplicateStage(l) }
+                            Divider()
+                            Button("Delete…", role: .destructive) { deleting = .stage(l.id) }
                         }
                     }
-                    .tag(DesignWindow.Pick.stage(l.id))
-                    // Drag onto a slide in the main window: the slide puts this layout up.
-                    .slideCommand(SlideCommand(title: "Stage \(l.name)", actions: [.setStageLayout(screen: nil, layout: l.id)]))
-                    .contextMenu {
-                        Button("Show on stage now") { live.perform(.setStageLayout(screen: nil, layout: l.id)) }
-                        Button("Duplicate") { duplicateStage(l) }
-                        Divider()
-                        Button("Delete…", role: .destructive) { deleting = .stage(l.id) }
-                    }
+                    .onMove { from, to in store.editShow { s in s.stageLayouts.move(fromOffsets: from, toOffset: to) } }
                 }
-                .onMove { from, to in store.editShow { s in s.stageLayouts.move(fromOffsets: from, toOffset: to) } }
-            } header: { header("Stage layouts") { addStage() } }
+            } header: { header(.stage) { addStage() } }
+            .collapsible(false)
 
             Section {
-                ForEach(store.show.lowerThirds) { l in
-                    HStack(spacing: 6) {
-                        Image(systemName: "rectangle.bottomthird.inset.filled").foregroundStyle(Signal.inkSubtle)
-                        Text(l.name).lineLimit(2).layoutPriority(1).help(l.name)
-                        Spacer()
-                        if store.show.looks.contains(where: { $0.screens.values.contains { $0.lowerThirdID == l.id } }) {
-                            Badge(text: "In a look", tone: .success).fixedSize()
+                if isOpen(.lowerThirds) {
+                    ForEach(store.show.lowerThirds) { l in
+                        HStack(spacing: 6) {
+                            Image(systemName: "rectangle.bottomthird.inset.filled").foregroundStyle(Signal.inkSubtle)
+                            Text(l.name).lineLimit(2).layoutPriority(1).help(l.name)
+                            Spacer()
+                            if store.show.looks.contains(where: { $0.screens.values.contains { $0.lowerThirdID == l.id } }) {
+                                Badge(text: "In a look", tone: .success).fixedSize()
+                            }
+                        }
+                        .tag(DesignWindow.Pick.lowerThird(l.id))
+                        .contextMenu {
+                            Button("Duplicate") { var c = l; c.id = UUID(); c.name += " copy"; store.editShow { $0.lowerThirds.append(c) }; design.pick = .lowerThird(c.id) }
+                            Divider()
+                            Button("Delete…", role: .destructive) { deleting = .lowerThird(l.id) }
                         }
                     }
-                    .tag(DesignWindow.Pick.lowerThird(l.id))
-                    .contextMenu {
-                        Button("Duplicate") { var c = l; c.id = UUID(); c.name += " copy"; store.editShow { $0.lowerThirds.append(c) }; design.pick = .lowerThird(c.id) }
-                        Divider()
-                        Button("Delete…", role: .destructive) { deleting = .lowerThird(l.id) }
-                    }
+                    .onMove { from, to in store.editShow { s in s.lowerThirds.move(fromOffsets: from, toOffset: to) } }
                 }
-                .onMove { from, to in store.editShow { s in s.lowerThirds.move(fromOffsets: from, toOffset: to) } }
             } header: {
-                HStack {
-                    Text("Lower thirds")
-                    Spacer()
+                header(.lowerThirds) {
+                    // No menu arrow: next to the section's own chevron it read as a second one.
                     Menu {
                         ForEach(LowerThird.starters, id: \.name) { st in
-                            Button(st.name) { var n = st; n.id = UUID(); store.editShow { $0.lowerThirds.append(n) }; design.pick = .lowerThird(n.id) }
+                            Button(st.name) {
+                                var n = st; n.id = UUID(); store.editShow { $0.lowerThirds.append(n) }
+                                DesignSection.set(.lowerThirds, open: true); design.pick = .lowerThird(n.id)
+                            }
                         }
                     } label: { Image(systemName: "plus").font(.system(size: 10, weight: .semibold)) }
-                    .menuStyle(.borderlessButton).fixedSize().foregroundStyle(Signal.inkMuted).help("New, from a starting design")
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().foregroundStyle(Signal.inkMuted)
+                    .help("New, from a starting design")
                 }
             }
+            .collapsible(false)
 
             // Props: graphics drawn on the slide canvas and put up over everything. Run from Show mode's
             // operator panel and the Props tab; made and changed only here.
             Section {
-                ForEach(store.show.props) { p in
-                    HStack(spacing: 6) {
-                        Image(systemName: "square.on.square").foregroundStyle(Signal.inkSubtle)
-                        Text(p.name).lineLimit(2).layoutPriority(1).help(p.name)
-                        Spacer()
-                        if live.props.contains(p.id) {
-                            HStack(spacing: 4) {
-                                Circle().fill(Signal.program).frame(width: 6, height: 6)
-                                Text("On air").font(Signal.sans(11, .semibold)).foregroundStyle(Signal.program)
+                if isOpen(.props) {
+                    ForEach(store.show.props) { p in
+                        HStack(spacing: 6) {
+                            Image(systemName: "square.on.square").foregroundStyle(Signal.inkSubtle)
+                            Text(p.name).lineLimit(2).layoutPriority(1).help(p.name)
+                            Spacer()
+                            if live.props.contains(p.id) {
+                                HStack(spacing: 4) {
+                                    Circle().fill(Signal.program).frame(width: 6, height: 6)
+                                    Text("On air").font(Signal.sans(11, .semibold)).foregroundStyle(Signal.program)
+                                }
+                                .fixedSize()
                             }
-                            .fixedSize()
+                        }
+                        .tag(DesignWindow.Pick.prop(p.id))
+                        .slideCommand(SlideCommand(title: p.name, actions: [.toggleProp(p.id)]))
+                        .contextMenu {
+                            Button(live.props.contains(p.id) ? "Hide now" : "Show now") { live.perform(.toggleProp(p.id)) }
+                            Button("Duplicate") { duplicateProp(p) }
+                            Divider()
+                            Button("Delete…", role: .destructive) { deleting = .prop(p.id) }
                         }
                     }
-                    .tag(DesignWindow.Pick.prop(p.id))
-                    .slideCommand(SlideCommand(title: p.name, actions: [.toggleProp(p.id)]))
-                    .contextMenu {
-                        Button(live.props.contains(p.id) ? "Hide now" : "Show now") { live.perform(.toggleProp(p.id)) }
-                        Button("Duplicate") { duplicateProp(p) }
-                        Divider()
-                        Button("Delete…", role: .destructive) { deleting = .prop(p.id) }
-                    }
+                    .onMove { from, to in store.editShow { s in s.props.move(fromOffsets: from, toOffset: to) } }
                 }
-                .onMove { from, to in store.editShow { s in s.props.move(fromOffsets: from, toOffset: to) } }
-            } header: { header("Props") { addProp() } }
+            } header: { header(.props) { addProp() } }
+            .collapsible(false)
 
             // Canvases: one picture across several screens. They decide what each screen shows, so they live here.
             Section {
-                ForEach(store.show.canvases) { c in
-                    HStack(spacing: 6) {
-                        Image(systemName: "rectangle.split.3x1").foregroundStyle(Signal.inkSubtle)
-                        Text(c.name).lineLimit(2).layoutPriority(1).help(c.name)
-                        Spacer()
-                        Text("\(c.width) × \(c.height)").font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle).fixedSize()
+                if isOpen(.canvases) {
+                    ForEach(store.show.canvases) { c in
+                        HStack(spacing: 6) {
+                            Image(systemName: "rectangle.split.3x1").foregroundStyle(Signal.inkSubtle)
+                            Text(c.name).lineLimit(2).layoutPriority(1).help(c.name)
+                            Spacer()
+                            Text("\(c.width) × \(c.height)").font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle).fixedSize()
+                        }
+                        .tag(DesignWindow.Pick.canvas(c.id))
+                        .contextMenu {
+                            Button("Delete…", role: .destructive) { deleting = .canvas(c.id) }
+                        }
                     }
-                    .tag(DesignWindow.Pick.canvas(c.id))
-                    .contextMenu {
-                        Button("Delete…", role: .destructive) { deleting = .canvas(c.id) }
+                    if store.show.canvases.isEmpty {
+                        Text("None yet").foregroundStyle(Signal.inkSubtle).tag(DesignWindow.Pick.canvas(nil))
                     }
                 }
-                if store.show.canvases.isEmpty {
-                    Text("None yet").foregroundStyle(Signal.inkSubtle).tag(DesignWindow.Pick.canvas(nil))
-                }
-            } header: { header("Canvases") { addCanvas() } }
+            } header: { header(.canvases) { addCanvas() } }
+            .collapsible(false)
 
             // The one home for transitions: the show's, each screen's, and who has their own.
             Section {
-                HStack(spacing: 6) {
-                    Image(systemName: "rectangle.righthalf.inset.filled.arrow.right").foregroundStyle(Signal.inkSubtle)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Transitions")
-                        Text("Words \(store.show.slideTransition.summary), media \(store.show.mediaTransition.summary)")
-                            .font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
+                if isOpen(.show) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "rectangle.righthalf.inset.filled.arrow.right").foregroundStyle(Signal.inkSubtle)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Transitions")
+                            Text("Words \(store.show.slideTransition.summary), media \(store.show.mediaTransition.summary)")
+                                .font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
+                        }
+                        Spacer()
                     }
-                    Spacer()
+                    .tag(DesignWindow.Pick.transitions)
                 }
-                .tag(DesignWindow.Pick.transitions)
-            } header: { Text("Show") }
+            } header: { header(.show) { EmptyView() } }
+            .collapsible(false)
         }
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
@@ -419,12 +492,37 @@ struct DesignSidebar: View {
         } message: { Text(deletingNote) }
     }
 
-    private func header(_ title: String, add: @escaping () -> Void) -> some View {
-        HStack {
-            Text(title)
-            Spacer()
-            Button(action: add) { Image(systemName: "plus").font(.system(size: 10, weight: .semibold)) }
-                .buttonStyle(.plain).foregroundStyle(Signal.inkMuted).help("New")
+    /// A section header: an always-shown chevron and the title, which fold or open the section when clicked, and
+    /// the section's + at the end. A + opens a folded section, so what it makes can be seen.
+    private func header(_ section: DesignSection, add: @escaping () -> Void) -> some View {
+        header(section) {
+            Button { DesignSection.set(section, open: true); add() } label: {
+                Image(systemName: "plus").font(.system(size: 10, weight: .semibold))
+            }
+            .buttonStyle(.plain).foregroundStyle(Signal.inkMuted).help("New")
+        }
+    }
+
+    private func header(_ section: DesignSection, @ViewBuilder trailing: () -> some View) -> some View {
+        let open = isOpen(section)
+        return HStack(spacing: 4) {
+            Button { DesignSection.set(section, open: nil) } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .bold))
+                        .rotationEffect(.degrees(open ? 90 : 0))
+                        .frame(width: 10)
+                        .foregroundStyle(Signal.inkMuted)
+                    Text(section.title)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(open ? "Fold \(section.title)" : "Open \(section.title)")
+            .accessibilityLabel(section.title)
+            .accessibilityValue(open ? "Open" : "Folded")
+            trailing()
         }
     }
 
