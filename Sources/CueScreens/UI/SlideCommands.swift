@@ -46,6 +46,10 @@ struct SlideCommand: Codable, Transferable {
 }
 
 extension SlideCommand {
+    /// A macro tile dragged onto a slide: the macro becomes one of the slide's actions, as Actions > Add action
+    /// makes it. It runs when the slide goes live, not when it is dropped.
+    init(macro m: Macro) { self.init(title: m.name, actions: [.macro(m.id)]) }
+
     /// A file from Finder as media for a slide, or nil when it is not a picture, video or sound.
     init?(file url: URL) {
         guard url.isFileURL, let m = MediaRef.from(url: url) else { return nil }
@@ -73,6 +77,15 @@ extension Store {
         return false
     }
 
+    /// A drop from the window onto a slide: turned down while Show mode locks slide editing, otherwise `drop`,
+    /// then `then` (the slide strip picks the slide, so its new action shows in the inspector).
+    @discardableResult
+    func dropped(_ items: [SlideCommand], onSlide slideID: UUID, in presentationID: UUID, then: (() -> Void)? = nil) -> Bool {
+        guard UIState.shared.allows(.editSlides), drop(items, onSlide: slideID, in: presentationID) else { return false }
+        then?()
+        return true
+    }
+
     /// Changes one slide in place.
     func editSlide(_ slideID: UUID, in presentationID: UUID, _ body: (inout Slide) -> Void) {
         guard var p = presentation(presentationID) else { return }
@@ -93,12 +106,27 @@ extension View {
         draggable(c) { CommandChip(title: c.title, icon: CommandChip.icon(for: c)) }
     }
 
-    /// A slide that takes dropped commands, lit while one hovers over it.
-    func takesCommands(slide slideID: UUID, in presentationID: UUID, targeted: Binding<Bool>) -> some View {
+    /// A slide that takes dropped commands, lit while one hovers over it. A dropped macro becomes one of the slide's
+    /// actions, as Actions > Add action makes it; nothing goes live. `dropped` runs after a drop lands.
+    func takesCommands(slide slideID: UUID, in presentationID: UUID, targeted: Binding<Bool>, dropped: (() -> Void)? = nil) -> some View {
         dropDestination(for: SlideCommand.self) { items, _ in
-            guard UIState.shared.allows(.editSlides) else { return false }
-            return Store.shared.drop(items, onSlide: slideID, in: presentationID)
+            Store.shared.dropped(items, onSlide: slideID, in: presentationID, then: dropped)
         } isTargeted: { targeted.wrappedValue = $0 }
+    }
+}
+
+/// Over a slide while a command is dragged onto it: an accent wash and a plus, so it is clear where it will land.
+/// `large` is the slide canvas, sized to match it; a thumbnail gets the small one.
+struct CommandDropMark: View {
+    var large = false
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: large ? 6 : 4)
+        // Dimmed so the plus reads over any slide, light or dark.
+        shape.fill(Color.black.opacity(0.45)).overlay(shape.fill(Signal.accent.opacity(0.2)))
+            .overlay(shape.stroke(Signal.accent, lineWidth: large ? 3 : 2))
+            .overlay(Image(systemName: "plus.circle.fill").font(.system(size: large ? 96 : 22)).foregroundStyle(.white))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 

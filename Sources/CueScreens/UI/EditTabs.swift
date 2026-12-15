@@ -177,11 +177,11 @@ struct EditWorkspaceBar: View {
             HStack(spacing: 10) {
                 OnAirLine()
                 changesButton
-                // Edit's drawers under the slides: macros to drag onto slides, and the schedule.
+                // Edit's drawers under the slides: macros (drag one onto a slide to add it as an action), and the schedule.
                 if ui.editTab == .slides {
                     Hairline(vertical: true).frame(height: 16)
                     HStack(spacing: 2) {
-                        Toolbar.paneButton("square.grid.2x2", on: ui.browserVisible && ui.editDrawer == .macros, help: "Macros: drag one onto a slide") { ui.toggleBrowser(.macros) }
+                        Toolbar.paneButton("square.grid.2x2", on: ui.browserVisible && ui.editDrawer == .macros, help: "Macros") { ui.toggleBrowser(.macros) }
                         Toolbar.paneButton("clock", on: ui.browserVisible && ui.editDrawer == .clock, help: "Schedule: everything that runs by itself") { ui.toggleBrowser(.clock) }
                     }
                 }

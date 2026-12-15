@@ -93,6 +93,7 @@ enum BugfixSelfTest {
             await placedPictures(check)
             await sectionHotkeys(check)
             await macroOrderAndKeys(check)
+            await macroDrawerDrop(check)
             quickWins(check)
             await bibleVersions(check)
             r["failed"] = r.filter { ($0.value as? Bool) == false }.map(\.key).sorted()

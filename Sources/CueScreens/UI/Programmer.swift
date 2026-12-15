@@ -116,7 +116,7 @@ struct DrawerMacroTile: View {
                 store.editShow { $0.macros.append(c) }
             }
         }
-        .slideCommand(SlideCommand(title: macro.name, actions: [.macro(macro.id)]))
+        .slideCommand(SlideCommand(macro: macro))
     }
 }
 
