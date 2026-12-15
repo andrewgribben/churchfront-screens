@@ -230,9 +230,11 @@ enum AssistantTools {
                        summary: "Undid a change that sent off this Mac")
     }
 
-    /// The go-live times that are on, as text: what a connector change to the schedule is asked about.
+    /// The go-live times that are on, as text with the macro each runs: what a connector change to the schedule is
+    /// asked about.
     static func scheduledGoLives() -> Set<String> {
-        Set(Store.shared.show.goLiveSchedule.entries.filter(\.enabled).map(\.text))
+        let show = Store.shared.show
+        return Set(show.goLiveSchedule.entries.filter(\.enabled).map { $0.text(macros: show.macros) })
     }
 
     /// The files a tool call would read and hand back to Claude (as text, slides, a chart or timing).

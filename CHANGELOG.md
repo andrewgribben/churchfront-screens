@@ -16,6 +16,19 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   reports that number as canvas_n while editing.
 
 ### Added
+- A scheduled go-live no longer needs an end. In Settings > Library and backups > Scheduled going live, each time
+  ends with No end (the default for a new time: the stream stays live until the operator ends it), Ends after a
+  number of minutes, or Ends at a time. Schedules saved before keep the end they had. The connector's broadcast
+  schedule entries without minutes or until have no end. Status gives each entry's end ("by the operator",
+  "at 11:45", "after 90 min") and the countdown's scheduled_end. The operator's countdown and Claude's
+  confirmation say "until you end it" ("Let Claude schedule the stream to go live Sunday 11:10 until you end
+  it?"). A no-end time first seen after its start (the app opened late) still goes live, after the full warning,
+  up to an hour after the start. schedule_from_service_times and "Add one for each service time" still end after
+  90 minutes.
+- Each scheduled go-live can run a macro (Run macro under its row; the connector's schedule takes macro as a name
+  or id), for example a pre-live look and the announcement loop. It runs just before the schedule starts the
+  stream, and not when the time is cancelled, skipped or already live. It does only what its steps say, so the
+  camera layer stays as it is unless the macro changes it. The countdown, status and Claude's confirmation name it.
 - A slide can use a dedicated audience look while it is live. Returning to another slide restores the show's
   look automatically. In the slide inspector, Advance at zero can show the immediately following enabled slide
   in the same presentation when a running countdown expires, using the same timer as the onscreen digits.

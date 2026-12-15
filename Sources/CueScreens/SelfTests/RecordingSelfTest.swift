@@ -185,8 +185,28 @@ extension BugfixSelfTest {
         let sunday = cal.nextDate(after: Date(), matching: DateComponents(hour: 10, minute: 30, weekday: 1), matchingPolicy: .nextTime)!
         r = ScheduledGoLive(weekday: 1, hour: 10, minute: 25, minutes: 90)
         let occ = r.occurrence(at: sunday)
-        check("golive.sched.occurrence", occ.map { cal.component(.minute, from: $0.start) == 25 && $0.end.timeIntervalSince($0.start) == 90 * 60 } ?? false
+        check("golive.sched.occurrence", occ.map { cal.component(.minute, from: $0.start) == 25 && $0.end?.timeIntervalSince($0.start) == 90 * 60 } ?? false
               && r.occurrence(at: sunday.addingTimeInterval(-10 * 60)) == nil && r.occurrence(at: sunday.addingTimeInterval(90 * 60)) == nil)
+        // No end: the default for a new go-live time. It runs until the operator ends it, and a late start is still
+        // gone live within lateStart of the start.
+        let open = ScheduledGoLive(weekday: 1, hour: 11, minute: 10)
+        check("golive.noEnd.default", ScheduledGoLive().noEnd && open.noEnd && open.endMode == .none && open.end(from: sunday) == nil
+              && open.text == "Sunday 11:10 until you end it")
+        let openAt = cal.nextDate(after: Date(), matching: DateComponents(hour: 11, minute: 30, weekday: 1), matchingPolicy: .nextTime)!
+        check("golive.noEnd.occurrence", open.occurrence(at: openAt).map { $0.end == nil && cal.component(.minute, from: $0.start) == 10 } == true
+              && open.occurrence(at: openAt.addingTimeInterval(TimeInterval(ScheduledGoLive.lateStart * 60))) == nil)
+        var modes = open
+        modes.endMode = .after; let afterText = modes.text
+        modes.endMode = .at; modes.endHour = 12; modes.endMinute = 30; let atText = modes.text
+        modes.endMode = .none
+        check("golive.noEnd.modes", afterText == "Sunday 11:10 for 90 min" && atText == "Sunday 11:10 to 12:30" && modes.noEnd && modes.text == open.text)
+        // Schedules saved before the end was optional keep their end; a saved no-end entry stays one.
+        let oldSaved = try? JSONDecoder().decode(GoLiveSchedule.self, from: Data(#"{"entries": [{"weekday": 1, "hour": 11, "minute": 10, "endsAtTime": false, "minutes": 120, "endHour": 12, "endMinute": 0, "enabled": true}, {"weekday": 1, "hour": 18, "minute": 0, "endsAtTime": true, "minutes": 90, "endHour": 19, "endMinute": 30}]}"#.utf8))
+        let resaved = (try? JSONEncoder().encode(GoLiveSchedule(entries: [open]))).flatMap { try? JSONDecoder().decode(GoLiveSchedule.self, from: $0) }
+        check("golive.noEnd.oldSchedulesKeepEnd", oldSaved?.entries.count == 2 && oldSaved?.entries[0].noEnd == false && oldSaved?.entries[0].length == 120
+              && oldSaved?.entries[1].endMode == .at && oldSaved?.entries[1].length == 90 && resaved?.entries.first?.noEnd == true)
+        check("golive.noEnd.sameTime", !GoLiveScheduler.sameTime(open, ScheduledGoLive(id: open.id, weekday: 1, hour: 11, minute: 10, minutes: 90))
+              && GoLiveScheduler.sameTime(open, ScheduledGoLive(weekday: 1, hour: 11, minute: 10)))
         let decoded = try? JSONDecoder().decode(GoLiveSchedule.self, from: Data(#"{"warningMinutes": 99, "entries": [{"weekday": 9, "hour": 30, "minutes": 0}]}"#.utf8))
         check("golive.sched.decodeClamps", decoded?.warningMinutes == 15 && decoded?.entries.first?.weekday == 7 && decoded?.entries.first?.hour == 23
               && decoded?.entries.first?.minutes == 1 && decoded?.entries.first?.enabled == true)
@@ -414,6 +434,64 @@ extension BugfixSelfTest {
             check("golive.sched.lateGoesLive", b.streaming && b.streamStarter == .schedule)
             b.stopStreaming(); b.clearStreamFailure()
 
+            // No end: goes live on time and stays live until the operator ends it.
+            sched.forget()
+            var openEntry = entry; openEntry.endMode = .none
+            let openPlan = GoLiveSchedule(warningMinutes: 2, entries: [openEntry])
+            sched.tick(now: start.addingTimeInterval(-120), schedule: openPlan)
+            check("golive.noEnd.warns", sched.pending != nil && sched.pending?.end == nil
+                  && BroadcastTools.scheduleStatus(now: start.addingTimeInterval(-120))["scheduled_end"] as? String == "none: the operator ends it")
+            sched.tick(now: start, schedule: openPlan)
+            let openLive = b.streaming && b.streamStarter == .schedule && b.streamEndsAt == nil && sched.run?.end == nil
+            check("golive.noEnd.goesLive", openLive)
+            if openLive {
+                check("golive.noEnd.clockRunning", ClockModel.items(now: start.addingTimeInterval(1)).contains { $0.id == "goLiveRunning" && $0.does == "Runs until you end it" })
+                let status = await AssistantTools.run("broadcast", ["action": "status"], confirm: { _ in false })
+                check("golive.noEnd.statusRunning", status.text.contains("when the operator ends it"))
+            }
+            sched.tick(now: start.addingTimeInterval(12 * 3600), schedule: openPlan)
+            // The test stream fails (a closed port), so the run is either live or waiting to retry: either way not ended.
+            check("golive.noEnd.notEnded", openLive && sched.run != nil && (b.streaming || b.streamFailure != nil))
+            b.stopStreaming(); b.clearStreamFailure()
+            sched.tick(now: start.addingTimeInterval(12 * 3600 + 1), schedule: openPlan)
+            check("golive.noEnd.operatorEnds", sched.run == nil && !b.streaming)
+            // A macro on the entry runs as the schedule goes live, and only then; it leaves the camera layer alone.
+            let preLive = Macro(name: "Selftest pre-live")
+            store.editShow { $0.macros.append(preLive) }
+            var macroEntry = openEntry; macroEntry.macroID = preLive.id
+            let macroPlan = GoLiveSchedule(warningMinutes: 2, entries: [macroEntry])
+            sched.forget(); Live.shared.lastMacroID = nil
+            sched.tick(now: start.addingTimeInterval(-60), schedule: macroPlan)
+            sched.cancel()
+            sched.tick(now: start, schedule: macroPlan)
+            check("golive.macro.notOnCancel", Live.shared.lastMacroID == nil && !b.streaming)
+            sched.forget()
+            let inputBefore = Live.shared.videoInput
+            sched.tick(now: start.addingTimeInterval(-120), schedule: macroPlan)
+            check("golive.macro.warningSaysIt", sched.pending?.entry.macroID == preLive.id && Live.shared.lastMacroID == nil)
+            sched.tick(now: start, schedule: macroPlan)
+            check("golive.macro.runs", Live.shared.lastMacroID == preLive.id && sched.run != nil)
+            check("golive.macro.cameraLayerKept", Live.shared.videoInput == inputBefore)
+            b.stopStreaming(); b.clearStreamFailure()
+            sched.forget(); Live.shared.lastMacroID = nil
+            try? b.startStreaming()
+            sched.tick(now: start.addingTimeInterval(-120), schedule: macroPlan)
+            sched.tick(now: start, schedule: macroPlan)
+            check("golive.macro.notWhenAlreadyLive", Live.shared.lastMacroID == nil && b.streamStarter == .operatorOrControl)
+            b.stopStreaming(); b.clearStreamFailure()
+            store.editShow { $0.macros.removeAll { $0.id == preLive.id } }
+            sched.forget()
+
+            // First seen late: within lateStart it still goes live after the warning; later than that it doesn't.
+            sched.forget()
+            sched.tick(now: start.addingTimeInterval(30 * 60), schedule: openPlan)
+            check("golive.noEnd.lateWarns", sched.pending.map { abs($0.goLiveAt.timeIntervalSince(start) - 32 * 60) < 1 } == true)
+            sched.forget()
+            sched.tick(now: start.addingTimeInterval(TimeInterval(ScheduledGoLive.lateStart * 60 - 30)), schedule: openPlan)
+            sched.tick(now: start.addingTimeInterval(TimeInterval(ScheduledGoLive.lateStart * 60 + 60)), schedule: openPlan)
+            check("golive.noEnd.tooLate", sched.pending == nil && !b.streaming)
+            sched.forget()
+
             // A time turned off, or removed, while counting down: no go-live.
             sched.forget()
             sched.tick(now: start.addingTimeInterval(-60), schedule: plan)
@@ -528,6 +606,39 @@ extension BugfixSelfTest {
         let refusedSchedule = await AssistantTools.run("broadcast", ["schedule": [["weekday": 2, "time": "08:00", "minutes": 30]]], confirm: no)
         check("golive.toolScheduleAsks", refusedSchedule.isError && store.show.goLiveSchedule.entries.count == 2
               && !store.show.goLiveSchedule.entries.contains { $0.weekday == 2 })
+        // A go-live with no minutes or until has no end, and the operator is asked in those words.
+        var asked: [String] = []
+        let openTool = await AssistantTools.run("broadcast", ["schedule": [["weekday": "Sunday", "time": "11:10"]]], confirm: { asked.append($0); return true })
+        sch = store.show.goLiveSchedule
+        let openStatus = BroadcastTools.scheduleStatus()["schedule"] as? [[String: Any]]
+        check("golive.noEnd.tool", !openTool.isError && sch.entries.count == 1 && sch.entries[0].noEnd
+              && asked.contains("Let Claude schedule the stream to go live Sunday 11:10 until you end it?")
+              && openStatus?.first?["ends"] as? String == "by the operator" && openTool.text.contains("until you end it"))
+        let withEnd = await AssistantTools.run("broadcast", ["schedule": [["weekday": "Sunday", "time": "11:10", "minutes": 120]]], confirm: yes)
+        check("golive.noEnd.toolKeepsEnd", !withEnd.isError && store.show.goLiveSchedule.entries.first?.noEnd == false
+              && store.show.goLiveSchedule.entries.first?.length == 120 && (BroadcastTools.scheduleStatus()["schedule"] as? [[String: Any]])?.first?["ends"] as? String == "after 120 min")
+        _ = await AssistantTools.run("set_object", ["kind": "setting", "id": "goLiveSchedule", "object": ["value": ["entries": [["weekday": 1, "hour": 11, "minute": 10]]]]], confirm: yes)
+        check("golive.noEnd.object", store.show.goLiveSchedule.entries.first?.noEnd == true && store.show.goLiveSchedule.entries.first?.macroID == nil)
+        // A macro by name: the operator is asked with it, and status names it.
+        let toolMacro = Macro(name: "Pre-live")
+        store.editShow { $0.macros.append(toolMacro) }
+        asked = []
+        let withMacro = await AssistantTools.run("broadcast", ["schedule": [["weekday": "Sunday", "time": "11:10", "macro": "pre-live"]]], confirm: { asked.append($0); return true })
+        let macroStatus = (BroadcastTools.scheduleStatus()["schedule"] as? [[String: Any]])?.first
+        check("golive.macro.tool", !withMacro.isError && store.show.goLiveSchedule.entries.first?.macroID == toolMacro.id
+              && store.show.goLiveSchedule.entries.first?.noEnd == true
+              && asked.contains("Let Claude schedule the stream to go live Sunday 11:10 until you end it, running Pre-live?")
+              && macroStatus?["macro"] as? String == "Pre-live")
+        let badMacro = await AssistantTools.run("broadcast", ["schedule": [["weekday": "Sunday", "time": "11:10", "macro": "No such macro"]]], confirm: yes)
+        check("golive.macro.toolBad", badMacro.isError && store.show.goLiveSchedule.entries.first?.macroID == toolMacro.id)
+        asked = []
+        _ = await AssistantTools.run("broadcast", ["schedule": [["weekday": "Sunday", "time": "11:10"]]], confirm: { asked.append($0); return true })
+        check("golive.macro.removingAsks", store.show.goLiveSchedule.entries.first?.macroID == nil && asked.count == 1)
+        let savedMacro = ScheduledGoLive(weekday: 1, hour: 11, minute: 10, macroID: toolMacro.id)
+        let macroRound = (try? JSONEncoder().encode(savedMacro)).flatMap { try? JSONDecoder().decode(ScheduledGoLive.self, from: $0) }
+        check("golive.macro.saved", macroRound?.macroID == toolMacro.id && macroRound?.noEnd == true)
+        store.editShow { $0.macros.removeAll { $0.id == toolMacro.id } }
+        _ = await AssistantTools.run("broadcast", ["schedule": [["weekday": "Sunday", "time": "10:25", "until": "11:45"], ["weekday": 4, "time": "19:00", "minutes": 60]]], confirm: yes)
         _ = await AssistantTools.run("set_object", ["kind": "setting", "id": "goLiveSchedule", "object": ["value": ["entries": [["weekday": 1, "hour": 9, "minute": 0, "minutes": 45]]]]], confirm: yes)
         sch = store.show.goLiveSchedule
         check("golive.objectSchedule", sch.entries.count == 1 && sch.entries[0].length == 45 && sch.warningMinutes == 3)
