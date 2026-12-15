@@ -389,6 +389,10 @@ struct Slide: Codable, Hashable, Identifiable {
     /// A countdown slide's "Start timer when shown": going live starts each countdown or count-up timer its words
     /// name ({timer:Name}) that is not already running. nil (every slide from before) and false start nothing.
     var startsTimer: Bool? = nil
+    /// An audience look applied only while this slide is live.
+    var audienceLookID: UUID? = nil
+    /// Advance to the immediately following slide in this presentation at the countdown's zero.
+    var advanceOnTimerID: UUID? = nil
 
     /// Text a stage display or remote shows: every text element joined.
     var plainText: String {
@@ -480,6 +484,8 @@ struct Slide: Codable, Hashable, Identifiable {
         cuesBy = try? c.decode(String.self, forKey: .cuesBy)
         condensed = try? c.decode(CondensedWords.self, forKey: .condensed)
         startsTimer = try? c.decode(Bool.self, forKey: .startsTimer)
+        audienceLookID = try? c.decode(UUID.self, forKey: .audienceLookID)
+        advanceOnTimerID = try? c.decode(UUID.self, forKey: .advanceOnTimerID)
     }
 }
 

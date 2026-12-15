@@ -588,7 +588,7 @@ struct Sidebar: View {
         if !item.isPlaceholder { ui.playlistScroll = item.id }   // placeholders aren't in the slide area
         switch item.kind {
         case .presentation(let pid): select(pid, playlist: pl.id, item: i)
-        case .media(let m): if ui.showMode { live.perform(.playMedia(m)) }
+        case .media: if ui.showMode { live.perform(.triggerPlaylistItem(playlist: pl.id, item: i, slide: 0)) }
         case .header, .placeholder: break
         }
     }

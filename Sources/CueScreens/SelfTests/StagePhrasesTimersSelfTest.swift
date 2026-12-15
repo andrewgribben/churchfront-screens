@@ -100,6 +100,50 @@ extension BugfixSelfTest {
 
         await countdownStarts(timer: timer, first: first, check)
         await placesEverywhere(timer: timer, check)
+        await scopedCountdown(timer: timer, check)
+    }
+
+    @MainActor static func scopedCountdown(timer: TimerDef, _ check: (String, Bool) -> Void) async {
+        let store = Store.shared, live = Live.shared
+        let priorSlide = live.slide
+        let priorRun = live.timers[timer.id]
+        defer { live.slide = priorSlide; live.timers[timer.id] = priorRun }
+        let projector = UUID(), stream = UUID()
+        let normal = Look(name: "Normal countdown test", screens: [projector: ScreenLook(themeID: UUID()),
+                                                                   stream: ScreenLook(lowerThirdID: UUID())])
+        let scoped = Look(name: "Full slide test", screens: [projector: ScreenLook(layers: [.slide])])
+        store.editShow { $0.looks += [normal, scoped]; $0.lookID = normal.id }
+        let countdown = Slide.text("{timer:Walk In}")
+        let blank = Slide(label: "Blank")
+        let p = Presentation(name: "Scoped countdown test", kind: .other,
+                             groups: [SlideGroup(name: "Countdown", color: .grey, slides: [countdown, blank])])
+        let carol = Presentation(name: "Carol test", kind: .song, groups: [SlideGroup(name: "Verse", color: .grey, slides: [.text("Verse")])])
+        store.update(p); store.update(carol)
+        let edit = await AssistantTools.run("edit_slides", ["presentation": p.id.uuidString, "edits": [
+            ["slide": 1, "audience_look_id": scoped.id.uuidString, "advance_on_timer_id": timer.id.uuidString],
+        ]], confirm: { _ in false })
+        check("scopedCountdown.connector", !edit.isError && edit.text.contains("audience_look_id") && edit.text.contains("advance_on_timer_id"))
+        live.trigger(Live.Cue(presentationID: p.id, index: 0))
+        check("scopedCountdown.route", store.liveLook(for: projector).layers == [.slide]
+              && store.liveLook(for: projector).themeID == nil && store.liveLook(for: stream) == normal.look(for: stream)
+              && store.currentLook.id == normal.id)
+        live.timers[timer.id] = Live.TimerRun(running: false, banked: timer.duration)
+        try? await Task.sleep(for: .milliseconds(400))
+        check("scopedCountdown.paused", live.currentSlide?.slide.id == countdown.id)
+        live.perform(.startTimer(timer.id))
+        try? await Task.sleep(for: .milliseconds(400))
+        check("scopedCountdown.zero", live.currentSlide?.slide.id == blank.id && store.liveLook(for: projector) == normal.look(for: projector))
+
+        live.perform(.resetTimer(timer.id))
+        live.trigger(Live.Cue(presentationID: p.id, index: 0))
+        live.trigger(Live.Cue(presentationID: carol.id, index: 0))
+        live.addTime(to: timer.id, minutes: -(timer.duration + 1) / 60)
+        try? await Task.sleep(for: .milliseconds(400))
+        check("scopedCountdown.jump", live.slide?.presentationID == carol.id && store.liveLook(for: projector) == normal.look(for: projector))
+        store.editSlide(blank.id, in: p.id) { $0.enabled = false }
+        live.trigger(Live.Cue(presentationID: p.id, index: 0))
+        try? await Task.sleep(for: .milliseconds(400))
+        check("scopedCountdown.disabledBlank", live.currentSlide?.slide.id == countdown.id)
     }
 
     /// A countdown slide's Start timer when shown: on for a made slide, starts only a timer that is not running,

@@ -39,12 +39,16 @@ enum SongTools {
                 start_timer_when_shown (a countdown slide, one whose words hold {timer:Name}): true starts each \
                 countdown or count-up timer it names when the slide goes live, unless that timer is already running \
                 (a timer counting to a time of day is never started; clearing the slide never stops it). \
-                Numbers refer to the presentation before this call.
+                audience_look_id applies a look to its configured audience screens only while the slide is live. \
+                advance_on_timer_id advances to the immediately following enabled slide in the same presentation \
+                when the running countdown reaches zero. Use an empty string to clear either id. \
+                These two settings apply to the main slide layer. Numbers refer to the presentation before this call.
                 """,
                  ["presentation": pres, "edits": ["type": "array", "items": ["type": "object", "properties": slideFields.merging([
                     "slide": ["description": "Number in play order, or slide id"],
                     "enabled": ["type": "boolean"], "media": str,
                     "start_timer_when_shown": ["type": "boolean"],
+                    "audience_look_id": str, "advance_on_timer_id": str,
                     "website": ["type": "string", "description": "A web address for the slide's website box, or \"\" to remove it"],
                     "actions": ["type": "array", "items": ["type": "object"]],
                     "add_actions": ["type": "array", "items": ["type": "object"]],
@@ -147,6 +151,19 @@ enum SongTools {
         if let l = e["label"] as? String { s.label = l }
         if let b = e["enabled"] as? Bool { s.enabled = b }
         if let b = e["start_timer_when_shown"] as? Bool { s.startsTimer = b }
+        if let ref = e["audience_look_id"] as? String {
+            let id = UUID(uuidString: ref)
+            guard ref.isEmpty || Store.shared.look(id) != nil else { throw ToolError(message: "No look with that id.") }
+            s.audienceLookID = id
+        }
+        if let ref = e["advance_on_timer_id"] as? String {
+            let id = UUID(uuidString: ref)
+            guard ref.isEmpty || Store.shared.show.timers.contains(where: { $0.id == id && $0.kind == .countdown }) else {
+                throw ToolError(message: "No countdown timer with that id.")
+            }
+            s.advanceOnTimerID = id
+            if id != nil { s.autoAdvance = nil }
+        }
         if let m = e["media"] as? String {
             if m.isEmpty { s.media = nil }
             else {

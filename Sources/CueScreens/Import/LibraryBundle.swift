@@ -85,6 +85,9 @@ enum LibraryBundle {
             payload.presentations.append(p)
             for (n, slide) in p.groups.flatMap(\.slides).enumerated() {
                 takeActions(slide.actions, at: place(p, n, slide))
+                if let id = slide.audienceLookID { payload.names[id.uuidString] = store.look(id)?.name }
+                if let id = slide.advanceOnTimerID, let timer = store.show.timers.first(where: { $0.id == id }),
+                   seen.insert(id).inserted { payload.timers.append(timer) }
             }
         }
         func takeActions(_ actions: [Action], at where_: String) {
@@ -175,6 +178,9 @@ enum LibraryBundle {
         for p in payload.presentations {
             for (n, slide) in p.groups.flatMap(\.slides).enumerated() {
                 for a in slide.actions { if let need = machineNeed(a, payload.names) { r.notes.append("\(place(p, n, slide)): \(need)") } }
+                if let id = slide.audienceLookID, let need = machineNeed(.setLook(id), payload.names) {
+                    r.notes.append("\(place(p, n, slide)): \(need)")
+                }
             }
         }
         for m in payload.macros {
@@ -320,7 +326,11 @@ enum LibraryBundle {
                 }
             }
         }
-        added.forEach { walk($0.groups.flatMap(\.slides).flatMap(\.actions)) }
+        for p in added {
+            let slides = p.groups.flatMap(\.slides)
+            walk(slides.flatMap(\.actions))
+            reach.formUnion(slides.compactMap(\.advanceOnTimerID))
+        }
 
         var idMap: [UUID: UUID] = [:]
         for x in payload.timers where reach.contains(x.id) {
@@ -383,7 +393,22 @@ enum LibraryBundle {
             for g in added[i].groups.indices {
                 for s in added[i].groups[g].slides.indices {
                     let slide = added[i].groups[g].slides[s]
-                    added[i].groups[g].slides[s].actions = remap(slide.actions, at: place(added[i], n, slide))
+                    let location = place(added[i], n, slide)
+                    added[i].groups[g].slides[s].actions = remap(slide.actions, at: location)
+                    if let id = slide.audienceLookID {
+                        let (action, note) = remapped(.setLook(id), pMap: pMap, plMap: plMap, idMap: idMap, names: payload.names)
+                        if let note {
+                            r.notes.append("\(location): \(note)")
+                            added[i].groups[g].slides[s].audienceLookID = nil
+                        } else if case .setLook(let localID) = action {
+                            added[i].groups[g].slides[s].audienceLookID = localID
+                        }
+                    }
+                    if let id = slide.advanceOnTimerID {
+                        let timer = store.show.timers.first { $0.id == (idMap[id] ?? id) && $0.kind == .countdown }
+                        added[i].groups[g].slides[s].advanceOnTimerID = timer?.id
+                        if timer == nil { r.notes.append("\(location): Advance at zero needs its countdown timer.") }
+                    }
                     n += 1
                 }
             }

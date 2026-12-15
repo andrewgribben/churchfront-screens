@@ -636,7 +636,7 @@ struct ServiceStrip: View {
             .padding(.horizontal, 10).frame(height: 26)
             .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(Signal.surfaceRaised))
             .contentShape(Rectangle())
-            .onTapGesture { if ui.showMode { live.perform(.playMedia(m)) } }
+            .onTapGesture { if ui.showMode { live.perform(.triggerPlaylistItem(playlist: pl.id, item: i, slide: 0)) } }
             .help(ui.showMode ? "Click to play" : m.name)
         }
     }

@@ -107,8 +107,14 @@ final class Live {
 
     init() {
         // Common modes, so countdowns and the clock keep going while a menu is open.
+        let drawsOutputsOnly = CommandLine.arguments.contains("--screens-engine")
         let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.now = Date(); self?.runTimerCues() }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.now = Date()
+                if !drawsOutputsOnly { self.advanceAtCountdownZero() }
+                self.runTimerCues()
+            }
         }
         RunLoop.main.add(t, forMode: .common)
         clock = t
@@ -228,6 +234,7 @@ final class Live {
             guard let pl = store.playlist(plid), pl.items.indices.contains(item),
                   case .presentation(let pid) = pl.items[item].kind else {
                 if let pl = store.playlist(plid), pl.items.indices.contains(item), case .media(let m) = pl.items[item].kind {
+                    if currentSlide?.slide.audienceLookID != nil { clearSlide() }
                     playMedia(m)
                 }
                 return
@@ -400,6 +407,7 @@ final class Live {
         mediaTransitionNow = ps.slide.mediaTransition ?? p.mediaTransition ?? store.show.mediaTransition
         logo = false
         if p.kind == .announcement {
+            if currentSlide?.slide.audienceLookID != nil { clearSlide() }
             announceTransitionNow = ps.slide.transition ?? p.slideTransition ?? store.show.slideTransition
             announcement = cue
             if let m = ps.slide.media { announcementMedia = m }
@@ -523,6 +531,11 @@ final class Live {
     }
 
     private func scheduleAdvance(_ s: Slide, announcements: Bool) {
+        if !announcements, s.advanceOnTimerID != nil {
+            slideAdvance?.invalidate()
+            slideAdvance = nil
+            return
+        }
         let t = Timer(timeInterval: max(0.5, s.autoAdvance ?? 0), repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -538,6 +551,20 @@ final class Live {
         if announcements { announceAdvance?.invalidate(); announceAdvance = s.autoAdvance == nil ? nil : t }
         else { slideAdvance?.invalidate(); slideAdvance = s.autoAdvance == nil ? nil : t }
         if s.autoAdvance == nil { t.invalidate() }
+    }
+
+    /// The timer and the slide's digits read the same run, including pauses and time adjustments.
+    /// Only advance within this presentation, and only to its immediately following enabled slide.
+    private func advanceAtCountdownZero() {
+        guard var cue = slide, let p = presentation(for: cue) else { return }
+        let order = p.ordered()
+        guard order.indices.contains(cue.index),
+              let id = order[cue.index].slide.advanceOnTimerID, timers[id]?.running == true,
+              let timer = store.show.timers.first(where: { $0.id == id && $0.kind == .countdown }),
+              timerValue(timer, at: now) <= 0 else { return }
+        cue.index += 1
+        guard order.indices.contains(cue.index), order[cue.index].slide.enabled else { return }
+        trigger(cue)
     }
 
     private func clearSlide() { slide = nil; slideAdvance?.invalidate() }

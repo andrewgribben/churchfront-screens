@@ -14,6 +14,9 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   reports that number as canvas_n while editing.
 
 ### Added
+- A slide can use a dedicated audience look while it is live. Returning to another slide restores the show's
+  look automatically. In the slide inspector, Advance at zero can show the immediately following enabled slide
+  in the same presentation when a running countdown expires, using the same timer as the onscreen digits.
 - Import from ProPresenter, in Bible > Versions and in Settings > Library: lists the Bibles ProPresenter has on
   this Mac (its Bibles folders for the user and for the Mac, one entry per file, the newer copy when both have it),
   by name and abbreviation with a checkbox each, marks those already in the library, and imports the ones picked.

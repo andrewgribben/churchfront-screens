@@ -672,9 +672,14 @@ extension Store {
     /// while a song is live when the look says words only for songs (the Alpha Key: lyrics over the
     /// camera for songs, full screen graphics for everything else).
     @MainActor func liveLook(for screenID: UUID) -> ScreenLook {
-        var l = currentLook.look(for: screenID)
-        if l.songsWordsOnly, Live.shared.presentation(for: Live.shared.slide)?.kind == .song { l.layers.remove(.media); l.layers.remove(.videoInput) }
+        let live = Live.shared
+        var l = slideLook(live.currentSlide?.slide, for: screenID) ?? currentLook.look(for: screenID)
+        if l.songsWordsOnly, live.presentation(for: live.slide)?.kind == .song { l.layers.remove(.media); l.layers.remove(.videoInput) }
         return l
+    }
+
+    func slideLook(_ slide: Slide?, for screenID: UUID) -> ScreenLook? {
+        look(slide?.audienceLookID)?.screens[screenID]
     }
 }
 

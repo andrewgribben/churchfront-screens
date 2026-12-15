@@ -76,7 +76,8 @@ enum BundleSelfTest {
         let walkIn = Macro(id: walkInID, name: "Walk In", actions: [.startTimer(timer.id), .showMessage(message.id, ["Car": "Blue van"]), .macro(innerID)])
         let inner = Macro(id: innerID, name: "Inner", actions: [.macro(walkInID), .wait(1)])
         let stream = Look(name: "Stream Only"), lobby = Look(name: "Lobby")
-        store.editShow { s in s.timers.append(timer); s.messages.append(message); s.macros += [walkIn, inner]; s.looks += [stream, lobby] }
+        let scopedTimer = TimerDef(name: "Blank Handoff", duration: 25)
+        store.editShow { s in s.timers += [timer, scopedTimer]; s.messages.append(message); s.macros += [walkIn, inner]; s.looks += [stream, lobby] }
 
         // A song that follows the Song theme, with words that hold a real file path, and a picture really attached.
         var fresh = Presentation(name: "Fresh Song", kind: .song, groups: [group("Verse", ["Line one"])])
@@ -85,6 +86,8 @@ enum BundleSelfTest {
         fresh.groups[0].slides[0].label = notesPath.path
         var withMedia = Slide.text("Picture slide")
         withMedia.media = MediaRef(path: attached.path, kind: .image, loop: false)
+        withMedia.audienceLookID = stream.id
+        withMedia.advanceOnTimerID = scopedTimer.id
         fresh.groups[0].slides.append(withMedia)
         store.update(fresh)
 
@@ -98,6 +101,8 @@ enum BundleSelfTest {
         hymn.groups[0].slides[0].actions = [.macro(walkInID), .triggerPlaylistItem(playlist: kidsPlaylist.id, item: 0, slide: 0),
                                             .setLook(stream.id), .setLook(lobby.id),
                                             .sendOSC(host: "192.0.2.10", port: 21600, address: "/test", args: [])]
+        hymn.groups[0].slides[0].audienceLookID = lobby.id
+        hymn.groups[0].slides[0].advanceOnTimerID = timer.id
         store.update(hymn)
 
         // A song whose copy over there lacks the Tag.
@@ -292,6 +297,12 @@ enum BundleSelfTest {
         check("4 slide notes unchanged", s0?.notes == notes)
         check("4 slide label unchanged", s0?.label == notes)
         let attached = fresh?.groups.first?.slides.dropFirst().first?.media
+        let scoped = fresh?.groups.first?.slides.dropFirst().first
+        check("4 missing scoped audience look falls back", scoped?.audienceLookID == nil
+              && b.notes.contains { $0.contains("Fresh Song") && $0.contains("Stream Only") })
+        check("4 scoped timer travels without an action", store.show.timers.contains {
+            $0.id == scoped?.advanceOnTimerID && $0.name == "Blank Handoff"
+        })
         check("4 attached picture landed in this library", attached.map { fm.fileExists(atPath: $0.path) && $0.path.hasPrefix(store.mediaDir.path) } == true)
         check("4 notes file not copied", !(fm.enumerator(atPath: store.mediaDir.path)?.allObjects as? [String] ?? []).contains { $0.hasSuffix(BundleSelfTest.notesFile) })
 
@@ -327,6 +338,8 @@ enum BundleSelfTest {
         check("3 slide runs the imported macro", walkIn != nil && actions.contains(.macro(walkIn!.id)))
         check("3 slide triggers the imported playlist", kids2 != nil && actions.contains(.triggerPlaylistItem(playlist: kids2!.id, item: 0, slide: 0)))
         check("3 Lobby look matched by name", actions.contains(.setLook(lobby)))
+        check("3 scoped look and timer remapped", copy?.groups.first?.slides.first?.audienceLookID == lobby
+              && importedTimer != nil && copy?.groups.first?.slides.first?.advanceOnTimerID == importedTimer?.id)
         check("3 missing look reported on its slide", b.notes.contains { $0.contains("Test Hymn, slide 1") && $0.contains("Stream Only") })
         check("3 OSC send reported on its slide", b.notes.contains { $0.contains("Test Hymn, slide 1") && $0.contains("sends to another device") })
         check("3 OSC send kept as it was", actions.last == .sendOSC(host: "192.0.2.10", port: 21600, address: "/test", args: []))
