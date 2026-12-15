@@ -76,6 +76,15 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   in the same presentation when a running countdown expires, using the same timer as the onscreen digits.
   A blank slide after the countdown can set the Default look and clear the media, announcements, props and
   messages layers with its own actions, which leaves the video input (the camera) live on the stream.
+- Design has a Brand group: Colours and fonts, and Logo. The logo moved there from Settings, General, which keeps a
+  line naming it with Edit in Design. Colours and fonts holds the church's accent, dark and light colours, a heading
+  and a body font, and its other colours by name, with a sample card. New themes, lower thirds and message styles
+  (Design's +, set_theme, and set_object without an id) start from the brand: words in the body font and light
+  colour (a lower third's first line in the heading font, its second line in the accent), on the dark background
+  or bar, edges in the accent. design_graphic and dress_service draw in the brand's colours when no palette is
+  named, and in its fonts when this Mac has them. Things already made are left alone, and a library with no brand
+  makes everything as before. The connector reads and writes it as the setting brand. Tools/brand/gcc-brand.json
+  holds the church's brand guide colours and fonts, ready to put in the library.
 - Import from ProPresenter, in Bible > Versions and in Settings > Library: lists the Bibles ProPresenter has on
   this Mac (its Bibles folders for the user and for the Mac, one entry per file, the newer copy when both have it),
   by name and abbreviation with a checkbox each, marks those already in the library, and imports the ones picked.

@@ -22,6 +22,8 @@ enum DesignTools {
                 card (an announcement: eyebrow, title, one to three lines of details), \
                 verse (a centered verse with its reference, for the offering). \
                 Palettes: \(palettes); or give base, accent and light colors for a series. \
+                With neither, the brand's colours are used when it has accent, dark and light (setting brand), \
+                and the brand's heading and body fonts always when this Mac has them. \
                 Use only real details from the church on cards. The file goes in the media bin, \
                 and attach_to puts it on a slide.
                 """,
@@ -82,10 +84,12 @@ enum DesignTools {
             let light = Designer.hex(c["light"] as? String) ?? 0xF4E3C6
             return Designer.palette(name: named ?? (input["series"] as? String) ?? "Custom", base: base, accent: accent, light: light)
         }
-        return Designer.palette(named) ?? Designer.palette(input["series"] as? String) ?? Designer.palette(fallback)!
+        // No palette named or given: the brand's colours when it has them, else the kind's own palette.
+        return Designer.palette(named) ?? Designer.palette(input["series"] as? String) ?? Store.shared.show.brand.palette ?? Designer.palette(fallback)!
     }
 
     static func design(_ input: [String: Any]) async throws -> Outcome {
+        Designer.useBrand(Store.shared.show.brand)
         let kind = input["kind"] as? String ?? ""
         let s = { (k: String) in (input[k] as? String)?.trimmingCharacters(in: .whitespaces) }
         let title = s("title") ?? ""
@@ -132,6 +136,7 @@ enum DesignTools {
     // MARK: dress_service
 
     static func dress(_ input: [String: Any]) async throws -> Outcome {
+        Designer.useBrand(Store.shared.show.brand)
         let store = Store.shared
         let pl: Playlist
         if let v = input["playlist"] as? String, !v.isEmpty { pl = try AssistantTools.playlist(v) }

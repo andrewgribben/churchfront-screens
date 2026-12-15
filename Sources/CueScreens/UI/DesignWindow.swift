@@ -18,6 +18,8 @@ final class DesignWindow {
         case prop(UUID?)
         case canvas(UUID?)
         case transitions
+        case brand                       // the brand's colours and fonts
+        case logo
     }
     var pick: Pick = .look(nil)
     /// The sample the theme preview draws, by presentation type.
@@ -97,6 +99,8 @@ extension DesignWindow.Pick {
         case "props", "prop", "overlays", "overlay": .prop(nil)
         case "canvases", "canvas": .canvas(nil)
         case "transitions", "transition", "fades", "fade": .transitions
+        case "brand", "colours", "colors", "fonts", "brand colours", "brand colors", "colours and fonts", "colors and fonts", "brand fonts": .brand
+        case "logo", "brand logo": .logo
         default: nil
         }
     }
@@ -186,6 +190,10 @@ struct DesignView: View {
                     CanvasPage().onAppear { if let id { ui.canvasID = id } }.onChange(of: id) { _, n in if let n { ui.canvasID = n } }
                 case .transitions:
                     TransitionsPage()
+                case .brand:
+                    BrandPage()
+                case .logo:
+                    LogoPage()
                 }
             }
             .frame(minWidth: 640, maxWidth: .infinity, maxHeight: .infinity)
@@ -249,7 +257,7 @@ struct DesignView: View {
 /// between launches under its own key; the system's own sidebar folding is turned off, because its chevron shows
 /// only on hover and sits under the header's + button, so a folded section could not be found again.
 enum DesignSection: String, CaseIterable {
-    case looks, themes, stage, lowerThirds, messageStyles, canvases, show
+    case looks, themes, stage, lowerThirds, messageStyles, canvases, show, brand
 
     var title: String {
         switch self {
@@ -260,6 +268,7 @@ enum DesignSection: String, CaseIterable {
         case .messageStyles: "Message styles"
         case .canvases: "Canvases"
         case .show: "Show"
+        case .brand: "Brand"
         }
     }
 
@@ -414,7 +423,8 @@ struct DesignSidebar: View {
                     Menu {
                         ForEach(LowerThird.starters, id: \.name) { st in
                             Button(st.name) {
-                                var n = st; n.id = UUID(); store.editShow { $0.lowerThirds.append(n) }
+                                // From the starting design, in the brand's fonts and colours.
+                                var n = store.show.brand.lowerThird(st); n.id = UUID(); store.editShow { $0.lowerThirds.append(n) }
                                 DesignSection.set(.lowerThirds, open: true); design.pick = .lowerThird(n.id)
                             }
                         }
@@ -488,6 +498,39 @@ struct DesignSidebar: View {
                 }
             } header: { header(.show) { EmptyView() } }
             .collapsible(false)
+
+            // The church's colours and fonts, which new designs start from, and the logo Clear to logo shows.
+            Section {
+                if isOpen(.brand) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "paintpalette").foregroundStyle(Signal.inkSubtle)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Colours and fonts")
+                            if !store.show.brand.allColors.isEmpty {
+                                HStack(spacing: 2) {
+                                    ForEach(store.show.brand.allColors.prefix(8)) { c in
+                                        RoundedRectangle(cornerRadius: 2).fill(c.color.color).frame(width: 10, height: 10)
+                                    }
+                                }
+                            } else {
+                                Text("Not set").font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle)
+                            }
+                        }
+                        Spacer()
+                    }
+                    .tag(DesignWindow.Pick.brand)
+                    HStack(spacing: 6) {
+                        Image(systemName: "seal").foregroundStyle(Signal.inkSubtle)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Logo")
+                            Text(store.show.logo?.name ?? "None").font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
+                        }
+                        Spacer()
+                    }
+                    .tag(DesignWindow.Pick.logo)
+                }
+            } header: { header(.brand) { EmptyView() } }
+            .collapsible(false)
         }
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
@@ -547,10 +590,8 @@ struct DesignSidebar: View {
         design.pick = .look(c.id)
     }
     private func addTheme() {
-        // A new theme starts from the one open, so a change is one step away.
-        var t: Theme
-        if case .themes(let id) = design.pick, let open = store.theme(id) { t = open; t.id = UUID(); t.name = open.name + " copy" }
-        else { t = Theme(name: "New Theme") }
+        // A new theme starts from the brand (its body font, light words on its dark background); Duplicate copies one.
+        let t = store.show.brand.theme(named: ShowCreate.unique("New Theme", store.show.themes.map(\.name)))
         store.editShow { $0.themes.append(t) }
         design.pick = .themes(t.id)
     }
@@ -565,11 +606,8 @@ struct DesignSidebar: View {
         design.pick = .stage(l.id)
     }
     private func addMessageStyle() {
-        // A new style starts from the one open, so a change is one step away.
-        var m: MessageStyle
-        if case .messageStyle(let id) = design.pick, let open = store.show.messageStyles.first(where: { $0.id == id }) { m = open; m.id = UUID() }
-        else { m = MessageStyle(name: "") }
-        m.name = ShowCreate.unique("New message style", store.show.messageStyles.map(\.name))
+        // A new style starts from the brand (its body font, light words on a dark bar); Duplicate copies one.
+        let m = store.show.brand.messageStyle(named: ShowCreate.unique("New message style", store.show.messageStyles.map(\.name)))
         store.editShow { $0.messageStyles.append(m) }
         design.pick = .messageStyle(m.id)
     }
@@ -599,7 +637,7 @@ struct DesignSidebar: View {
         case .messageStyle(let id): store.show.messageStyles.first { $0.id == id }?.name ?? "this message style"
         case .prop(let id): store.show.props.first { $0.id == id }?.name ?? "this prop"
         case .canvas(let id): store.canvas(id)?.name ?? "this canvas"
-        case .transitions, nil: ""
+        case .transitions, .brand, .logo, nil: ""
         }
     }
     private var deletingNote: String {

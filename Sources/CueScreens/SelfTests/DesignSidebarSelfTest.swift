@@ -17,7 +17,7 @@ extension BugfixSelfTest {
 
         // Every section the sidebar shows has a case and a title, and words find them.
         check("designFold.sections", DesignSection.allCases.map(\.title)
-              == ["Looks", "Themes", "Stage layouts", "Lower thirds", "Message styles", "Canvases", "Show"])
+              == ["Looks", "Themes", "Stage layouts", "Lower thirds", "Message styles", "Canvases", "Show", "Brand"])
         check("designFold.named", DesignSection.named("themes") == .themes && DesignSection.named("Stage layouts") == .stage
               && DesignSection.named("lower third") == .lowerThirds && DesignSection.named("lowerThirds") == .lowerThirds
               && DesignSection.named("canvas") == .canvases && DesignSection.named("transitions") == .show

@@ -84,6 +84,7 @@ enum BugfixSelfTest {
             await editTabsRework(check)
             await messageStyles(check)
             await stagePhrasesAndTimerPlaces(check)
+            await brand(check)
             itemEditSwitchesMode(check)
             await slideEditing(check)
             // A self-test run stays out of the Dock and Command-Tab and never activates over the operator's work.

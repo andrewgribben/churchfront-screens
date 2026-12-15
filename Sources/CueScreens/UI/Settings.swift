@@ -630,10 +630,10 @@ struct GeneralSettings: View {
                         .help("Transitions live in Edit mode's Design area, with each screen's own and presentations with their own")
                 }
             }
-            HStack {
-                Text("Logo: \(store.show.logo?.name ?? "none")")
-                Button("Choose") { if let p = pickFile(), let m = MediaRef.from(url: URL(fileURLWithPath: p)) { store.editShow { $0.logo = m } } }
-                if store.show.logo != nil { Button("Remove") { store.editShow { $0.logo = nil } } }
+            // One home: Design, Brand. This line says which logo is set and links there.
+            LabeledContent("Logo: \(store.show.logo?.name ?? "none")") {
+                Button("Edit in Design…") { DesignWindow.open(.logo) }.buttonStyle(.signalLink)
+                    .help("The logo lives in Edit mode's Design area, under Brand, with the brand's colours and fonts")
             }
             LabeledContent("Library folder") {
                 Button(store.root.path) { NSWorkspace.shared.activateFileViewerSelecting([store.root]) }.buttonStyle(.signalLink)

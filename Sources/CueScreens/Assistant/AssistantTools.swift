@@ -909,7 +909,8 @@ enum AssistantTools {
     static func setTheme(_ input: [String: Any]) throws -> Outcome {
         let store = Store.shared
         let name = input["name"] as? String ?? "Theme"
-        var t = theme(name) ?? Theme(name: name)
+        // A new theme starts from the brand, as Design's + does.
+        var t = theme(name) ?? store.show.brand.theme(named: name)
         if let f = input["font"] as? String {
             guard NSFontManager.shared.availableFontFamilies.contains(where: { $0.caseInsensitiveCompare(f) == .orderedSame }) else {
                 throw ToolError(message: "The font \(f) is not installed on this Mac.")
