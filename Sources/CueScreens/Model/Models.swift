@@ -386,6 +386,9 @@ struct Slide: Codable, Hashable, Identifiable {
     /// What a lower third or a screen with its own theme shows when the slide holds more than fits there
     /// (parallel scripture shows its first version there); nil is every text box's words.
     var condensed: CondensedWords? = nil
+    /// A countdown slide's "Start timer when shown": going live starts each countdown or count-up timer its words
+    /// name ({timer:Name}) that is not already running. nil (every slide from before) and false start nothing.
+    var startsTimer: Bool? = nil
 
     /// Text a stage display or remote shows: every text element joined.
     var plainText: String {
@@ -476,6 +479,7 @@ struct Slide: Codable, Hashable, Identifiable {
         background = try? c.decode(RGBA.self, forKey: .background)
         cuesBy = try? c.decode(String.self, forKey: .cuesBy)
         condensed = try? c.decode(CondensedWords.self, forKey: .condensed)
+        startsTimer = try? c.decode(Bool.self, forKey: .startsTimer)
     }
 }
 
@@ -1596,6 +1600,10 @@ struct ShowConfig: Codable {
     var showProfile = ShowProfile()          // what Show mode leaves open, locks or hides
     var lowerThirds: [LowerThird] = []       // lower third designs, for a look's stream or side screens
     var messageStyles: [MessageStyle] = []   // how messages look; each message picks one (`MessageDef.styleID`)
+    /// The stage message's quick phrases, one tap each in Show's Stage card; edited in Edit, Messages. A show saved
+    /// before they were kept here gets the five the card always had.
+    var stagePhrases: [String] = ShowConfig.defaultStagePhrases
+    static let defaultStagePhrases = ["Wrap it up", "Two minutes", "Go to chorus", "Stretch", "Watch me"]
     var mediaCollections: [ItemCollection] = []  // named groups of media bin items
     var mediaFolders: [MediaFolder] = []          // folders on this Mac the media and audio browser shows in place
     var serviceTimes: [ServiceTime] = []          // when the church meets, for countdowns to the next service
@@ -1633,6 +1641,7 @@ struct ShowConfig: Codable {
         canvases = c.decodeLossy([MediaCanvas].self, forKey: .canvases) ?? []
         lowerThirds = c.decodeLossy([LowerThird].self, forKey: .lowerThirds) ?? []
         messageStyles = c.decodeLossy([MessageStyle].self, forKey: .messageStyles) ?? []
+        stagePhrases = (try? c.decode([String].self, forKey: .stagePhrases)) ?? Self.defaultStagePhrases
         mediaCollections = c.decodeLossy([ItemCollection].self, forKey: .mediaCollections) ?? []
         mediaFolders = c.decodeLossy([MediaFolder].self, forKey: .mediaFolders) ?? []
         serviceTimes = c.decodeLossy([ServiceTime].self, forKey: .serviceTimes) ?? []

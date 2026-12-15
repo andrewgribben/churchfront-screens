@@ -15,7 +15,7 @@ enum ConnectorTools {
     nonisolated static let setupOnly: Set<String> = [
         "set_screen", "set_canvas", "set_look", "set_transition", "broadcast", "playback",
         "import_library", "import_propresenter", "collect_media",
-        "create_timer", "create_message", "create_macro",
+        "create_timer", "create_message", "create_macro", "timer",
     ]
 
     nonisolated(unsafe) static let definitions: [[String: Any]] = {

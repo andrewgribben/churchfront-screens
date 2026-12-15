@@ -574,7 +574,8 @@ struct ShowStageTab: View {
                     .help("Take the message off the stage screens")
             }
             FlowRow(spacing: 6) {
-                ForEach(["Wrap it up", "Two minutes", "Go to chorus", "Stretch", "Watch me"], id: \.self) { q in
+                // The library's quick phrases (Edit, Messages, Quick phrases).
+                ForEach(Array(store.show.stagePhrases.enumerated()), id: \.offset) { _, q in
                     Button(q) { text = q; live.perform(.stageMessage(q)) }
                         .buttonStyle(.plain).font(Signal.sans(11)).foregroundStyle(Signal.accent)
                         .padding(.horizontal, 8).frame(height: 22)

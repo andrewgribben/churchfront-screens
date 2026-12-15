@@ -124,6 +124,29 @@ struct SlidePanel: View {
                 }
             }
             .help("The slide after it goes up on its own, as in an announcement loop")
+            countdown(p, ps)
+        }
+    }
+
+    /// A countdown slide (its words name a timer): Start timer when shown, with what it will start.
+    @ViewBuilder private func countdown(_ p: Presentation, _ ps: PlaySlide) -> some View {
+        let named = TimerPlaces.named(in: ps.slide, timers: store.show.timers)
+        if !named.isEmpty {
+            let sid = ps.slide.id
+            let starts = named.filter(TimerPlaces.startsFromSlide)
+            HStack(spacing: 8) {
+                Image(systemName: "play.circle").font(.system(size: 11)).foregroundStyle(Signal.inkMuted).frame(width: 16)
+                Toggle("Start timer when shown", isOn: Binding(
+                    get: { ps.slide.startsTimer == true },
+                    set: { on in store.editSlide(sid, in: p.id) { $0.startsTimer = on } }))
+                    .toggleStyle(.checkbox).font(Signal.sans(12))
+                    .disabled(starts.isEmpty)
+            }
+            .help("Going live starts the timer unless it is already running, so coming back to the slide never resets it")
+            Text(starts.isEmpty
+                 ? "\(named.map(\.name).joined(separator: ", ")) counts to a time of day, so it runs to its clock and the slide never starts it."
+                 : "Starts \(starts.map(\.name).joined(separator: ", ")) if it is not already running. Coming back to the slide never resets it, and clearing the slide leaves it running.")
+                .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
         }
     }
 
