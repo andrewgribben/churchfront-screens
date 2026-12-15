@@ -34,6 +34,7 @@ struct ChangeEntry: Identifiable {
         case "timers": "timers"
         case "messages": "messages"
         case "messageStyles": "message styles"
+        case "stagePhrases": "stage quick phrases"
         case "props", "propCollections": "props"
         case "stageLayouts": "stage layouts"
         case "screens", "canvases": "screens"

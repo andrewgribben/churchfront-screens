@@ -204,8 +204,9 @@ struct MessagesPage: View {
                     if ui.messageFilter != .audience {
                         let stage = matching(\.toStage)
                         GroupLabel(text: "Stage screens")
+                        phrasesRow
                         if stage.isEmpty {
-                            EmptyNote(text: "None for the stage screens yet. Set a message's Shows on to Stage or Both, or make one with New, Stage message. Words typed in Show's Stage card go up too.")
+                            EmptyNote(text: "No stage messages yet. Set a message's Shows on to Stage or Both, or make one with New, Stage message. The quick phrases and words typed in Show's Stage card go up too.")
                         }
                         ForEach(stage) { row($0) }
                     }
@@ -222,12 +223,27 @@ struct MessagesPage: View {
             m.destination = d
             store.editShow { s in if let i = s.messages.firstIndex(where: { $0.id == m.id }) { s.messages[i].destination = d } }
         }
-        ui.messageToEdit = m.id
+        ui.messageToEdit = m.id; ui.stagePhrasesPicked = false
+    }
+
+    /// The stage message's quick phrases, one tap each in Show's Stage card.
+    private var phrasesRow: some View {
+        ComponentRow(selected: ui.stagePhrasesPicked, action: { ui.stagePhrasesPicked = true }) {
+            Image(systemName: "text.bubble.fill").font(.system(size: 15)).foregroundStyle(Signal.inkMuted).frame(width: 20)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Quick phrases").font(Signal.sans(14, .semibold)).foregroundStyle(Signal.ink)
+                Text(store.show.stagePhrases.isEmpty ? "None" : store.show.stagePhrases.joined(separator: " · "))
+                    .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Text("Show's Stage card").font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle)
+        }
+        .accessibilityLabel("Quick phrases")
     }
 
     private func row(_ m: MessageDef) -> some View {
         let up = live.message?.id == m.id || live.stageMessageID == m.id
-        return ComponentRow(selected: ui.messageToEdit == m.id, action: { ui.messageToEdit = m.id }) {
+        return ComponentRow(selected: !ui.stagePhrasesPicked && ui.messageToEdit == m.id, action: { ui.messageToEdit = m.id; ui.stagePhrasesPicked = false }) {
             Image(systemName: m.shows == .stage ? "music.mic" : "text.bubble").font(.system(size: 15)).foregroundStyle(Signal.inkMuted).frame(width: 20)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
@@ -246,7 +262,7 @@ struct MessagesPage: View {
             Button("Duplicate") {
                 var c = m; c.id = UUID(); c.name = ShowCreate.unique(m.name, store.show.messages.map(\.name))
                 store.editShow { $0.messages.append(c) }
-                ui.messageToEdit = c.id
+                ui.messageToEdit = c.id; ui.stagePhrasesPicked = false
             }
             Button("Delete", role: .destructive) { EditDelete.message(m.id) }
         }
@@ -430,6 +446,8 @@ struct TimerInspector: View {
             VStack(alignment: .leading, spacing: 14) {
                 InspectorTitle(eyebrow: "Timer", title: store.show.timers[i].name)
                 TimerEditor(timer: store.showBinding.timers[i])
+                Hairline()
+                TimerWhereItShows(timer: store.show.timers[i])
                 DeleteButton(noun: "timer", name: store.show.timers[i].name) { EditDelete.timer(id) }
             }
             .id(id)
@@ -444,7 +462,9 @@ struct MessageInspector: View {
     var ui = UIState.shared
     var store = Store.shared
     var body: some View {
-        if let id = ui.messageToEdit, let i = store.show.messages.firstIndex(where: { $0.id == id }) {
+        if ui.stagePhrasesPicked {
+            StagePhrasesEditor()
+        } else if let id = ui.messageToEdit, let i = store.show.messages.firstIndex(where: { $0.id == id }) {
             let m = store.show.messages[i]
             VStack(alignment: .leading, spacing: 14) {
                 InspectorTitle(eyebrow: m.shows == .stage ? "Stage message" : m.shows == .both ? "Audience and stage message" : "Audience message", title: m.name)

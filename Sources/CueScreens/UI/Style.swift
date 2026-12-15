@@ -381,6 +381,15 @@ final class UIState {
     /// The timer and the message picked in Edit mode's Timers and Messages tabs.
     var timerToEdit: UUID?
     var messageToEdit: UUID?
+    /// Edit's Messages tab has the stage quick phrases picked (in place of a message) in its inspector.
+    var stagePhrasesPicked = false
+    /// Edit's Messages tab on the stage quick phrases.
+    func editStagePhrases() {
+        mode = .program
+        editTab = .messages
+        if messageFilter == .audience { messageFilter = .all }
+        stagePhrasesPicked = true
+    }
     /// Timers are made and changed in one place: Edit mode's Timers tab, on this timer
     /// (nil: the one picked last, else the first).
     func editTimer(_ id: UUID?) {
@@ -392,6 +401,7 @@ final class UIState {
     func editMessage(_ id: UUID?) {
         mode = .program
         editTab = .messages
+        stagePhrasesPicked = false
         messageToEdit = id ?? (messageToEdit.flatMap { m in Store.shared.show.messages.first { $0.id == m }?.id } ?? Store.shared.show.messages.first?.id)
     }
     /// Props are made and changed in Edit mode's Props tab, on this prop (nil: the one picked last, else the first).

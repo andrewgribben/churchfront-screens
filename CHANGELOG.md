@@ -6,6 +6,14 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Changed
+- The stage quick phrases are kept in the library, not built into the app. Edit's Messages tab lists them under
+  Stage screens as Quick phrases (or type `edit phrases`): change, reorder, remove and add them, or go back to the
+  first five. Show's Stage card shows the library's phrases. A show from before keeps today's five: Wrap it up, Two
+  minutes, Go to chorus, Stretch, Watch me. The connector reads and writes them as the setting stagePhrases.
+- A timer's settings in Edit's Timers tab list Where it shows: each stage layout's timer box, slide, message and
+  prop that shows it, with a link to open each one. Make a countdown slide adds a slide showing the timer to the
+  Countdowns announcement (made if missing); it starts nothing. The connector's setup tool timer does both
+  (action where or countdown_slide).
 - Messages share their look. How a message looks on the audience screens (font, place and bar colour) is a
   message style, edited in Design under Message styles, with a preview and the messages that use it. Each message
   picks a style in Edit's Messages tab (Look), with a preview, Edit style in Design, and Give it a style of its own

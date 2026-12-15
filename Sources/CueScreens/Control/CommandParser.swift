@@ -255,6 +255,7 @@ enum CommandParser {
                         case "tools", "screens", "timers and messages", "timers", "timer": ui.editTimer(nil)
                         case "messages", "message": ui.messageFilter = .all; ui.editMessage(nil)
                         case "stage", "stage messages", "stage message": KeyMap.openStage()
+                        case "phrases", "quick phrases", "stage phrases": ui.editStagePhrases()
                         case "props", "prop", "overlays", "overlay": ui.editProp(nil)
                         case "reset tabs", "tabs reset", "reset tab order": ui.editTabOrder = UIState.EditTab.allCases
                         // edit tabs <names, in order>: Edit's tab order.
