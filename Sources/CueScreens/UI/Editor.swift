@@ -9,6 +9,8 @@ struct EditorView: View {
         nonmutating set { ui.selectedSlideID = newValue }
     }
     @State private var asText = false
+    /// A command (a macro from the drawer under the editor) is being dragged over the slide canvas.
+    @State private var canvasDrop = false
     @State private var draftText = ""
     @State private var originalText = ""
     @State private var linesPerSlide = 0
@@ -570,6 +572,7 @@ struct EditorView: View {
                     SlideCanvasEditor(slide: s, theme: theme, selection: $selection, previewStart: previewStart, snapping: snapping, guides: guides)
                         .background(Color.black)
                         .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .modifier(SlideDropTarget(slideID: s.wrappedValue.id, presentationID: presentationID, targeted: $canvasDrop, large: true))
                         .frame(maxWidth: .infinity)
                         .frame(height: slideH)
                         .padding(pad)

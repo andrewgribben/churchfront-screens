@@ -6,6 +6,11 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Fixed
+- The Macros drawer in Edit > Slides (the grid button next to the clock) works again: drop a macro tile onto a
+  slide in the slide strip, or onto the slide canvas, to add that macro to the slide's actions, the same as
+  Actions > Add action. The slide under the pointer lights up with a plus while a tile is over it, a dropped
+  slide is picked so its new action shows in the inspector, a macro is never added twice, and nothing runs or
+  goes live on the drop. Show mode's slide-editing lock turns the drop down. The button's tooltip is "Macros".
 - Adding a YouTube link that MeTube downloaded before no longer fails with "Already recorded in the download
   archive". A video already in the YouTube tab is found and picked; one MeTube still lists as finished is
   brought in from MeTube; one whose file was deleted on the server is asked for again with the MeTube preset

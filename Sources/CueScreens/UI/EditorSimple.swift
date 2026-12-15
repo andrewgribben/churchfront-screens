@@ -339,6 +339,8 @@ struct SlideThumbRail: View {
     var theme: Theme
     /// One row along the bottom of the editor.
     var horizontal = false
+    /// The slide a command (a macro from the drawer under the editor) is being dragged over.
+    @State private var dropOn: UUID?
 
     var body: some View {
         if horizontal { strip } else { column }
@@ -361,6 +363,7 @@ struct SlideThumbRail: View {
                                 ForEach(Array(g.slides.enumerated()), id: \.element.id) { i, s in
                                     thumb(s, n: i + 1, on: s.id == slideID)
                                         .frame(height: 76)
+                                        .modifier(dropTarget(s.id))
                                         .id(s.id)
                                         .onTapGesture { NSApp.keyWindow?.makeFirstResponder(nil); slideID = s.id }
                                         .contextMenu {
@@ -401,6 +404,7 @@ struct SlideThumbRail: View {
                         .padding(.top, 6)
                         ForEach(Array(g.slides.enumerated()), id: \.element.id) { i, s in
                             thumb(s, n: i + 1, on: s.id == slideID)
+                                .modifier(dropTarget(s.id))
                                 .id(s.id)
                                 .onTapGesture { NSApp.keyWindow?.makeFirstResponder(nil); slideID = s.id }
                                 .contextMenu {
@@ -421,6 +425,14 @@ struct SlideThumbRail: View {
         }
     }
 
+    /// A thumbnail takes a dropped command onto its slide, lit while one hovers, and the slide is then picked so its
+    /// new action shows in the inspector.
+    private func dropTarget(_ id: UUID) -> SlideDropTarget {
+        SlideDropTarget(slideID: id, presentationID: presentation.id,
+                        targeted: Binding(get: { dropOn == id }, set: { dropOn = $0 ? id : (dropOn == id ? nil : dropOn) }),
+                        dropped: { slideID = id })
+    }
+
     private func thumb(_ s: Slide, n: Int, on: Bool) -> some View {
         ZStack(alignment: .bottomLeading) {
             Color.black
@@ -434,6 +446,22 @@ struct SlideThumbRail: View {
         .overlay(RoundedRectangle(cornerRadius: 4).stroke(on ? Signal.accent : Signal.line, lineWidth: on ? 2 : 1))
         .opacity(s.enabled ? 1 : 0.45)
         .contentShape(Rectangle())
+    }
+}
+
+/// A slide thumbnail or canvas that takes dropped commands (`takesCommands`), with `CommandDropMark` over it while
+/// one hovers.
+struct SlideDropTarget: ViewModifier {
+    var slideID: UUID
+    var presentationID: UUID
+    @Binding var targeted: Bool
+    /// The slide canvas rather than a thumbnail.
+    var large = false
+    var dropped: (() -> Void)? = nil
+    func body(content: Content) -> some View {
+        content
+            .overlay { if targeted { CommandDropMark(large: large) } }
+            .takesCommands(slide: slideID, in: presentationID, targeted: $targeted, dropped: dropped)
     }
 }
 
