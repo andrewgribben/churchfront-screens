@@ -9,7 +9,9 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 - Switching from Show to Edit opens the Slides canvas for the selected presentation and slide. With no
   selection, it starts with the first presentation in the service or library. Choosing slides, changing
   presentations and navigating the service in Edit leaves what is on air alone. Show closes the canvas.
-  Done returns to Show after opening Edit from a Show slide's menu. Edit as text applies changed words
+  The editor's Done always returns to Show with the edited presentation selected and its slides in view, whether
+  the editor was opened from Show or in Edit (Edit's Slides tab has no slide browser to go back to); it never sends
+  a slide live. Edit as text applies changed words
   when leaving the editor. The connector's open tool takes a slide number in canvas order and get_now
   reports that number as canvas_n while editing.
 

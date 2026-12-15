@@ -350,7 +350,7 @@ struct EditorView: View {
             selection.removeAll()
             ui.finishSlideEditing()
         }
-        .help(ui.returnToShowAfterSlideEdit ? "Save edits and return to Show" : "Finish editing the current slide")
+        .help("Save edits and return to Show")
     }
 
     // MARK: Text mode
