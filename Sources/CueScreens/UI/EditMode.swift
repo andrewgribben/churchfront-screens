@@ -278,6 +278,7 @@ struct SlidePanel: View {
 struct MacroDetail: View {
     @Binding var macro: Macro
     var store = Store.shared
+    var recorder = ShortcutRecorder.shared
     @State private var confirmDelete = false
 
     var body: some View {
@@ -311,6 +312,7 @@ struct MacroDetail: View {
                         Image(systemName: macro.icon ?? "bolt.fill").font(.system(size: 14)).foregroundStyle(macro.color.color).frame(width: 20)
                         Text(macro.name).font(Signal.sans(13, .semibold)).lineLimit(1)
                         Spacer(minLength: 0)
+                        if let k = MacroKeys.assignments(store.show.macros)[macro.id] { KeyBadge(key: k) }
                     }
                     .padding(.horizontal, 10).frame(width: 240, height: 46)
                     .background(RoundedRectangle(cornerRadius: Signal.rMD).fill(Signal.surfaceRaised))
@@ -327,7 +329,7 @@ struct MacroDetail: View {
                     }
                     Toggle("Stays lit while active", isOn: $macro.moment).toggleStyle(.checkbox)
                         .help("Worship, Sermon, Walk-out: its button stays lit in Show mode until another moment runs")
-                    collections
+                    keyRow
                 }
                 .font(Signal.sans(12))
                 Spacer(minLength: 0)
@@ -337,36 +339,46 @@ struct MacroDetail: View {
                 .confirmationDialog("Delete \(macro.name)?", isPresented: $confirmDelete) {
                     Button("Delete", role: .destructive) {
                         let id = macro.id
-                        store.editShow { s in
-                            s.macros.removeAll { $0.id == id }
-                            for i in s.macroCollections.indices { s.macroCollections[i].items.removeAll { $0 == id } }
-                        }
+                        store.editShow { s in s.macros.removeAll { $0.id == id } }
                         UIState.shared.macroToEdit = store.show.macros.first?.id
                     }
                 } message: { Text("Slides and buttons that run it will do nothing in its place. Changes can take it back today.") }
         }
     }
 
-    private var collections: some View {
-        let id = macro.id
-        return HStack(spacing: 6) {
-            Text("On the page").foregroundStyle(Signal.inkSubtle)
-            ForEach(store.show.macroCollections) { c in
-                let on = c.items.contains(id)
-                Button {
-                    store.editShow { s in
-                        guard let j = s.macroCollections.firstIndex(where: { $0.id == c.id }) else { return }
-                        if on { s.macroCollections[j].items.removeAll { $0 == id } } else { s.macroCollections[j].items.append(id) }
-                    }
-                } label: {
-                    Text(c.name).font(Signal.sans(11, .semibold)).foregroundStyle(on ? Signal.accent : Signal.inkMuted)
-                        .padding(.horizontal, 10).frame(height: 22)
-                        .background(Capsule().fill(on ? Signal.accentSoft : Signal.surfaceRaised))
+    /// Its own key in Show mode: click, then press the key. Without one, its number by position (if any) shows.
+    private var keyRow: some View {
+        let target = ShortcutRecorder.Target.macro(macro.id)
+        let recording = recorder.recording == target
+        let warning = recorder.warning?.target == target ? recorder.warning?.text : nil
+        let shown = MacroKeys.assignments(store.show.macros)[macro.id]
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text("Key")
+                Button { recording ? recorder.stop() : recorder.start(target) } label: {
+                    Text(recording ? "Type a key…" : macro.key.map(MacroKeys.title) ?? "None")
+                        .font(Signal.sans(12, .medium))
+                        .foregroundStyle(recording ? Signal.accent : macro.key == nil ? Signal.inkSubtle : Signal.ink)
+                        .frame(minWidth: 90).padding(.vertical, 4).padding(.horizontal, 8)
+                        .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(recording ? Signal.accentSoft : Signal.surfaceSunken))
+                        .overlay(RoundedRectangle(cornerRadius: Signal.rSM).stroke(recording ? Signal.accent : Signal.line))
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(on ? "Take it off this Show mode page" : "Put it on this Show mode page")
+                .help(recording ? "Press the key; Escape stops" : "Click, then press a key to run this macro in Show mode")
+                .accessibilityLabel(recording ? "Key, recording: press a key" : "Key, \(macro.key.map(MacroKeys.title) ?? "none")")
+                Button("Clear") { recorder.stop(); recorder.clearWarning(); macro.key = nil }
+                    .buttonStyle(.signalQuiet).disabled(macro.key == nil)
+                    .accessibilityLabel("Clear the key")
+                if macro.key == nil, let n = shown { Text("\(n) by position").foregroundStyle(Signal.inkSubtle) }
+            }
+            if let warning {
+                Label(warning, systemImage: "exclamationmark.triangle.fill")
+                    .font(Signal.sans(11)).foregroundStyle(Signal.warning)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .onDisappear { if recording { recorder.stop() } }
     }
 }
 

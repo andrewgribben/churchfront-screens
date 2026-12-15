@@ -32,8 +32,27 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 - Show's Bibles tab is compact: versions and options on one row, the reference with Make slides, Add to service
   and Show now on the next, the verse preview below. The paragraph of instructions is gone, and no text is under
   11 points.
+- Show's macro buttons no longer drag onto slides, and Edit > Macros' empty note no longer mentions dragging. Macros
+  go onto a slide in the slide editor (Actions > Add action), or from the Macros drawer under Edit > Slides.
 
 ### Added
+- Macros are one ordered list, the same in Show's Macros tab (grid and list) and in Edit > Macros, with no groups.
+  Edit > Macros is now a list like Timers and Messages: drag a row to change the order, or use Move Up and Move
+  Down on its right-click (also offered to VoiceOver). Show runs the prepared order and can't reorder. A library
+  saved with macro groups loads in the order Show listed them (each group, then More, then macros in no group), so
+  no button or number key moves; the groups are then dropped. The "On the page" row in a macro's settings is gone.
+- Each macro can have a key of its own, set in Edit > Macros in the macro's settings (click Key, press the key;
+  Clear takes it off). One key on its own: a letter, number, punctuation key or F8 to F11, F13 to F19. A key a song
+  section, a menu command, the clear keys (F1 to F7, F12), the arrows or Space use is refused with the reason, and
+  two macros can't share one; a song section can't take a macro's key either. Without a key, the first ten macros
+  still run from 1 to 9 and 0 by position; a key given to a macro wins over a position number, and a macro with its
+  own key gives up its number. Keys work in Show mode only and outside text boxes, as the number keys did. Each
+  button in Show shows the key that runs it. A duplicated or imported macro never brings a key another macro has.
+- Connector: get_object macro lists every macro with its position and the key that runs it; set_object macro takes
+  key ("Q", "F8", null to clear) and position; create_macro takes key and position, and saving one again by name
+  keeps its key, icon and Stays lit. The macro_collection kind is gone (it answers that macros are one list); the
+  remote catalog's macroCollections is always empty. The MIDI map's Trigger macro note runs the nth macro in the
+  list; its Select macro collection note is still taken but selects nothing and is no longer listed in Settings.
 - A scheduled go-live no longer needs an end. In Settings > Library and backups > Scheduled going live, each time
   ends with No end (the default for a new time: the stream stays live until the operator ends it), Ends after a
   number of minutes, or Ends at a time. Schedules saved before keep the end they had. The connector's broadcast

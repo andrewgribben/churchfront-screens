@@ -14,7 +14,6 @@ enum MIDIMapRunner {
     private static var itemIndex: Int?
     private static var audioPlaylistID: UUID?
     private static var propCollection = 1
-    private static var macroCollection = 1
 
     /// True when the note belonged to the map, so nothing else acts on it.
     static func handle(_ m: MIDIService.Message, source: String) -> Bool {
@@ -85,10 +84,11 @@ enum MIDIMapRunner {
         case .toggleProp:
             guard let id = member(n, of: show.propCollections, chosen: propCollection, all: show.props.map(\.id)) else { return miss("overlay") }
             act(.toggleProp(id))
-        case .selectMacroCollection: macroCollection = n
+        // Macros are one list now: the select note is still the map's, so nothing else acts on it, and selects nothing.
+        case .selectMacroCollection: break
         case .triggerMacro:
-            guard let id = member(n, of: show.macroCollections, chosen: macroCollection, all: show.macros.map(\.id)) else { return miss("macro") }
-            act(.macro(id))
+            guard show.macros.indices.contains(n - 1) else { return miss("macro") }
+            act(.macro(show.macros[n - 1].id))
         }
     }
 
