@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-/// Settings, Library and Backups: where the library is, its automatic backups (slides and
+/// Settings, Library and Backups: where the library is, its Bible versions, its automatic backups (slides and
 /// settings only, never media), and media that's missing or kept somewhere temporary.
 struct LibrarySettings: View {
     @State private var backups = Backups.shared
@@ -9,6 +9,9 @@ struct LibrarySettings: View {
     @State private var missing: [MediaCheck.Item] = []
     @State private var temporary: [MediaCheck.Item] = []
     @State private var note: String?
+    @State private var bibles = BibleLibrary.shared
+    @State private var showProPresenterBibles = false
+    @State private var showBibleVersions = false
     /// Read again after a change (the choice is kept in UserDefaults, which views don't watch).
     @State private var recordings = LibraryLocation.recordingsFolder
     @State private var recordingsMissing = LibraryLocation.recordingsFolderMissing
@@ -36,6 +39,20 @@ struct LibrarySettings: View {
                 Text("Slides and settings live here. Pictures, videos and sounds stay where they are (your media folders) and are linked, so the library stays small. A library in a OneDrive or Dropbox folder is copied off this Mac too; open it on one Mac at a time (\(AppIdentity.name) warns if another has it open).")
                     .font(.caption).foregroundStyle(.secondary)
             }
+
+            Section("Bible versions") {
+                LabeledContent("In this library") {
+                    Text(bibles.installed.map(\.abbreviation).joined(separator: ", ")).foregroundStyle(.secondary)
+                }
+                HStack {
+                    Button("Import from ProPresenter…") { showProPresenterBibles = true }
+                    Button("Manage Versions…") { showBibleVersions = true }
+                }
+                Text("Bible versions your church licenses in ProPresenter on this Mac can be imported into the library, to show in the Bible panel. ProPresenter's files are only read. The KJV is built in.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .sheet(isPresented: $showProPresenterBibles) { ProPresenterBiblesSheet() }
+            .sheet(isPresented: $showBibleVersions) { BibleVersionsSheet() }
 
             Section("Recordings") {
                 LabeledContent("Folder") {
