@@ -5,6 +5,31 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 
 ## Unreleased
 
+### Added
+- Import from ProPresenter, in Bible > Versions and in Settings > Library: lists the Bibles ProPresenter has on
+  this Mac (its Bibles folders for the user and for the Mac, one entry per file, the newer copy when both have it),
+  by name and abbreviation with a checkbox each, marks those already in the library, and imports the ones picked.
+  This brings in the versions the church licenses through ProPresenter (NIV, ESV, NLT, The Message, The Passion
+  Translation) and the public-domain Ukrainian Bible. ProPresenter's files are only read, never changed. Import a
+  file takes a single .rvbible too. The connector's bible tool lists them (propresenter) and imports chosen ones
+  (import, with the operator's say-so; install still works as the old name).
+- ProPresenter Bible files are read in both of their forms: a Digital Bible Library bundle of USX books (verse
+  milestones with or without end markers, poetry, tables; introductions, titles, headings, footnotes and
+  cross-references left out) with its name, abbreviation and copyright line from the metadata, and an SQLite Bible
+  whose books are matched by number, so "John 3:16" finds the Ukrainian text and the slides keep its own book names.
+- Verses a version prints as one passage ("16-18" in The Message) are kept together: any verse in the range finds
+  the whole passage, labelled "John 3:16–18", and side by side it shows once beside the other version's verses.
+
+### Changed
+- A book a version doesn't have says so plainly: "Genesis is not in this translation (TPT)." Side by side, its
+  column reads "(Not in this translation)".
+- A version imported with the abbreviation of one already in the library replaces it (any older copy under another
+  file name goes too), so the versions the Bible panel last used, and saved settings that name them, keep working.
+
+### Removed
+- Downloading Bible versions from a public GitHub repository, its link, and the connector's download of them.
+  Versions already in a library stay until removed or replaced by an import from ProPresenter.
+
 ### Changed
 - The stage quick phrases are kept in the library, not built into the app. Edit's Messages tab lists them under
   Stage screens as Quick phrases (or type `edit phrases`): change, reorder, remove and add them, or go back to the
@@ -295,9 +320,9 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   a link in the editor header and the slide panel; following it opens the theme in Design with a Back button to the
   presentation and a note when the theme is on air. The connector reaches these with "edit slides|design|macros|timers
   and messages" and "edit design <section>|window|back".
-- Bible versions beyond the built-in KJV. Bible > Versions lists the versions github.com/arron-taylor/bible-versions
-  publishes (read from the repository each time; today the World English Bible besides the KJV, both public domain),
-  downloads one and converts it from that repository's book, chapter and verse JSON to the app's own Bible format.
+- Bible versions beyond the built-in KJV. Bible > Versions listed the versions a public GitHub repository published
+  (since removed: versions now come from the church's own ProPresenter Bibles), downloaded one and converted it from
+  book, chapter and verse JSON to the app's own Bible format.
   Versions are kept in the library's Bibles folder, so app updates leave them alone, and can be removed there. A
   download is checked as a whole Bible before it is kept, so a failed or cut-off one leaves nothing behind. Import a
   file adds a Bible the church has (the app's format or book, chapter and verse JSON), for versions under copyright.

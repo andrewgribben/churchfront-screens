@@ -7,7 +7,31 @@ import Foundation
 final class Bible: @unchecked Sendable {
     static let kjv = Bible(resource: "KJV")
 
-    struct Book: Codable { var name: String; var chapters: [[String]] }
+    /// A book: its name in this version, its chapters of verses, its place among the 66 books (1 Genesis to 66
+    /// Revelation) when known, and verses this version numbers as one passage: each `[chapter, first, last]`,
+    /// the text on the first verse and the rest empty (The Message prints "16-18" over one paragraph).
+    struct Book: Codable {
+        var name: String
+        var chapters: [[String]]
+        var number: Int? = nil
+        var spans: [[Int]]? = nil
+    }
+
+    /// The 66 books' usual English names, in order: the built-in KJV's names.
+    static let canonicalNames = [
+        "Genesis", "Exodus", "Leviticus", "Numbers", "Deuteronomy", "Joshua", "Judges", "Ruth", "1 Samuel", "2 Samuel",
+        "1 Kings", "2 Kings", "1 Chronicles", "2 Chronicles", "Ezra", "Nehemiah", "Esther", "Job", "Psalms", "Proverbs",
+        "Ecclesiastes", "Song of Solomon", "Isaiah", "Jeremiah", "Lamentations", "Ezekiel", "Daniel", "Hosea", "Joel", "Amos",
+        "Obadiah", "Jonah", "Micah", "Nahum", "Habakkuk", "Zephaniah", "Haggai", "Zechariah", "Malachi",
+        "Matthew", "Mark", "Luke", "John", "Acts", "Romans", "1 Corinthians", "2 Corinthians", "Galatians", "Ephesians",
+        "Philippians", "Colossians", "1 Thessalonians", "2 Thessalonians", "1 Timothy", "2 Timothy", "Titus", "Philemon",
+        "Hebrews", "James", "1 Peter", "2 Peter", "1 John", "2 John", "3 John", "Jude", "Revelation",
+    ]
+
+    /// Which of the 66 books a name means (1 to 66), in English: a name, a common short form or a unique start.
+    static func canonicalNumber(_ name: String) -> Int? {
+        resolve(name, in: canonicalNames).map { $0 + 1 }
+    }
 
     /// The app's own Bible file: books in order, each a list of chapters, each a list of verses. A verse the
     /// version leaves out (Matthew 17:21 in most modern translations) is an empty string, so the numbers
@@ -28,6 +52,10 @@ final class Bible: @unchecked Sendable {
     /// The copyright or attribution line shown under its text, empty when it needs none.
     let credit: String
     let books: [Book]
+    /// Each book's place among the 66 (1 to 66), nil when it isn't one of them.
+    let bookNumbers: [Int?]
+    /// Verse ranges by book, then chapter: (first, last).
+    private let spanIndex: [[Int: [(Int, Int)]]]
 
     init(file f: File) {
         translation = f.translation
@@ -41,7 +69,16 @@ final class Bible: @unchecked Sendable {
             Book(name: b.name, chapters: b.chapters.map { ch in ch.map { v in
                 let t = v.trimmingCharacters(in: .whitespacesAndNewlines)
                 return rx.map { $0.stringByReplacingMatches(in: t, range: NSRange(t.startIndex..., in: t), withTemplate: "$1") } ?? t
-            } })
+            } }, number: b.number, spans: b.spans)
+        }
+        // A book without a number: by its name, or by its place when the version has all 66.
+        bookNumbers = books.enumerated().map { i, b in
+            b.number ?? Self.canonicalNumber(b.name) ?? (f.books.count == Self.canonicalNames.count ? i + 1 : nil)
+        }
+        spanIndex = books.map { b in
+            var byChapter: [Int: [(Int, Int)]] = [:]
+            for s in b.spans ?? [] where s.count == 3 && s[2] > s[1] { byChapter[s[0], default: []].append((s[1], s[2])) }
+            return byChapter
         }
     }
 
@@ -112,21 +149,73 @@ final class Bible: @unchecked Sendable {
         return t.filter { $0.isLetter || $0.isNumber }
     }
 
-    func bookIndex(_ name: String) -> Int? {
+    func bookIndex(_ name: String) -> Int? { Self.resolve(name, in: books.map(\.name)) }
+
+    /// A book among `names` by its name, a common short form, or a unique start of its name.
+    private static func resolve(_ name: String, in names: [String]) -> Int? {
         let k = Self.key(name)
         guard !k.isEmpty else { return nil }
-        if let i = books.firstIndex(where: { Self.key($0.name) == k }) { return i }
-        if let a = Self.aliases[k], let i = books.firstIndex(where: { Self.key($0.name) == Self.key(a) }) { return i }
+        if let i = names.firstIndex(where: { Self.key($0) == k }) { return i }
+        if let a = Self.aliases[k], let i = names.firstIndex(where: { Self.key($0) == Self.key(a) }) { return i }
         // "Song of Songs" and "Song of Solomon" are the same book under either name.
-        if let a = Self.aliases[k], a == "Song of Solomon", let i = books.firstIndex(where: { Self.key($0.name).hasPrefix("songof") }) { return i }
-        let starts = books.indices.filter { Self.key(books[$0].name).hasPrefix(k) }
-        return starts.count == 1 ? starts[0] : (starts.first { books[$0].name == "Psalms" && k.hasPrefix("ps") })
+        if let a = Self.aliases[k], a == "Song of Solomon", let i = names.firstIndex(where: { Self.key($0).hasPrefix("songof") }) { return i }
+        let starts = names.indices.filter { Self.key(names[$0]).hasPrefix(k) }
+        return starts.count == 1 ? starts[0] : (starts.first { names[$0] == "Psalms" && k.hasPrefix("ps") })
+    }
+
+    /// The book a reader means, in this version: an English name finds the same book here under any name (a
+    /// Ukrainian Bible's own names, "Song of Songs"), and the version's own names work too. A book this version
+    /// doesn't have is said to be not in this translation.
+    func findBook(_ name: String) throws -> Int {
+        if let n = Self.canonicalNumber(name) {
+            if let i = bookNumbers.firstIndex(of: n) { return i }
+            // Only books with no number left to match: go by this version's own names.
+            if let i = bookIndex(name), bookNumbers[i] == nil { return i }
+            throw Problem(message: "\(Self.canonicalNames[n - 1]) is not in this translation (\(abbreviation)).")
+        }
+        if let i = bookIndex(name) { return i }
+        throw Problem(message: "There's no book called \(name).")
+    }
+
+    /// The verses around `from…to` in a chapter that this version prints together: widened to the whole of any
+    /// range ("16-18") a verse falls in.
+    func widened(book: Int, chapter: Int, from: Int, to: Int) -> (Int, Int) {
+        guard spanIndex.indices.contains(book), let spans = spanIndex[book][chapter] else { return (from, to) }
+        var a = from, z = to
+        for (s, e) in spans where s <= z && e >= a { a = min(a, s); z = max(z, e) }
+        return (a, z)
+    }
+
+    /// The first verses of the passages holding `verse` in this version: itself, and the start of any range
+    /// it falls in ("1-4a" and "4b-6" both hold verse 4).
+    func holders(book: Int, chapter: Int, verse: Int) -> [Int] {
+        var out: [Int] = []
+        if spanIndex.indices.contains(book), let spans = spanIndex[book][chapter] {
+            out = spans.filter { $0.0 <= verse && $0.1 >= verse }.map(\.0)
+        }
+        if !text(book: book, chapter: chapter, verse: verse).isEmpty { out.append(verse) }
+        return Array(Set(out)).sorted()
+    }
+
+    /// "16" or "16–18": how this version numbers the passage that starts at `verse`.
+    func verseLabel(book: Int, chapter: Int, verse: Int) -> String {
+        guard spanIndex.indices.contains(book), let e = spanIndex[book][chapter]?.filter({ $0.0 == verse }).map(\.1).max() else { return "\(verse)" }
+        return "\(verse)–\(e)"
     }
 
     /// The book in this version that is `name` in another: by name, or by its place when both have the same
     /// books under different names.
-    func matchingBook(_ name: String, index: Int, of count: Int) -> Int? {
-        bookIndex(name) ?? (books.count == count && books.indices.contains(index) ? index : nil)
+    func matchingBook(_ name: String, index: Int, of count: Int, number: Int? = nil) -> Int? {
+        if let n = number ?? Self.canonicalNumber(name), let i = bookNumbers.firstIndex(of: n) { return i }
+        if number != nil || Self.canonicalNumber(name) != nil, !bookNumbers.contains(where: { $0 == nil }) { return nil }
+        return bookIndex(name) ?? (books.count == count && books.indices.contains(index) ? index : nil)
+    }
+
+    /// The book in this version that is book `index` of `primary`.
+    func matchingBook(of primary: Bible, index: Int) -> Int? {
+        if primary === self { return index }
+        guard primary.books.indices.contains(index) else { return nil }
+        return matchingBook(primary.books[index].name, index: index, of: primary.books.count, number: primary.bookNumbers[index])
     }
 
     /// The text of one verse, empty when this version leaves it out or hasn't that book.
@@ -146,7 +235,8 @@ final class Bible: @unchecked Sendable {
         var lastChapter: Int?
         for part in cleaned.split(separator: ";").map({ $0.trimmingCharacters(in: .whitespaces) }) where !part.isEmpty {
             // Split "1 Corinthians 13:4-7" into the book words and the numbers.
-            let pattern = #"^\s*((?:[1-3]\s*)?[A-Za-z][A-Za-z .]*?)?\s*(\d+)(?::(\d+))?(?:\s*-\s*(\d+)(?::(\d+))?)?\s*(?:[,]\s*(.*))?$"#
+            // Book names in any script: letters, spaces, dots, apostrophes and hyphens ("1-а Самуїлова", "До филип'ян").
+            let pattern = #"^\s*((?:[1-3][\s-]*)?\p{L}[\p{L}\p{M} .'’-]*?)?\s*(\d+)(?::(\d+))?(?:\s*-\s*(\d+)(?::(\d+))?)?\s*(?:[,]\s*(.*))?$"#
             guard let rx = try? NSRegularExpression(pattern: pattern),
                   let m = rx.firstMatch(in: part, range: NSRange(part.startIndex..., in: part)) else {
                 throw Problem(message: "I couldn't read \"\(part)\" as a reference. Try \"John 3:16\" or \"Psalm 23\".")
@@ -157,13 +247,7 @@ final class Bible: @unchecked Sendable {
                 return s.isEmpty ? nil : s
             }
             var book = lastBook
-            if let name = g(1) {
-                guard let b = bookIndex(name) else {
-                    let known = Bible.kjv.bookIndex(name) != nil && Bible.kjv !== self
-                    throw Problem(message: known ? "The \(abbreviation) doesn't have \(name)." : "There's no book called \(name).")
-                }
-                book = b
-            }
+            if let name = g(1) { book = try findBook(name) }
             guard let b = book else { throw Problem(message: "\"\(part)\" needs a book name.") }
             let n1 = Int(g(2) ?? "") ?? 1
             var chapter: Int, from: Int?, toChapter: Int?, to: Int?
@@ -190,12 +274,15 @@ final class Bible: @unchecked Sendable {
             let lastCh = min(toChapter ?? chapter, bk.chapters.count)
             for c in chapter...max(chapter, lastCh) {
                 let ch = bk.chapters[c - 1]
-                let start = c == chapter ? (from ?? 1) : 1
+                var start = c == chapter ? (from ?? 1) : 1
                 // "John 3:16" is one verse; "John 3" (or 3-4) is whole chapters.
-                let end = c == lastCh ? min(to ?? (from != nil && toChapter == nil ? start : ch.count), ch.count) : ch.count
+                var end = c == lastCh ? min(to ?? (from != nil && toChapter == nil ? start : ch.count), ch.count) : ch.count
                 guard start >= 1, start <= ch.count else {
                     throw Problem(message: "\(bk.name) \(c) has \(ch.count) verses.")
                 }
+                // A verse this version prints within a range ("16-18") brings the whole range.
+                (start, end) = widened(book: b, chapter: c, from: start, to: max(start, end))
+                end = min(end, ch.count)
                 for v in start...max(start, end) { verses.append(Verse(book: b, chapter: c, verse: v, text: ch[v - 1])) }
             }
             let passage = Passage(reference: reference(bk.name, verses), book: bk.name, numbered: verses)
@@ -252,13 +339,24 @@ final class Bible: @unchecked Sendable {
     static func parallel(_ p: Passage, in primary: Bible, versions: [Bible], maxChars: Int = 220, verseNumbers: Bool = false) -> [ParallelSlide] {
         let budget = columnChars(maxChars, columns: versions.count)
         let first = p.numbered.first?.book ?? 0
-        let books = versions.map { $0 === primary ? first : $0.matchingBook(p.book, index: first, of: primary.books.count) }
-        // Each verse number the passage covers, its text in every version, dropping any none has.
+        let books = versions.map { $0.matchingBook(of: primary, index: first) }
+        // Each verse number the passage covers, its text in every version, dropping any none has. A version that
+        // prints several verses as one passage gives it once, with the first verse it holds.
+        var given: [Set<Int>] = Array(repeating: [], count: versions.count)
         var units: [(verse: Verse, texts: [String])] = []
         for v in p.numbered {
             let texts = versions.indices.map { i -> String in
-                let t = versions[i] === primary ? v.text : versions[i].text(book: books[i], chapter: v.chapter, verse: v.verse)
-                return t.isEmpty ? "" : (verseNumbers ? "\(v.verse) \(t)" : t)
+                let ver = versions[i]
+                guard let b = books[i] else { return "" }
+                if ver === primary {
+                    return v.text.isEmpty ? "" : (verseNumbers ? "\(ver.verseLabel(book: b, chapter: v.chapter, verse: v.verse)) \(v.text)" : v.text)
+                }
+                let starts = ver.holders(book: b, chapter: v.chapter, verse: v.verse).filter { !given[i].contains(v.chapter * 1000 + $0) }
+                given[i].formUnion(starts.map { v.chapter * 1000 + $0 })
+                return starts.compactMap { s -> String? in
+                    let t = ver.text(book: b, chapter: v.chapter, verse: s)
+                    return t.isEmpty ? nil : (verseNumbers ? "\(ver.verseLabel(book: b, chapter: v.chapter, verse: s)) \(t)" : t)
+                }.joined(separator: " ")
             }
             if texts.contains(where: { !$0.isEmpty }) { units.append((v, texts)) }
         }
@@ -390,7 +488,7 @@ final class Bible: @unchecked Sendable {
                         var head = SlideElement(text: v.abbreviation)
                         head.slot = ThemeSlot(column: c, columns: n, top: 0, bottom: 0.09, scale: 0.42, vAlign: .bottom, weight: 800)
                         head.name = "\(v.abbreviation) heading"
-                        var body = SlideElement(text: s.texts[c].isEmpty ? "(Not in the \(v.abbreviation))" : s.texts[c])
+                        var body = SlideElement(text: s.texts[c].isEmpty ? "(Not in this translation)" : s.texts[c])
                         body.slot = ThemeSlot(column: c, columns: n, top: bodyTop, bottom: bodyBottom, scale: fit, vAlign: .top)
                         body.name = v.abbreviation
                         bodies.append(body.id)

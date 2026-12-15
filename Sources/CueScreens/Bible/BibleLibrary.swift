@@ -1,29 +1,16 @@
 import Foundation
 
-/// The Bible versions this library has: the built-in King James Version, and any downloaded or imported into
-/// the library's Bibles folder, a file each in the app's own format (`Bible.File`), so an app update never
-/// touches them and a library copied to another Mac takes them along.
+/// The Bible versions this library has: the built-in King James Version, and any imported into the library's
+/// Bibles folder, a file each in the app's own format (`Bible.File`), so an app update never touches them and a
+/// library copied to another Mac takes them along.
 ///
-/// Downloads come from github.com/arron-taylor/bible-versions, a public repository whose `versions/<language>/`
-/// folder holds whole Bibles as JSON (`{"Genesis": {"1": {"1": "In the beginning…"}}}`: book, chapter, verse).
-/// Its README says it publishes only public-domain text (at the time of writing the King James Version and the
-/// World English Bible); the list is read from the repository each time, so a version it adds later shows up.
-/// A version not known to be public domain is marked as needing the publisher's permission and is never
-/// installed by the connector, only by the operator.
+/// Versions come from the church's own files: ProPresenter's Bible files (.rvbible, `RVBible`) for the versions
+/// the church licenses through ProPresenter, listed from ProPresenter's folders by Import from ProPresenter, or a
+/// Bible file chosen by hand (an .rvbible, or JSON in the app's format or book → chapter → verse).
 @MainActor
 @Observable
 final class BibleLibrary {
     static let shared = BibleLibrary()
-
-    /// A version that can be downloaded.
-    struct Available: Identifiable, Hashable {
-        var abbreviation: String
-        var name: String
-        var language: String
-        var url: URL
-        var publicDomain: Bool
-        var id: String { abbreviation }
-    }
 
     /// A version in the library (or built in).
     struct Installed: Identifiable, Hashable {
@@ -38,10 +25,10 @@ final class BibleLibrary {
     }
 
     private(set) var installed: [Installed] = []
-    private(set) var available: [Available] = BibleLibrary.knownDownloads
-    /// Versions downloading now, by abbreviation.
-    private(set) var downloading: Set<String> = []
-    private(set) var catalogNote: String?
+    /// ProPresenter's Bibles on this Mac, as last listed (`scanProPresenter`).
+    private(set) var proPresenter: [RVBible.Found] = []
+    /// Versions importing now, by file name.
+    private(set) var importing: Set<String> = []
 
     @ObservationIgnored private var cache: [String: Bible] = [:]
     @ObservationIgnored private let root: URL
@@ -53,20 +40,6 @@ final class BibleLibrary {
 
     var folder: URL { root.appendingPathComponent("Bibles") }
     func file(_ abbreviation: String) -> URL { folder.appendingPathComponent(Self.safeName(abbreviation) + ".json") }
-
-    // MARK: The repository
-
-    static let repository = "arron-taylor/bible-versions"
-    static let repositoryPage = "https://github.com/arron-taylor/bible-versions"
-    private static let raw = "https://raw.githubusercontent.com/arron-taylor/bible-versions/main/"
-
-    /// What the repository published when this was written, shown until (or if) the live list can't be read.
-    static let knownDownloads: [Available] = [
-        Available(abbreviation: "WEB", name: "World English Bible", language: "en",
-                  url: URL(string: raw + "versions/en/WORLD%20ENGLISH%20BIBLE.json")!, publicDomain: true),
-        Available(abbreviation: "KJV", name: "King James Bible", language: "en",
-                  url: URL(string: raw + "versions/en/KING%20JAMES%20BIBLE.json")!, publicDomain: true),
-    ]
 
     /// Versions in the public domain, which anyone may show and stream. Everything else needs the publisher's
     /// permission (many give churches leave to project a limited number of verses with the copyright line).
@@ -84,71 +57,25 @@ final class BibleLibrary {
         "AMP": "Amplified® Bible © 2015 by The Lockman Foundation. Used by permission.",
         "MSG": "The Message © 1993, 2002, 2018 by Eugene H. Peterson. Used by permission of NavPress.",
         "NRSV": "New Revised Standard Version Bible © 1989 National Council of the Churches of Christ in the USA. Used by permission.",
+        "TPT": "Scripture quotations marked TPT are from The Passion Translation®. Copyright © 2017 by BroadStreet Publishing® Group, LLC. Used by permission. All rights reserved.",
         "NET": "NET Bible® © 1996–2017 by Biblical Studies Press, L.L.C. Used by permission. All rights reserved.",
     ]
 
     nonisolated static func isPublicDomain(_ abbreviation: String) -> Bool { publicDomainVersions.contains(abbreviation.uppercased()) }
 
-    /// Reads the repository's list of versions: its file tree and its map of version names to abbreviations.
-    /// Two requests, both to GitHub's documented, public API and file host, naming this app.
-    func refreshCatalog() async {
-        do {
-            let tree = try await Self.fetch(URL(string: "https://api.github.com/repos/\(Self.repository)/git/trees/main?recursive=1")!)
-            let names = (try? await Self.fetch(URL(string: Self.raw + "locale_version_map.json")!))
-                .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: [String: String]] } ?? [:]
-            let list = try Self.catalog(tree: tree, names: names)
-            if !list.isEmpty { available = list }
-            catalogNote = nil
-        } catch {
-            catalogNote = "Couldn't read the list of versions (\(error.localizedDescription)). Showing the versions known to be there."
-        }
-    }
-
-    /// The downloadable versions in a GitHub tree listing: each `versions/<language>/<NAME>.json`.
-    static func catalog(tree: Data, names: [String: [String: String]]) throws -> [Available] {
-        guard let obj = try JSONSerialization.jsonObject(with: tree) as? [String: Any], let items = obj["tree"] as? [[String: Any]] else {
-            throw Bible.Problem(message: "The repository's file list wasn't readable.")
-        }
-        var out: [Available] = []
-        for item in items {
-            guard item["type"] as? String == "blob", let path = item["path"] as? String else { continue }
-            let parts = path.split(separator: "/").map(String.init)
-            guard parts.count == 3, parts[0] == "versions", parts[2].lowercased().hasSuffix(".json") else { continue }
-            let lang = parts[1], upper = String(parts[2].dropLast(5))
-            let abbr = names[lang]?[upper] ?? Self.abbreviation(for: upper)
-            guard let enc = path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed), let url = URL(string: raw + enc) else { continue }
-            out.append(Available(abbreviation: abbr, name: Self.titled(upper), language: lang, url: url, publicDomain: isPublicDomain(abbr)))
-        }
-        return out.sorted { ($0.language == "en" ? "" : $0.language, $0.name) < ($1.language == "en" ? "" : $1.language, $1.name) }
-    }
-
     /// "WORLD ENGLISH BIBLE" as "World English Bible".
-    static func titled(_ s: String) -> String {
+    nonisolated static func titled(_ s: String) -> String {
         s.split(separator: " ").map { w in
             let lower = w.lowercased()
             return ["of", "the", "and", "in"].contains(lower) ? lower : lower.prefix(1).uppercased() + lower.dropFirst()
         }.joined(separator: " ").replacingOccurrences(of: "^the", with: "The", options: .regularExpression)
     }
 
-    /// The initials of a name the repository's map doesn't list ("KING JAMES BIBLE" without it is "KJB").
-    static func abbreviation(for name: String) -> String {
+    /// The initials of a name, for a file that gives no abbreviation ("KING JAMES BIBLE" is the KJV, others their initials).
+    nonisolated static func abbreviation(for name: String) -> String {
         let known = ["KING JAMES BIBLE": "KJV", "WORLD ENGLISH BIBLE": "WEB", "AMERICAN STANDARD VERSION": "ASV", "YOUNG'S LITERAL TRANSLATION": "YLT"]
         if let k = known[name.uppercased()] { return k }
         return String(name.split(separator: " ").compactMap(\.first).filter(\.isLetter)).uppercased()
-    }
-
-    private static func fetch(_ url: URL) async throws -> Data {
-        if url.isFileURL { return try Data(contentsOf: url) }
-        var req = URLRequest(url: url, timeoutInterval: 120)
-        req.setValue(SongSearch.userAgent, forHTTPHeaderField: "User-Agent")
-        if url.host == "api.github.com" { req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept") }
-        let (data, resp) = try await URLSession.shared.data(for: req)
-        if let http = resp as? HTTPURLResponse, http.statusCode != 200 {
-            throw Bible.Problem(message: http.statusCode == 403 || http.statusCode == 429
-                                ? "GitHub is limiting requests just now; try again in a few minutes."
-                                : "The download failed (HTTP \(http.statusCode)).")
-        }
-        return data
     }
 
     // MARK: Installed versions
@@ -189,8 +116,8 @@ final class BibleLibrary {
         var out: [Bible] = []
         for n in wanted {
             guard let b = bible(n) else {
-                let can = available.contains { $0.abbreviation.caseInsensitiveCompare(n) == .orderedSame }
-                throw Bible.Problem(message: "The \(n.uppercased()) isn't installed." + (can ? " Install it first (it can be downloaded)." : " Installed: \(installed.map(\.abbreviation).joined(separator: ", ")).")
+                let pp = proPresenter.contains { $0.abbreviation.caseInsensitiveCompare(n) == .orderedSame }
+                throw Bible.Problem(message: "The \(n.uppercased()) isn't installed." + (pp ? " Import it from ProPresenter first." : " Installed: \(installed.map(\.abbreviation).joined(separator: ", ")).")
                 )
             }
             if !out.contains(where: { $0 === b }) { out.append(b) }
@@ -209,27 +136,55 @@ final class BibleLibrary {
     }
     var defaultVersion: Bible { lastUsed.lazy.compactMap { self.bible($0) }.first ?? Bible.kjv }
 
-    // MARK: Download, import, remove
+    // MARK: Import, remove
 
-    /// Downloads a version and keeps it in the Bibles folder. The text goes to a temporary file first and is
-    /// checked as a whole Bible before it takes its place, so a failed or cut-off download leaves nothing behind.
+    /// Lists ProPresenter's Bibles on this Mac again.
     @discardableResult
-    func install(_ v: Available) async throws -> Installed {
-        if v.abbreviation.caseInsensitiveCompare(Bible.kjv.abbreviation) == .orderedSame {
+    func scanProPresenter() async -> [RVBible.Found] {
+        proPresenter = await Task.detached(priority: .userInitiated) { RVBible.scan() }.value
+        return proPresenter
+    }
+
+    /// Whether a ProPresenter Bible is in this library already: built in, or imported from that file.
+    func status(_ f: RVBible.Found) -> (have: Bool, builtIn: Bool, fromThisFile: Bool) {
+        guard let v = installed.first(where: { $0.abbreviation.caseInsensitiveCompare(f.abbreviation) == .orderedSame }) else { return (false, false, false) }
+        return (true, v.builtIn, v.source.contains(f.url.lastPathComponent))
+    }
+
+    /// Imports ProPresenter Bibles, reading each file in place (never changing it). A version with the
+    /// abbreviation of one already here replaces it, so the versions the Bible panel and saved settings name
+    /// keep working. Returns what was imported and why any wasn't.
+    func importProPresenter(_ picks: [RVBible.Found]) async -> (done: [Installed], failed: [String]) {
+        var done: [Installed] = [], failed: [String] = []
+        for f in picks {
+            if f.abbreviation.caseInsensitiveCompare(Bible.kjv.abbreviation) == .orderedSame {
+                failed.append("\(f.abbreviation): built in already"); continue
+            }
+            do { done.append(try await importRVBible(f.url)) } catch { failed.append("\(f.abbreviation): \(error.localizedDescription)") }
+        }
+        return (done, failed)
+    }
+
+    /// Reads an .rvbible away from the main thread and keeps it in the Bibles folder.
+    @discardableResult
+    func importRVBible(_ url: URL) async throws -> Installed {
+        let key = url.lastPathComponent
+        guard !importing.contains(key) else { throw Bible.Problem(message: "\(key) is importing already.") }
+        importing.insert(key)
+        defer { importing.remove(key) }
+        let f = try await Task.detached(priority: .userInitiated) { try RVBible.read(url) }.value
+        if f.abbreviation.caseInsensitiveCompare(Bible.kjv.abbreviation) == .orderedSame {
             throw Bible.Problem(message: "The KJV is built in already.")
         }
-        guard !downloading.contains(v.abbreviation) else { throw Bible.Problem(message: "The \(v.abbreviation) is downloading already.") }
-        downloading.insert(v.abbreviation)
-        defer { downloading.remove(v.abbreviation) }
-        let data = try await Self.fetch(v.url)
-        let source = v.url.isFileURL ? v.url.lastPathComponent : "github.com/\(Self.repository) (\(v.url.lastPathComponent.removingPercentEncoding ?? v.url.lastPathComponent))"
-        let f = try Self.convert(data, abbreviation: v.abbreviation, name: v.name, source: source, publicDomain: v.publicDomain)
+        guard !Self.safeName(f.abbreviation).isEmpty else { throw Bible.Problem(message: "That Bible has no abbreviation the app can use.") }
         return try save(f)
     }
 
-    /// Imports a Bible from a file the church has: the app's own format, or book → chapter → verse JSON.
+    /// Imports a Bible from a file the church has: a ProPresenter Bible (.rvbible), the app's own format, or
+    /// book → chapter → verse JSON.
     @discardableResult
-    func importFile(_ url: URL, abbreviation: String? = nil, name: String? = nil) throws -> Installed {
+    func importFile(_ url: URL, abbreviation: String? = nil, name: String? = nil) async throws -> Installed {
+        if url.pathExtension.lowercased() == "rvbible" { return try await importRVBible(url) }
         let data = try Data(contentsOf: url)
         let base = url.deletingPathExtension().lastPathComponent
         let abbr = abbreviation ?? (base.count <= 6 ? base.uppercased() : Self.abbreviation(for: base))
@@ -237,13 +192,16 @@ final class BibleLibrary {
                                  publicDomain: Self.isPublicDomain(abbr))
         if let abbreviation { f.abbreviation = abbreviation }
         if let name { f.translation = name }
+        if f.abbreviation.caseInsensitiveCompare(Bible.kjv.abbreviation) == .orderedSame {
+            throw Bible.Problem(message: "The KJV is built in already.")
+        }
         return try save(f)
     }
 
     /// Changes the copyright line shown with a version's text.
     func setCredit(_ abbreviation: String, _ credit: String) throws {
         guard let entry = installed.first(where: { $0.abbreviation == abbreviation }), !entry.builtIn else {
-            throw Bible.Problem(message: "Only a downloaded or imported version's credit can be changed.")
+            throw Bible.Problem(message: "Only an imported version's credit can be changed.")
         }
         guard let url = entry.url else { return }
         var f = try JSONDecoder().decode(Bible.File.self, from: Data(contentsOf: url))
@@ -274,6 +232,11 @@ final class BibleLibrary {
         enc.outputFormatting = [.withoutEscapingSlashes]
         try enc.encode(f).write(to: part)
         if fm.fileExists(atPath: dest.path) { _ = try fm.replaceItemAt(dest, withItemAt: part) } else { try fm.moveItem(at: part, to: dest) }
+        // An older copy of the same version under another file name ("niv.json") goes, so only the new one is read.
+        for old in installed where !old.builtIn && old.abbreviation.caseInsensitiveCompare(f.abbreviation) == .orderedSame {
+            if let u = old.url, u.standardizedFileURL != dest.standardizedFileURL { try? fm.removeItem(at: u) }
+            cache[old.abbreviation] = nil
+        }
         cache[f.abbreviation] = nil
         refresh()
         guard let entry = installed.first(where: { $0.abbreviation == f.abbreviation }) else {
@@ -282,9 +245,9 @@ final class BibleLibrary {
         return entry
     }
 
-    /// Text from a download or a file as a Bible in the app's format, checked to be a whole Bible (or at least
-    /// a whole testament): a cut-off download or the wrong file is refused rather than kept half there.
-    /// Takes the app's own format, or the repository's book → chapter → verse objects (verse numbers as keys;
+    /// Text from a JSON file as a Bible in the app's format, checked to be a whole Bible (or at least
+    /// a whole testament): a cut-off copy or the wrong file is refused rather than kept half there.
+    /// Takes the app's own format, or book → chapter → verse objects (verse numbers as keys;
     /// a number it skips is a verse that version leaves out, kept as an empty verse so the rest keep their places).
     nonisolated static func convert(_ data: Data, abbreviation: String, name: String, source: String, publicDomain: Bool) throws -> Bible.File {
         var file: Bible.File
@@ -294,7 +257,7 @@ final class BibleLibrary {
         } else {
             let obj: Any
             do { obj = try JSONSerialization.jsonObject(with: data) } catch {
-                throw Bible.Problem(message: "That isn't a Bible file: it isn't JSON, or the download was cut off.")
+                throw Bible.Problem(message: "That isn't a Bible file: it isn't JSON, or the file was cut off.")
             }
             // One version, or several under their names ({"NIV": {"Genesis": …}}): take the one asked for.
             guard var top = obj as? [String: Any] else { throw Bible.Problem(message: "That isn't a Bible file the app can read.") }
@@ -332,7 +295,7 @@ final class BibleLibrary {
         // About 31,000 verses in a whole Bible and 7,900 in the New Testament.
         guard (hasNT || hasOT), verses >= (hasNT && hasOT ? 25_000 : 7_000) else {
             throw Bible.Problem(message: "That file holds \(verses) verses in \(file.books.count) books, not a whole Bible: "
-                                + "the download may have been cut off. Nothing was kept.")
+                                + "the file may have been cut off. Nothing was kept.")
         }
         return file
     }
