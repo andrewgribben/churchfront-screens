@@ -149,6 +149,43 @@ extension BugfixSelfTest {
         live.trigger(Live.Cue(presentationID: p.id, index: 0))
         try? await Task.sleep(for: .milliseconds(400))
         check("scopedCountdown.restart", live.currentSlide?.slide.id == countdown.id && live.timerValue(timer.id) > timer.duration - 2)
+
+        // The blank after zero sets the normal look again and clears every layer but the camera, which stays up
+        // under the countdown's full-frame look and shows again on the stream.
+        let priorInput = live.videoInput, priorMedia = live.media, priorProps = live.props
+        let priorMessage = live.message, priorAnnouncement = live.announcement
+        defer {
+            live.videoInput = priorInput; live.media = priorMedia; live.props = priorProps
+            live.message = priorMessage; live.announcement = priorAnnouncement
+        }
+        let camera = MediaRef(path: "camera:selftest", kind: .camera)
+        let elsewhere = Look(name: "Pre-service test", screens: [stream: ScreenLook(layers: [.media])])
+        store.editShow { show in
+            show.looks.append(elsewhere)
+            show.lookID = elsewhere.id
+            if let i = show.looks.firstIndex(where: { $0.id == scoped.id }) { show.looks[i].screens[stream] = ScreenLook(layers: [.slide]) }
+        }
+        store.editSlide(blank.id, in: p.id) {
+            $0.actions = [.setLook(normal.id), .clear(.media), .clear(.announcements), .clear(.props), .clear(.messages)]
+        }
+        live.perform(.resetTimer(timer.id))
+        live.videoInput = camera
+        live.media = MediaRef(path: "#204020", kind: .color)
+        live.props = [UUID()]
+        live.message = Live.LiveMessage(id: UUID(), text: "Welcome")
+        live.announcement = Live.Cue(presentationID: UUID(), index: 0)
+        live.trigger(Live.Cue(presentationID: p.id, index: 0))
+        try? await Task.sleep(for: .milliseconds(200))
+        check("scopedCountdown.cameraUnderCountdown", live.videoInput == camera && store.liveLook(for: stream).layers == [.slide]
+              && live.bottomLayers(forScreen: stream).input == nil)
+        live.addTime(to: timer.id, minutes: -(timer.duration + 1) / 60)
+        try? await Task.sleep(for: .milliseconds(600))
+        check("scopedCountdown.blankLook", live.currentSlide?.slide.id == blank.id && store.currentLook.id == normal.id
+              && store.liveLook(for: stream) == normal.look(for: stream))
+        check("scopedCountdown.blankClears", live.media == nil && live.props.isEmpty && live.message == nil && live.announcement == nil)
+        check("scopedCountdown.blankKeepsCamera", live.videoInput == camera && live.bottomLayers(forScreen: stream).input == camera)
+        try? await Task.sleep(for: .milliseconds(600))
+        check("scopedCountdown.blankHolds", live.currentSlide?.slide.id == blank.id)
     }
 
     /// A countdown slide's Start timer when shown: on for a made slide, starts only a timer that is not running,
