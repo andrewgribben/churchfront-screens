@@ -561,7 +561,7 @@ final class Live {
     /// The timer and the slide's digits read the same run, including pauses and time adjustments.
     /// Only advance within this presentation, and only to its immediately following enabled slide.
     private func advanceAtCountdownZero() {
-        guard countdownActionRun == nil, var cue = slide, let p = presentation(for: cue) else { return }
+        guard countdownActionRun == nil, var cue = slide, cueHoldsItsItem(cue), let p = presentation(for: cue) else { return }
         let order = p.ordered()
         guard order.indices.contains(cue.index),
               let id = order[cue.index].slide.advanceOnTimerID, timers[id]?.running == true,
@@ -774,8 +774,39 @@ final class Live {
 
     /// After any change to the show: playlist item indexes (the live cues, the
     /// operator's focus, the open item) follow their item by id. An item that is
-    /// gone falls back to the presentation's first appearance in the playlist.
+    /// gone falls back to the presentation's first appearance in the playlist. A live
+    /// presentation left without its item stops advancing by itself.
     func playlistsChanged() {
+        followItems()
+        stopAdvanceOffPlaylist()
+    }
+
+    /// Whether a live cue still sits on its playlist item: the item at its index holds its presentation. A cue
+    /// taken from outside a playlist always does. One whose item was removed, replaced by another presentation
+    /// (a copy put in its place) or whose playlist was deleted does not.
+    func cueHoldsItsItem(_ c: Cue) -> Bool {
+        guard let plid = c.playlistID else { return true }
+        guard let i = c.itemIndex, let pl = store.playlist(plid), pl.items.indices.contains(i),
+              case .presentation(let id) = pl.items[i].kind else { return false }
+        return id == c.presentationID
+    }
+
+    /// A live presentation whose playlist item has gone keeps what is on screen, but nothing moves it on by
+    /// itself any more: its auto-advance (an announcements loop cycling its cards on the media layer) stops,
+    /// as does a countdown's advance (`advanceAtCountdownZero`). Otherwise the loop runs on for a deck that is
+    /// no longer in the service, and clearing the media only lasts until its next slide.
+    private func stopAdvanceOffPlaylist() {
+        if let c = slide, !cueHoldsItsItem(c), slideAdvance?.isValid == true {
+            slideAdvance?.invalidate(); slideAdvance = nil
+            log("live item left its playlist: its slides stop advancing")
+        }
+        if let c = announcement, !cueHoldsItsItem(c), announceAdvance?.isValid == true {
+            announceAdvance?.invalidate(); announceAdvance = nil
+            log("live announcements left their playlist: the loop stops")
+        }
+    }
+
+    private func followItems() {
         let now = Self.itemOrder(of: store.show)
         defer { itemOrder = now }
         guard now != itemOrder else { return }

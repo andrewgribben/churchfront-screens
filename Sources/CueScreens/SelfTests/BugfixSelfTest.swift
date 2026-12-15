@@ -97,6 +97,7 @@ enum BugfixSelfTest {
             await macroDrawerDrop(check)
             quickWins(check)
             await bibleVersions(check)
+            await removedLiveItem(check)
             r["failed"] = r.filter { ($0.value as? Bool) == false }.map(\.key).sorted()
             Store.shared.saveNow()
             if let d = try? JSONSerialization.data(withJSONObject: r, options: [.prettyPrinted, .sortedKeys]) {
