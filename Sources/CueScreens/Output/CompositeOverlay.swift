@@ -146,7 +146,9 @@ struct OverlaySnapshot: Equatable {
         let canvas = store.mediaCanvas(forScreen: screenID)
         s.themeBackground = live.bottomPicture(look: look, canvas: canvas) == nil
         s.slide = ShownSlide.live(look: look)
-        if look.layers.contains(.slide), look.themeID == nil, let cue = live.leftSlide, let ps = live.playSlide(cue), let p = live.presentation(for: cue) {
+        if look.layers.contains(.slide), look.themeID == nil, store.slideLook(live.currentSlide?.slide, for: screenID) == nil,
+           let cue = live.leftSlide, let ps = live.playSlide(cue), let p = live.presentation(for: cue),
+           store.slideLook(ps.slide, for: screenID) == nil {
             let lt = store.show.lowerThirds.first { $0.id == look.lowerThirdID }
             let gone = ShownSlide(slide: lt != nil ? ps.slide.flattened : ps.slide, theme: store.theme(for: p), start: live.leftSlideShownAt, lowerThird: lt)
             if gone.outLength > 0, Date().timeIntervalSince(live.slideLeftAt) < gone.outLength, gone.slide.id != s.slide?.slide.id {

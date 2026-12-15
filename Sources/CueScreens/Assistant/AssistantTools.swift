@@ -1140,6 +1140,8 @@ enum AssistantTools {
                     if let c = ps.slide.chords { d["chords"] = c }
                     if !ps.slide.actions.isEmpty { d["actions"] = plain(ps.slide.actions) }
                     if let st = ps.slide.startsTimer { d["start_timer_when_shown"] = st }
+                    if let id = ps.slide.audienceLookID { d["audience_look_id"] = id.uuidString }
+                    if let id = ps.slide.advanceOnTimerID { d["advance_on_timer_id"] = id.uuidString }
                     if let m = ps.slide.media { d["media"] = plain(m) }
                     let others = ps.slide.elements.filter { $0.kind != .text }.count
                     if others > 0 { d["objects"] = others }

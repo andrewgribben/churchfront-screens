@@ -138,6 +138,16 @@ struct SlidePanel: View {
                 }
                 words(p, ps)
                 themeRow(p)
+                if p.kind != .announcement {
+                    Picker("Audience look", selection: Binding(
+                        get: { ps.slide.audienceLookID },
+                        set: { id in store.editSlide(sid, in: p.id) { $0.audienceLookID = id } })) {
+                        Text("Follow the show").tag(nil as UUID?)
+                        ForEach(store.show.looks) { Text($0.name).tag(Optional($0.id)) }
+                    }
+                    .font(Signal.sans(12))
+                    .help("Use this look on its configured audience screens while this slide is live")
+                }
                 SlideBackgroundRow(presentationID: p.id, slide: ps.slide)
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
@@ -204,7 +214,10 @@ struct SlidePanel: View {
                 Image(systemName: "timer").font(.system(size: 11)).foregroundStyle(Signal.inkMuted).frame(width: 16)
                 Toggle("Auto-advance after", isOn: Binding(
                     get: { ps.slide.autoAdvance != nil },
-                    set: { on in store.editSlide(sid, in: p.id) { $0.autoAdvance = on ? ($0.autoAdvance ?? 10) : nil } }))
+                    set: { on in store.editSlide(sid, in: p.id) {
+                        $0.autoAdvance = on ? ($0.autoAdvance ?? 10) : nil
+                        if on { $0.advanceOnTimerID = nil }
+                    } }))
                     .toggleStyle(.checkbox).font(Signal.sans(12))
                 if let t = ps.slide.autoAdvance {
                     TextField("", value: Binding(get: { t }, set: { v in store.editSlide(sid, in: p.id) { $0.autoAdvance = max(0.5, v) } }),
@@ -237,6 +250,20 @@ struct SlidePanel: View {
                  ? "\(named.map(\.name).joined(separator: ", ")) counts to a time of day, so it runs to its clock and the slide never starts it."
                  : "Starts \(starts.map(\.name).joined(separator: ", ")) if it is not already running. Coming back to the slide never resets it, and clearing the slide leaves it running.")
                 .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
+            let countdowns = named.filter { $0.kind == .countdown }
+            if p.kind != .announcement && (!countdowns.isEmpty || ps.slide.advanceOnTimerID != nil) {
+                Picker("Advance at zero", selection: Binding(
+                    get: { ps.slide.advanceOnTimerID },
+                    set: { id in store.editSlide(sid, in: p.id) {
+                        $0.advanceOnTimerID = id
+                        if id != nil { $0.autoAdvance = nil }
+                    } })) {
+                    Text("Off").tag(nil as UUID?)
+                    ForEach(countdowns) { Text($0.name).tag(Optional($0.id)) }
+                }
+                .font(Signal.sans(12))
+                .help("When the running countdown reaches zero, show the next slide in this presentation")
+            }
         }
     }
 
