@@ -341,12 +341,6 @@ final class Live {
         case .showMode(let on):
             let ui = UIState.shared
             ui.showMode = on ?? !ui.showMode
-            // Changing mode opens the slide grid on what is on air, the highlighted row, not the last one browsed
-            // (Edit mode opened Build My Life while King of Kings was live).
-            if let c = slide, !ui.editing, ui.presentationID != c.presentationID {
-                ui.presentationID = c.presentationID
-                if let pl = c.playlistID { ui.playlistID = pl; ui.itemIndex = c.itemIndex }
-            }
         case .record(let on):
             // From a slide, macro, schedule or remote: never a dialog, so a missing recordings drive is logged.
             let b = Broadcast.shared
@@ -427,7 +421,7 @@ final class Live {
             // watching the live one (Next into the next service item, a remote,
             // a Stream Deck), but never while editing or looking at another.
             let ui = UIState.shared
-            if !ui.editing, ui.presentationID != cue.presentationID,
+            if ui.showMode, ui.presentationID != cue.presentationID,
                ui.presentationID == nil || ui.presentationID == slide?.presentationID {
                 ui.presentationID = cue.presentationID
                 if let pl = cue.playlistID { ui.playlistID = pl; ui.itemIndex = cue.itemIndex }

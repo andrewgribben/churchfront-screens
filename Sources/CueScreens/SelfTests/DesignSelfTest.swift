@@ -153,11 +153,9 @@ enum DesignSelfTest {
         if let song = store.presentations.first(where: { $0.kind == .song }) ?? store.presentations.first {
             ui.editTab = .slides
             ui.presentationID = song.id
-            ui.editing = true
             await capture(MainView(), big, "m3-editor")
             DesignWindow.open(.themes(store.theme(for: song).id), from: song.id)
             await capture(MainView(), big, "m3-theme")
-            ui.editing = false
         }
         d.pick = .stage(nil).resolved
         await capture(MainView(), big, "m3-stage")
@@ -259,12 +257,12 @@ enum DesignSelfTest {
         // The whole Setup page, Recording and Remotes included, and the panel beside the slide editor in Edit.
         bc.enabled = true
         await capture(StreamPanel(), CGSize(width: StreamPanel.width, height: 2700), "st10-stream-setup-whole")
-        let wasEditing = ui.editing, wasPresentation = ui.presentationID
+        let wasPresentation = ui.presentationID
         if let p = store.presentations.first {
-            ui.showMode = false; ui.editTab = .slides; ui.presentationID = p.id; ui.editing = true; ui.broadcastPage = .live
+            ui.showMode = false; ui.editTab = .slides; ui.presentationID = p.id; ui.broadcastPage = .live
             await capture(MainView(), big, "st11-edit-editor-beside-stream-panel")
         }
-        ui.editing = wasEditing; ui.presentationID = wasPresentation
+        ui.presentationID = wasPresentation
         // GO LIVE in each state, with Remote for comparison, drawn as previews (nothing goes live).
         await capture(HStack(spacing: 12) {
             GoLiveControl(); GoLiveControl(preview: .live); GoLiveControl(preview: .liveRecording); GoLiveControl(preview: .recording)

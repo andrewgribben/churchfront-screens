@@ -291,11 +291,9 @@ enum KeyMap {
     @MainActor private static func open(_ cue: Live.Cue?) {
         let ui = UIState.shared
         guard let c = cue, Store.shared.presentation(c.presentationID) != nil else { NSSound.beep(); return }
-        if let pl = c.playlistID, Store.shared.show.playlists.contains(where: { $0.id == pl }) {
-            ui.playlistID = pl
-            ui.itemIndex = c.itemIndex
-        }
-        ui.presentationID = c.presentationID
+        let playlist = Store.shared.playlist(c.playlistID)?.id
+        ui.selectPresentation(c.presentationID, playlist: playlist, item: playlist == nil ? nil : c.itemIndex,
+                              slide: Live.shared.playSlide(c)?.slide.id)
     }
 
     /// The Library tab, on the open presentation: its section opened and a search that hides it cleared.

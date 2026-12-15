@@ -229,7 +229,7 @@ final class KeyControl {
             return true
         }
         // While a presentation is open for editing, keys belong to the editor, never to live output.
-        if UIState.shared.editing { return false }
+        if !UIState.shared.showMode { return false }
         if e.modifierFlags.contains(.command) { return slideClipboard(e) }
         // In a text box: typing goes to the box. Only an empty box gives up
         // the arrow keys, so a cursor left in a search box doesn't stop them
@@ -300,7 +300,7 @@ final class KeyControl {
     func slideCommand(_ key: String, in window: NSWindow?) -> Bool {
         guard window?.title == TestCopy.mainWindowTitle || window?.identifier?.rawValue.hasPrefix("main") == true else { return false }
         let ui = UIState.shared
-        guard !ui.editing, let pid = ui.presentationID, let p = Store.shared.presentation(pid) else { return false }
+        guard ui.showMode, let pid = ui.presentationID, let p = Store.shared.presentation(pid) else { return false }
         // The selection only counts while it is still in the open presentation.
         let selected = ui.selectedSlideID.flatMap { SlideClipboard.locate($0, in: p) != nil ? $0 : nil }
         if key != "c", !ui.allows(.editSlides) { return true }   // swallowed, with the beep

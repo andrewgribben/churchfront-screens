@@ -76,12 +76,12 @@ enum BuildsSelfTest {
 
             ui.presentationID = p.id
             ui.selectedSlideID = target.id
-            ui.editing = true
+            ui.mode = .program; ui.editTab = .slides
             await shot("1-editor")
-            ui.editing = false
+            ui.mode = .operate
             await shot("2-left")
             ui.selectedSlideID = nil
-            ui.editing = true
+            ui.mode = .program; ui.editTab = .slides
             await shot("3-back")
             // The inspector on its own, wide and narrow, with a box that has its own build.
             var box = SlideElement(text: "Could AI become\nour next pastor?"); box.build = .own(TextAnimation(unit: .word, effect: .rise))

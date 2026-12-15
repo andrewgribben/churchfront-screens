@@ -91,12 +91,7 @@ struct Sidebar: View {
     // MARK: Library
 
     private var filtered: [Presentation] {
-        let q = ui.search.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty else { return store.presentations }
-        return store.presentations.filter {
-            $0.name.localizedCaseInsensitiveContains(q) ||
-            $0.groups.contains { g in g.slides.contains { $0.plainText.localizedCaseInsensitiveContains(q) } }
-        }
+        ui.libraryPresentations
     }
 
     private var filteredPlaylists: [Playlist] {
@@ -297,8 +292,8 @@ struct Sidebar: View {
     private func runPlaylist(_ id: UUID) {
         guard ui.playlistID != id || ui.sidebar != .playlists else { return }
         guard ui.allows(.switchPlaylist) else { return }
-        ui.playlistID = id; ui.itemIndex = nil
         ui.sidebar = .playlists
+        ui.selectSidebarPlaylist(id)
     }
 
     @State private var picks: Set<Pick> = []
@@ -481,10 +476,7 @@ struct Sidebar: View {
     private func newPlaylist() { NewItems.playlist() }
 
     func select(_ id: UUID?, playlist: UUID?, item: Int?) {
-        if id != ui.presentationID { ui.editing = false }
-        ui.presentationID = id
-        ui.playlistID = playlist ?? ui.playlistID
-        ui.itemIndex = item
+        ui.selectPresentation(id, playlist: playlist, item: item)
     }
 
     // MARK: Playlists
@@ -494,12 +486,12 @@ struct Sidebar: View {
     private var playlists: some View {
         VStack(spacing: 0) {
             ServiceHeader(current: currentPlaylist,
-                          pick: { v in if ui.allows(.switchPlaylist) { ui.playlistID = v; ui.itemIndex = nil } })
+                          pick: { v in if ui.allows(.switchPlaylist) { ui.selectSidebarPlaylist(v) } })
                 .showGate(.switchPlaylist, compact: true)
                 .padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 14)   // room to breathe
             if ui.playlistBinOpen {
                 PlaylistBin(current: currentPlaylist?.id,
-                            pick: { v in if ui.allows(.switchPlaylist) { ui.playlistID = v; ui.itemIndex = nil } },
+                            pick: { v in if ui.allows(.switchPlaylist) { ui.selectSidebarPlaylist(v) } },
                             addHeader: { editPlaylist { $0.items.append(PlaylistItem(kind: .header("Header"))) } },
                             addPlaceholder: { editPlaylist { $0.items.append(PlaylistItem(kind: .placeholder("Placeholder"))) } },
                             delete: { pl in if ui.allows(.editLibrary) { deleting = pl } })
@@ -592,11 +584,11 @@ struct Sidebar: View {
         editPlaylist { pl in if let j = pl.items.firstIndex(where: { $0.id == id }) { body(&pl.items[j]) } }
     }
 
-    private func tapItem(_ pl: Playlist, _ i: Int, _ item: PlaylistItem) {
+    func tapItem(_ pl: Playlist, _ i: Int, _ item: PlaylistItem) {
         if !item.isPlaceholder { ui.playlistScroll = item.id }   // placeholders aren't in the slide area
         switch item.kind {
         case .presentation(let pid): select(pid, playlist: pl.id, item: i)
-        case .media(let m): live.perform(.playMedia(m))
+        case .media(let m): if ui.showMode { live.perform(.playMedia(m)) }
         case .header, .placeholder: break
         }
     }
@@ -920,9 +912,7 @@ enum NewItems {
             p.groups = [SlideGroup(name: "Group", color: SlideGroup.defaultColor(for: ""), slides: [.text("")])]
         }
         store.update(p)
-        if p.id != ui.presentationID { ui.editing = false }
-        ui.presentationID = p.id; ui.itemIndex = nil
-        ui.editing = true
+        ui.editPresentation(p.id, item: nil)
     }
 
     static func playlist() {

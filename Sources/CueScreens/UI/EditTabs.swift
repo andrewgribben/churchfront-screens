@@ -278,11 +278,8 @@ struct OnAirLine: View {
             let cue = live.slide ?? live.announcement
             guard let c = cue, store.presentation(c.presentationID) != nil else { return }
             ui.editTab = .slides
-            if let pl = c.playlistID { ui.playlistID = pl; ui.itemIndex = c.itemIndex }
-            ui.presentationID = c.presentationID
-            if let p = store.presentation(c.presentationID), p.ordered().indices.contains(c.index) {
-                ui.selectedSlideID = p.ordered()[c.index].slide.id
-            }
+            ui.selectPresentation(c.presentationID, playlist: c.playlistID, item: c.itemIndex,
+                                  slide: live.playSlide(c)?.slide.id)
         } label: {
             HStack(spacing: 5) {
                 Circle().fill(t == nil ? Signal.inkSubtle : Signal.program).frame(width: 7, height: 7)

@@ -42,11 +42,18 @@ struct TitleBarArea: NSViewRepresentable {
 @MainActor
 final class EditorHooks {
     static let shared = EditorHooks()
+    var presentationID: UUID?
     var undo: (() -> Void)?
     var redo: (() -> Void)?
     var selectAll: (() -> Void)?
     var duplicate: (() -> Void)?
-    func clear() { undo = nil; redo = nil; selectAll = nil; duplicate = nil }
+    func clear() {
+        presentationID = nil
+        undo = nil
+        redo = nil
+        selectAll = nil
+        duplicate = nil
+    }
 }
 
 @MainActor

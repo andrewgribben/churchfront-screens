@@ -16,20 +16,109 @@ struct EditRail<Top: View>: View {
     }
 }
 
-// MARK: - Slides: this slide
+// MARK: - Slides
+
+extension UIState {
+    var libraryPresentations: [Presentation] {
+        let all = Store.shared.presentations
+        let query = search.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return all }
+        return all.filter {
+            $0.name.localizedCaseInsensitiveContains(query) ||
+            $0.groups.contains { group in group.slides.contains { $0.plainText.localizedCaseInsensitiveContains(query) } }
+        }
+    }
+
+    func selectDefaultEditPresentation() {
+        let store = Store.shared
+        if store.presentation(presentationID) != nil {
+            fitEditSlideSelection()
+            return
+        }
+        if sidebar == .playlists, let playlist = store.playlist(playlistID) ?? store.currentPlaylist {
+            for (index, item) in playlist.items.enumerated() {
+                if case .presentation(let id) = item.kind, store.presentation(id) != nil {
+                    selectPresentation(id, playlist: playlist.id, item: index)
+                    return
+                }
+            }
+        }
+        let library = libraryPresentations
+        let first = PresentationKind.allCases.lazy.compactMap { kind in library.first { $0.kind == kind } }.first
+        selectPresentation(first?.id, item: nil)
+    }
+
+    func selectSidebarPlaylist(_ id: UUID?) {
+        playlistID = id
+        itemIndex = nil
+        if !showMode {
+            presentationID = nil
+            selectDefaultEditPresentation()
+        } else if let id = presentationID, Live.shared.itemIndex(of: id, in: playlistID, near: nil) == nil {
+            presentationID = nil
+        }
+    }
+
+    func selectPresentation(_ id: UUID?, playlist: UUID? = nil, item: Int?, slide: UUID? = nil) {
+        if let playlist { playlistID = playlist }
+        presentationID = id
+        itemIndex = item
+        if let slide { selectedSlideID = slide }
+        if !showMode { fitEditSlideSelection() }
+    }
+
+    func fitEditSlideSelection() {
+        let groups = Store.shared.presentation(presentationID)?.groups ?? []
+        if let selectedSlideID, groups.contains(where: { $0.slides.contains { $0.id == selectedSlideID } }) { return }
+        selectedSlideID = groups.lazy.compactMap { $0.slides.first?.id }.first
+    }
+
+    /// Open the canvas on the requested slide. A context edit from Show is a round trip.
+    func editPresentation(_ id: UUID, item: Int?, slide: UUID? = nil) {
+        let fromShow = showMode
+        selectPresentation(id, item: item, slide: slide)
+        if fromShow {
+            mode = .program
+            returnToShowAfterSlideEdit = true
+        } else {
+            editTab = .slides
+        }
+    }
+
+    func finishSlideEditing() {
+        if returnToShowAfterSlideEdit { mode = .operate }
+    }
+
+    func stepEditSlide(by offset: Int) {
+        guard editing, let p = Store.shared.presentation(presentationID) else { return }
+        let slides = p.groups.flatMap(\.slides)
+        guard let i = slides.firstIndex(where: { $0.id == selectedSlideID }),
+              let target = slides[safe: i + offset] else { return }
+        selectedSlideID = target.id
+    }
+
+    /// The expanded service timeline and the collapsed service strip share the same selection action.
+    func openServicePresentation(_ id: UUID, in playlist: Playlist, item: Int, slide: PlaySlide? = nil, trigger: Bool = false) {
+        selectPresentation(id, playlist: playlist.id, item: item, slide: slide?.slide.id)
+        playlistScroll = playlist.items[safe: item]?.id
+        if showMode && trigger && allows(.fireSlides) {
+            Live.shared.perform(.triggerPlaylistItem(playlist: playlist.id, item: item, slide: slide?.index ?? 0))
+        }
+    }
+}
 
 struct SlidePanel: View {
     var ui = UIState.shared
     var store = Store.shared
     var live = Live.shared
 
-    /// The slide clicked last in the open presentation, else the live one, else its first.
+    /// The slide selected on the canvas, including groups outside the active arrangement.
     private var target: (Presentation, PlaySlide)? {
-        guard let pid = ui.presentationID ?? live.slide?.presentationID, let p = store.presentation(pid) else { return nil }
-        let o = p.ordered()
-        if let sid = ui.selectedSlideID, let ps = o.first(where: { $0.slide.id == sid }) { return (p, ps) }
-        if let c = live.slide, c.presentationID == pid, o.indices.contains(c.index) { return (p, o[c.index]) }
-        return o.first.map { (p, $0) }
+        guard let p = store.presentation(ui.presentationID),
+              let at = ui.selectedSlideID.flatMap({ SlideClipboard.locate($0, in: p) }) else { return nil }
+        let group = p.groups[at.group]
+        let index = p.groups.prefix(at.group).reduce(at.slide) { $0 + $1.slides.count }
+        return (p, PlaySlide(index: index, groupIndex: at.group, slideIndex: at.slide, group: group, slide: group.slides[at.slide]))
     }
 
     var body: some View {
@@ -42,7 +131,8 @@ struct SlidePanel: View {
                         Text(p.name).font(Signal.sans(13)).foregroundStyle(Signal.inkMuted).lineLimit(1)
                     }
                     Spacer()
-                    if live.slide?.presentationID == p.id && live.slide?.index == ps.index {
+                    let cue = p.kind == .announcement ? live.announcement : live.slide
+                    if cue?.presentationID == p.id, live.playSlide(cue)?.slide.id == sid {
                         Text("On air").font(Signal.sans(11, .semibold)).foregroundStyle(Signal.program)
                     }
                 }
@@ -96,7 +186,7 @@ struct SlidePanel: View {
                     .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(Signal.surfaceRaised))
                     .overlay(RoundedRectangle(cornerRadius: Signal.rSM).stroke(Signal.lineStrong))
                 Text(ps.slide.elements.filter { $0.kind == .text }.count > 1
-                     ? "This slide has more text boxes; the editor (Edit, or double-click) has them all."
+                     ? "This slide has more text boxes; the canvas has them all."
                      : "Changes every place this slide is used.")
                     .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
             }

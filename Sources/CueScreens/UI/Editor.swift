@@ -1,16 +1,16 @@
 import SwiftUI
 
-/// The slide each presentation's editor was last on, for coming back to it. Kept while the app runs.
-@MainActor enum EditorMemory { static var slide: [UUID: UUID] = [:] }
-
 struct EditorView: View {
     var presentationID: UUID
     @Bindable var ui = UIState.shared
     var store = Store.shared
-    @State private var groupID: UUID?
-    @State private var slideID: UUID?
+    private var slideID: UUID? {
+        get { ui.selectedSlideID }
+        nonmutating set { ui.selectedSlideID = newValue }
+    }
     @State private var asText = false
     @State private var draftText = ""
+    @State private var originalText = ""
     @State private var linesPerSlide = 0
     @State private var editingMedia: MediaTarget?
     // The canvas
@@ -63,30 +63,26 @@ struct EditorView: View {
                 MediaEditorSheet(media: m, placedSize: placedSize(target, in: s.wrappedValue))
             }
         }
-        .onAppear {
-            // Open on the slide the operator was on: the one picked in the slide grid, else the one last
-            // edited here, else the first.
-            let groups = p.wrappedValue.groups
-            let wanted = [ui.selectedSlideID, EditorMemory.slide[presentationID]].compactMap { $0 }
-                .first { id in groups.contains { $0.slides.contains { $0.id == id } } }
-            if let wanted, let g = groups.first(where: { $0.slides.contains { $0.id == wanted } }) {
-                groupID = g.id; slideID = wanted
-            } else {
-                groupID = groups.first?.id
-                slideID = groups.first?.slides.first?.id
-            }
+        .onChange(of: store.presentation(presentationID)) { old, _ in
+            record(old)
+            if ui.presentationID == presentationID { ui.fitEditSlideSelection() }
         }
-        .onChange(of: slideID) { _, id in if let id { EditorMemory.slide[presentationID] = id } }
-        .onChange(of: store.presentation(presentationID)) { old, _ in record(old) }
         .onChange(of: slideID) { _, _ in selection = soleBuiltBox(); previewStart = nil }
         // Edit > Undo, Redo and Select All reach the editor while it is open.
         .onAppear {
+            ui.fitEditSlideSelection()
+            selection = soleBuiltBox()
             let hooks = EditorHooks.shared
+            hooks.presentationID = presentationID
             hooks.undo = undo
             hooks.redo = redo
             hooks.selectAll = { selection = Set(slideBinding?.wrappedValue.elements.map(\.id) ?? []) }
         }
-        .onDisappear { EditorHooks.shared.clear() }
+        .onDisappear {
+            if asText, draftText != originalText || linesPerSlide != 0 { saveText() }
+            let hooks = EditorHooks.shared
+            if hooks.presentationID == presentationID { hooks.clear() }
+        }
     }
 
     // MARK: Undo
@@ -122,9 +118,8 @@ struct EditorView: View {
     }
 
     private func keepSelectionValid() {
-        let all = p.wrappedValue.groups.flatMap(\.slides)
-        if !all.contains(where: { $0.id == slideID }) { groupID = p.wrappedValue.groups.first?.id; slideID = all.first?.id }
-        let ids = Set(all.first { $0.id == slideID }?.elements.map(\.id) ?? [])
+        ui.fitEditSlideSelection()
+        let ids = Set(slideBinding?.wrappedValue.elements.map(\.id) ?? [])
         selection = selection.intersection(ids)
     }
 
@@ -339,12 +334,23 @@ struct EditorView: View {
         Button { full.toggle() } label: { Label(full ? "Simple" : "More", systemImage: full ? "rectangle.compress.vertical" : "slider.horizontal.3") }
             .help(full ? "Back to the simple editor" : "The full editor: arrangements, builds, transitions, objects, slide settings, actions and chords")
         Toggle("Edit as text", isOn: Binding(get: { asText }, set: { v in
-            if v { draftText = Self.asLyrics(p.wrappedValue) }
-            asText = v
+            if v {
+                originalText = Self.asLyrics(p.wrappedValue)
+                draftText = originalText
+                linesPerSlide = 0
+                asText = true
+            } else {
+                finishText()
+            }
         })).toggleStyle(.switch).fixedSize()
-            .help("Edit all the words as plain text, then Apply to rebuild the slides")
-        PillButton(title: "Done", prominent: true) { ui.editing = false }
-            .help("Close the editor and go back to the slides")
+            .help("Edit all the words as plain text. Changes apply when you leave.")
+        PillButton(title: "Done", prominent: true) {
+            NSApp.keyWindow?.makeFirstResponder(nil)
+            finishText()
+            selection.removeAll()
+            ui.finishSlideEditing()
+        }
+        .help(ui.returnToShowAfterSlideEdit ? "Save edits and return to Show" : "Finish editing the current slide")
     }
 
     // MARK: Text mode
@@ -364,7 +370,7 @@ struct EditorView: View {
                 }.frame(width: 220)
                 .help("How many lines go on each slide")
                 Spacer()
-                PillButton(title: "Apply", prominent: true) { applyText() }
+                PillButton(title: "Apply", prominent: true) { finishText() }
                     .help("Rebuild the slides from the text above")
             }
         }
@@ -387,12 +393,18 @@ struct EditorView: View {
     /// name (else the next unused one of that name), and each slide to the old slide at the same place:
     /// only its first text box's words change, so chords, media, audio, actions, timing, transitions,
     /// other boxes and placed pictures all stay. Arrangements keep pointing at the right groups.
-    private func applyText() {
-        let pres = Self.merge(text: draftText, linesPerSlide: linesPerSlide, into: p.wrappedValue)
-        p.wrappedValue = pres
+    private func saveText() {
+        guard let current = store.presentation(presentationID) else { return }
+        let edited = Self.merge(text: draftText, linesPerSlide: linesPerSlide, into: current)
+        if edited != current { store.update(edited) }
+    }
+
+    private func finishText() {
+        if asText, draftText != originalText || linesPerSlide != 0 {
+            saveText()
+            ui.fitEditSlideSelection()
+        }
         asText = false
-        groupID = pres.groups.first?.id
-        slideID = pres.groups.first?.slides.first?.id
     }
 
     static func merge(text: String, linesPerSlide: Int, into old: Presentation) -> Presentation {
@@ -455,18 +467,18 @@ struct EditorView: View {
                             .padding(.vertical, 2)
                             .listRowBackground(slideID == s.id ? Signal.accent.opacity(0.18) : Color.clear)
                             .dropDestination(for: SlideCommand.self) { items, _ in
-                                groupID = g.id; slideID = s.id
+                                slideID = s.id
                                 return store.drop(items, onSlide: s.id, in: presentationID)
                             }
                             .contentShape(Rectangle())
-                            .onTapGesture { groupID = g.id; slideID = s.id }
+                            .onTapGesture { slideID = s.id }
                             .contextMenu {
                                 Button("Duplicate slide") { var c = s; c.id = UUID(); g.slides.insert(c, at: i + 1) }
                                 Button("Delete slide", role: .destructive) { g.slides.remove(at: i) }
                             }
                         }
                         .onMove { g.slides.move(fromOffsets: $0, toOffset: $1) }
-                        Button { let s = Slide.text(""); g.slides.append(s); groupID = g.id; slideID = s.id } label: {
+                        Button { let s = Slide.text(""); g.slides.append(s); slideID = s.id } label: {
                             Label("Slide", systemImage: "plus").font(Signal.sans(11))
                         }.buttonStyle(.signalQuiet).help("Add a slide to \(g.name)")
                     } header: {
@@ -505,7 +517,7 @@ struct EditorView: View {
         let name = ["Verse", "Point"].contains(base) ? "\(base) \(count + 1)" : (count == 0 ? base : "\(base) \(count + 1)")
         let g = SlideGroup(name: name, color: SlideGroup.defaultColor(for: base), slides: [.text("")])
         p.wrappedValue.groups.append(g)
-        groupID = g.id; slideID = g.slides[0].id
+        slideID = g.slides[0].id
     }
 
     private func moveGroup(_ id: UUID, _ d: Int) {
@@ -518,9 +530,8 @@ struct EditorView: View {
     // MARK: Slide
 
     private var slideBinding: Binding<Slide>? {
-        guard let gi = p.wrappedValue.groups.firstIndex(where: { $0.id == groupID }),
-              let si = p.wrappedValue.groups[gi].slides.firstIndex(where: { $0.id == slideID }) else { return nil }
-        return p.groups[gi].slides[si]
+        guard let slideID, let at = SlideClipboard.locate(slideID, in: p.wrappedValue) else { return nil }
+        return p.groups[at.group].slides[at.slide]
     }
 
     private func mediaBinding(_ t: MediaTarget, in s: Binding<Slide>) -> Binding<MediaRef>? {
@@ -541,16 +552,6 @@ struct EditorView: View {
     }
 
     // MARK: Simple editor
-
-    private var allSlides: [(group: UUID, slide: UUID)] {
-        p.wrappedValue.groups.flatMap { g in g.slides.map { (g.id, $0.id) } }
-    }
-
-    private func step(_ d: Int) {
-        let all = allSlides
-        guard let i = all.firstIndex(where: { $0.slide == slideID }), all.indices.contains(i + d) else { return }
-        groupID = all[i + d].group; slideID = all[i + d].slide
-    }
 
     /// The slide full width at 16:9, every slide in a strip below it, then layers, stage notes and
     /// chords side by side. Formatting shows once something on the slide is picked.
@@ -574,9 +575,9 @@ struct EditorView: View {
                         .padding(pad)
                     Divider().overlay(Signal.line)
                     HStack(spacing: 0) {
-                        stripArrow("chevron.left", help: "Previous slide") { step(-1) }
-                        SlideThumbRail(presentation: p, groupID: $groupID, slideID: $slideID, theme: theme, horizontal: true)
-                        stripArrow("chevron.right", help: "Next slide") { step(1) }
+                        stripArrow("chevron.left", help: "Previous slide") { ui.stepEditSlide(by: -1) }
+                        SlideThumbRail(presentation: p, slideID: $ui.selectedSlideID, theme: theme, horizontal: true)
+                        stripArrow("chevron.right", help: "Next slide") { ui.stepEditSlide(by: 1) }
                     }
                     .frame(height: stripH)
                     .background(Signal.surface)
@@ -595,8 +596,24 @@ struct EditorView: View {
                 }
             }
         } else {
-            Text("Choose a slide").foregroundStyle(Signal.inkMuted).frame(maxWidth: .infinity, maxHeight: .infinity)
+            emptyPresentation
         }
+    }
+
+    private var emptyPresentation: some View {
+        VStack(spacing: 10) {
+            Text("This presentation has no slides.").foregroundStyle(Signal.inkMuted)
+            Button("Add slide") {
+                if p.wrappedValue.groups.isEmpty {
+                    addGroup("Group")
+                } else {
+                    let slide = Slide.text("")
+                    p.wrappedValue.groups[0].slides.append(slide)
+                    slideID = slide.id
+                }
+            }.buttonStyle(.signalQuiet)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func stripArrow(_ icon: String, help: String, _ action: @escaping () -> Void) -> some View {
@@ -730,7 +747,7 @@ struct EditorView: View {
             .onChange(of: buildScroll) { withAnimation { proxy.scrollTo("buildCard", anchor: .top) } }
             }
         } else {
-            Text("Choose a slide").foregroundStyle(Signal.inkMuted).frame(maxWidth: .infinity, maxHeight: .infinity)
+            emptyPresentation
         }
     }
 }

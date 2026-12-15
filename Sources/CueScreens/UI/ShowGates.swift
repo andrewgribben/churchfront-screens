@@ -24,19 +24,6 @@ extension UIState {
         return false
     }
 
-    /// The Edit button on a service item (and Edit on a slide's menu): opens the presentation in the editor. From Show
-    /// mode it switches to Edit first, since editing is Edit mode's job and any operator may switch modes, so Show
-    /// mode's Edit slides lock never leaves the button doing nothing. While customizing Show mode it edits in place.
-    func editPresentation(_ id: UUID, item: Int?) {
-        if showMode && !customizingShow {
-            mode = .program
-            editTab = .slides
-        } else if !allows(.editSlides) { return }
-        presentationID = id
-        if let item { itemIndex = item }
-        editing = true
-    }
-
     func cycle(_ g: ShowGate) {
         Store.shared.editShow { s in s.showProfile.set(g, s.showProfile.next(g)) }
     }

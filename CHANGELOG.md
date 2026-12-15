@@ -5,6 +5,14 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 
 ## Unreleased
 
+### Fixed
+- Switching from Show to Edit opens the Slides canvas for the selected presentation and slide. With no
+  selection, it starts with the first presentation in the service or library. Choosing slides, changing
+  presentations and navigating the service in Edit leaves what is on air alone. Show closes the canvas.
+  Done returns to Show after opening Edit from a Show slide's menu. Edit as text applies changed words
+  when leaving the editor. The connector's open tool takes a slide number in canvas order and get_now
+  reports that number as canvas_n while editing.
+
 ### Added
 - Import from ProPresenter, in Bible > Versions and in Settings > Library: lists the Bibles ProPresenter has on
   this Mac (its Bibles folders for the user and for the Mac, one entry per file, the newer copy when both have it),

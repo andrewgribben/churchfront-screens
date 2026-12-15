@@ -296,12 +296,18 @@ struct Toolbar: View {
 
     private func transport(_ clears: ClearBar.Fit) -> some View {
         HStack(spacing: 4) {
-            transportButton("backward.end.fill", "Previous slide") { live.perform(.previous) }
-            PrimaryButton(title: "Next", icon: "play.fill", height: Signal.controlSM) { live.perform(.next) }
-                // Says that announcement loops are stepped over, which surprised a tester.
-                .help("Next slide (Space)")
-                .accessibilityLabel("Next slide")
-            transportButton("forward.end.fill", "Next playlist item") { live.perform(.nextItem) }
+            if ui.showMode {
+                transportButton("backward.end.fill", "Previous slide") { live.perform(.previous) }
+                PrimaryButton(title: "Next", icon: "play.fill", height: Signal.controlSM) { live.perform(.next) }
+                    .help("Next slide (Space)")
+                    .accessibilityLabel("Next slide")
+                transportButton("forward.end.fill", "Next playlist item") { live.perform(.nextItem) }
+            } else {
+                transportButton("chevron.left", "Select previous slide") { ui.stepEditSlide(by: -1) }
+                    .disabled(!ui.editing)
+                transportButton("chevron.right", "Select next slide") { ui.stepEditSlide(by: 1) }
+                    .disabled(!ui.editing)
+            }
             Hairline(vertical: true).frame(height: 16).padding(.horizontal, 8)
             ClearBar(fit: clears)
         }
@@ -630,8 +636,8 @@ struct ServiceStrip: View {
             .padding(.horizontal, 10).frame(height: 26)
             .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(Signal.surfaceRaised))
             .contentShape(Rectangle())
-            .onTapGesture { live.perform(.playMedia(m)) }
-            .help("Click to play")
+            .onTapGesture { if ui.showMode { live.perform(.playMedia(m)) } }
+            .help(ui.showMode ? "Click to play" : m.name)
         }
     }
 
@@ -663,15 +669,12 @@ struct ServiceStrip: View {
             .stroke(isLive ? Signal.program : isNext ? Signal.preview.opacity(0.6) : selected ? Signal.accent : .clear, lineWidth: 1))
         .contentShape(Rectangle())
         .onTapGesture(count: 2) {
-            open(pl, i, p)
-            live.perform(.triggerPlaylistItem(playlist: pl.id, item: i, slide: 0))
+            ui.openServicePresentation(p.id, in: pl, item: i, trigger: true)
         }
-        .onTapGesture { open(pl, i, p) }
-        .help(isLive ? "Live: slide \(n + 1) of \(count)" : isNext ? "Up next. Double-click to start it." : "Click to open. Double-click to start it.")
-    }
-
-    private func open(_ pl: Playlist, _ i: Int, _ p: Presentation) {
-        ui.presentationID = p.id; ui.playlistID = pl.id; ui.itemIndex = i; ui.editing = false; ui.playlistScroll = pl.items[i].id
+        .onTapGesture { ui.openServicePresentation(p.id, in: pl, item: i) }
+        .help(ui.showMode
+              ? (isLive ? "Live: slide \(n + 1) of \(count)" : isNext ? "Up next. Double-click to start it." : "Click to open. Double-click to start it.")
+              : "Click to edit this presentation.")
     }
 }
 
@@ -732,8 +735,8 @@ struct ServiceTimeline: View {
                     .overlay(Image(systemName: m.kind == .audio ? "waveform" : "film").font(.system(size: 10)).foregroundStyle(Signal.inkMuted))
             }
             .frame(width: 110)
-            .onTapGesture { live.perform(.playMedia(m)) }
-            .help("Click to play")
+            .onTapGesture { if ui.showMode { live.perform(.playMedia(m)) } }
+            .help(ui.showMode ? "Click to play" : m.name)
         }
     }
 
@@ -757,9 +760,7 @@ struct ServiceTimeline: View {
                         Rectangle().fill(ps.group.color.color.opacity(ps.slide.enabled ? 0.9 : 0.3))
                             .contentShape(Rectangle())
                             .onTapGesture {
-                                // Firing from the service also opens it in the center.
-                                ui.presentationID = p.id; ui.playlistID = pl.id; ui.itemIndex = i; ui.editing = false; ui.playlistScroll = pl.items[i].id
-                                live.perform(.triggerPlaylistItem(playlist: pl.id, item: i, slide: ps.index))
+                                ui.openServicePresentation(p.id, in: pl, item: i, slide: ps, trigger: true)
                             }
                             .help("\(ps.group.name) · \(ps.index + 1)")
                     }
@@ -777,10 +778,8 @@ struct ServiceTimeline: View {
         .padding(6)
         .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(selected ? Signal.accentSoft : Signal.surfaceRaised))
         .overlay(RoundedRectangle(cornerRadius: Signal.rSM).stroke(isLiveItem ? Signal.program : .clear))
-        .onTapGesture {
-            ui.presentationID = p.id; ui.playlistID = pl.id; ui.itemIndex = i; ui.editing = false; ui.playlistScroll = pl.items[i].id
-        }
-        .help("Click to open it. Click a colored slide to put that slide live.")
+        .onTapGesture { ui.openServicePresentation(p.id, in: pl, item: i) }
+        .help(ui.showMode ? "Click to open it. Click a colored slide to put that slide live." : "Click a slide to edit it.")
     }
 }
 
