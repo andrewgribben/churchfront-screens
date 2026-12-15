@@ -87,6 +87,8 @@ enum RemoteCommands {
             Entry(command: "stream [live|setup|close]", does: "Open the Stream panel on that page, or close it (the stream carries on)", examples: ["stream setup", "stream close"], key: "Control Command 3"),
             Entry(command: "view monitors|service|playlists|media|audio|mixer [on|off|toggle]", does: "Show or hide that part of the operator window, as the View menu and the top bar's buttons do (no state flips it)",
                   examples: ["view monitors on", "view mixer off", "view media browser off"], key: "Option Command P (monitors)"),
+            Entry(command: "view design <section> [open|fold|toggle]", does: "Open or fold a section of the Design sidebar (looks, themes, stage layouts, lower thirds, props, canvases, show), as its header does; kept between launches",
+                  examples: ["view design themes open", "view design lower thirds fold"]),
             Entry(command: "customize show [done]", does: "View, Customize Show Mode: click parts to open, lock or hide them in Show mode; done finishes", examples: ["customize show done"]),
             Entry(command: "screens identify | screens reopen", does: "Screens, Identify Displays (each display's number for three seconds) or Reopen Output Windows",
                   examples: ["screens reopen", "reopen output windows"]),

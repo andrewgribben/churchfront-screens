@@ -40,6 +40,7 @@ import Foundation
 ///     go live | end stream | start stream | stop stream
 ///     ("stream on|off" turns streaming on this Mac on or off, the Stream panel's Turn on; it doesn't go live)
 ///     view monitors|service|playlists|media|audio|mixer [on|off|toggle]   (the View menu's switches; ViewCommands)
+///     view design <section> [open|fold|toggle]   (a Design sidebar section)
 ///     customize show [done] | screens identify | screens reopen | key <command>
 ///
 /// Going live from a remote needs Settings, Control, Network, "Let remotes go live" (TextCommand.run).
