@@ -144,6 +144,11 @@ extension BugfixSelfTest {
         live.trigger(Live.Cue(presentationID: p.id, index: 0))
         try? await Task.sleep(for: .milliseconds(400))
         check("scopedCountdown.disabledBlank", live.currentSlide?.slide.id == countdown.id)
+        store.editSlide(blank.id, in: p.id) { $0.enabled = true }
+        store.editSlide(countdown.id, in: p.id) { $0.actions = [.resetTimer(timer.id), .startTimer(timer.id)] }
+        live.trigger(Live.Cue(presentationID: p.id, index: 0))
+        try? await Task.sleep(for: .milliseconds(400))
+        check("scopedCountdown.restart", live.currentSlide?.slide.id == countdown.id && live.timerValue(timer.id) > timer.duration - 2)
     }
 
     /// A countdown slide's Start timer when shown: on for a made slide, starts only a timer that is not running,

@@ -84,6 +84,7 @@ final class Live {
     var player: AVPlayer { MediaDeck.shared.current.player }
     @ObservationIgnored let audioPlayer = AVPlayer()
     @ObservationIgnored private var slideAdvance: Timer?
+    @ObservationIgnored private var countdownActionRun: UUID?
     @ObservationIgnored private var announceAdvance: Timer?
     @ObservationIgnored private var clock: Timer?
 
@@ -373,9 +374,11 @@ final class Live {
     /// Runs actions in order; `.wait` pauses the rest. Clear all and Clear to
     /// logo stop every run already going (a macro still waiting would otherwise
     /// put things back up after the operator cleared the screens).
-    func run(_ actions: [Action]) {
+    func run(_ actions: [Action], countdownTake: UUID? = nil) {
         var gen = runGeneration
         Task { @MainActor in
+            // Let a countdown's entry actions begin before it can see an expired run from an earlier take.
+            if let countdownTake, countdownActionRun == countdownTake { countdownActionRun = nil }
             for a in actions {
                 guard gen == self.runGeneration else { return }
                 if case .wait(let s) = a {
@@ -404,6 +407,7 @@ final class Live {
         let o = p.ordered()
         guard o.indices.contains(cue.index) else { return }
         let ps = o[cue.index]
+        let countdownTake = p.kind != .announcement && ps.slide.advanceOnTimerID != nil && !ps.slide.actions.isEmpty ? UUID() : nil
         mediaTransitionNow = ps.slide.mediaTransition ?? p.mediaTransition ?? store.show.mediaTransition
         logo = false
         if p.kind == .announcement {
@@ -413,6 +417,7 @@ final class Live {
             if let m = ps.slide.media { announcementMedia = m }
             scheduleAdvance(ps.slide, announcements: true)
         } else {
+            countdownActionRun = countdownTake
             slideTransitionNow = ps.slide.transition ?? p.slideTransition ?? store.show.slideTransition
             // A slide of another kind takes the screens from the announcements, and the
             // announcement's card on the media layer leaves with it unless the new slide brings its own (test
@@ -448,7 +453,7 @@ final class Live {
         }
         if let m = (p.kind == .announcement ? nil : ps.slide.pictureMedia) ?? ps.slide.media { playMedia(m, transition: mediaTransitionNow) }
         if let a = ps.slide.audio, !a.showsSame(as: AudioDeck.shared.playing) { playMedia(a) }
-        if !ps.slide.actions.isEmpty { run(ps.slide.actions) }
+        if !ps.slide.actions.isEmpty { run(ps.slide.actions, countdownTake: countdownTake) }
         // A countdown slide set to start its timer: only a timer that is not running, so going back to the slide
         // never resets or restarts a countdown on its way down. Clearing the slide leaves the timer running.
         for id in TimerPlaces.startsOnShow(ps.slide, timers: store.show.timers) where timers[id]?.running != true {
@@ -556,7 +561,7 @@ final class Live {
     /// The timer and the slide's digits read the same run, including pauses and time adjustments.
     /// Only advance within this presentation, and only to its immediately following enabled slide.
     private func advanceAtCountdownZero() {
-        guard var cue = slide, let p = presentation(for: cue) else { return }
+        guard countdownActionRun == nil, var cue = slide, let p = presentation(for: cue) else { return }
         let order = p.ordered()
         guard order.indices.contains(cue.index),
               let id = order[cue.index].slide.advanceOnTimerID, timers[id]?.running == true,
@@ -567,7 +572,7 @@ final class Live {
         trigger(cue)
     }
 
-    private func clearSlide() { slide = nil; slideAdvance?.invalidate() }
+    private func clearSlide() { slide = nil; slideAdvance?.invalidate(); countdownActionRun = nil }
     private func clearAnnouncement() { announcement = nil; announcementMedia = nil; announceAdvance?.invalidate() }
     /// The picture the live announcement put on the media layer, which leaves with it.
     @ObservationIgnored private var announcementMedia: MediaRef? = nil
