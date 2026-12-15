@@ -91,7 +91,7 @@ struct ScreenComposite: View {
                 }
                 if look.layers.contains(.messages), let msg = live.message,
                    let def = store.show.messages.first(where: { $0.id == msg.id }) {
-                    ElementView(element: SlideElement(text: msg.text, box: def.box, style: def.style, fill: def.fill),
+                    ElementView(element: store.show.messageElement(def, text: msg.text),
                                 theme: store.defaultTheme, useThemeBox: false)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }

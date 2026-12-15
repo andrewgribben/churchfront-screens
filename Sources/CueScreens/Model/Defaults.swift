@@ -142,9 +142,12 @@ enum Defaults {
         s.stageLayouts = [stageLayout()]
         s.screens[2].stageLayoutID = s.stageLayouts[0].id
 
+        // One shared style for both, so a change in Design shows on each.
+        let bar = MessageStyle(name: "Bar along the bottom")
+        s.messageStyles = [bar]
         s.messages = [
-            MessageDef(name: "Parent Page", template: "Parent of {Child}, please come to the kids check in"),
-            MessageDef(name: "Vehicle", template: "{Message=Owner of a }"),
+            MessageDef(name: "Parent Page", template: "Parent of {Child}, please come to the kids check in", styleID: bar.id),
+            MessageDef(name: "Vehicle", template: "{Message=Owner of a }", styleID: bar.id),
         ]
 
         var logo = Prop(name: "Corner Bug")

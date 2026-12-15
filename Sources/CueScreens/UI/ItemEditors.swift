@@ -103,7 +103,8 @@ struct TimerEditor: View {
 
 // MARK: - Messages
 
-/// A message's name, text with its blanks, text style, box and bar color, sized for the tools column.
+/// A message's name, text with its blanks, and the style it picks, sized for the tools column. How the style
+/// looks is edited in Design, so messages that share it stay alike.
 struct MessageEditor: View {
     @Binding var message: MessageDef
 
@@ -118,12 +119,7 @@ struct MessageEditor: View {
                     .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
             }
             Hairline()
-            Caps("Text style")
-            TextStyleEditor(style: $message.style, compact: true)
-            Hairline()
-            Caps("Position")
-            BoxEditor(box: $message.box)
-            ColorPicker("Bar color", selection: Binding(get: { message.fill.color }, set: { message.fill = RGBA($0) }))
+            MessageLookPicker(message: $message)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

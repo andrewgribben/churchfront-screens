@@ -17,7 +17,8 @@ enum ObjectTools {
         ("stage_layout", "stageLayouts", "stage display designs. orientation is landscape (default, 1920x1080) or portrait (1080x1920). The Stage Canvas picker converts existing coordinates. Each item: kind (currentSlide, nextSlide, currentText, nextText, notes, clock, timer, stageMessage, groupName, nextGroup, playlistItem, videoCountdown, playback, screen: another screen's output, camera: a camera live, website: a web page live, its address in address, e.g. https://example.org), box {x,y,w,h on the layout canvas}, size, color, showChords, numbers, timerID, screenID (for screen), cameraID (for camera: the camera's id, from the broadcast tool's status; several cameras can show at once, and one also on the media layer runs once for both), and optional style (left out = built-in default): font (family), weight (100-900), hAlign (leading|center|trailing), vAlign (top|middle|bottom), uppercase, chordColor, chordScale (chords against the words, 0.7), fill (box behind), cornerRadius, borderColor, borderWidth, padding (8), labelColor (timer name, playback times), showLabel (timer name), overrunColor (timer past zero), accentColor (playback next section), prefix (text before, e.g. next group \"Next: \"), showKey (key beside the group name), clockFormat (e.g. h:mm, HH:mm:ss)"),
         ("prop", "props", "overlays: logos, bugs, full screen props"),
         ("lower_third", "lowerThirds", "lower third designs for the stream or side screens"),
-        ("message", "messages", "audience and stage messages, with {fields}. destination: audience (the default, when left out), stage (shown as the stage message on the stage screens) or both"),
+        ("message", "messages", "audience and stage messages, with {fields}. destination: audience (the default, when left out), stage (shown as the stage message on the stage screens) or both. styleID: the message_style it is drawn with on the audience screens. Its style (text), box and fill (bar colour) are its style's: setting them changes that style, and so every message that picks it; give styleID to pick another style first. A new message without styleID joins a style that looks the same, or gets one of its own"),
+        ("message_style", "messageStyles", "how messages look on the audience screens, shared by every message that picks one (Design, Message styles): name, style (text: font, size, weight, color, hAlign, vAlign, uppercase, outline), box {x,y,w,h on the 1920x1080 canvas; a bar along the bottom is 0,960,1920,120} and fill (the bar's colour behind the words, {r,g,b,a} 0 to 1). Deleting one moves its messages to the first other style"),
         ("timer", "timers", "countdowns, countdowns to a time, elapsed timers"),
         ("macro", "macros", "buttons that run actions, including MIDI, OSC, TCP, UDP, RossTalk and HTTP sends"),
         ("mapping", "mappings", "MIDI, OSC and network triggers that run actions"),
@@ -342,6 +343,7 @@ enum ObjectTools {
         }
         let key = try collectionKey(kind)
         var list = show[key] as? [[String: Any]] ?? []
+        if kind == "message" { aliasMessageLook(obj, ref: ref, in: list, show: &show) }
         var id: String
         var added = false
         if let ref, !ref.isEmpty {
@@ -370,6 +372,21 @@ enum ObjectTools {
         return .init(text: text(saved), summary: (added ? "Added \(kind) " : "Changed \(kind) ") + label(saved))
     }
 
+    /// A message's look fields (style, box, fill) as older connectors and copies wrote them are its style's now:
+    /// they are written to the style the message picks (the one the patch gives in styleID, else its own), and
+    /// the message's fields follow from it when the show settles. A new message naming no style keeps them on
+    /// itself, and joins a style that looks the same or gets one of its own.
+    static func aliasMessageLook(_ obj: [String: Any], ref: String?, in list: [[String: Any]], show: inout [String: Any]) {
+        let look = obj.filter { ["style", "box", "fill"].contains($0.key) }
+        guard !look.isEmpty else { return }
+        let own = ref.flatMap { r in (try? find(list, r, kind: "message")).map { list[$0]["styleID"] as? String } } ?? nil
+        guard let styleID = (obj["styleID"] as? String) ?? own,
+              var styles = show["messageStyles"] as? [[String: Any]],
+              let j = styles.firstIndex(where: { ($0["id"] as? String)?.caseInsensitiveCompare(styleID) == .orderedSame }) else { return }
+        for (k, v) in look { styles[j][k] = styles[j][k].map { merge($0, v) } ?? v }
+        show["messageStyles"] = styles
+    }
+
     /// Decodes the edited show and saves it the way the UI does. The decoders are lenient (a bad entry is
     /// left out), so a change that would drop anything is refused instead of saved.
     static func commit(_ show: [String: Any], check: (key: String, id: String)?, patch: [String: Any]? = nil) throws {
@@ -381,7 +398,8 @@ enum ObjectTools {
         for c in collections {
             let want = (show[c.key] as? [Any])?.count ?? 0
             let got = (after[c.key] as? [Any])?.count ?? 0
-            if got != want {
+            // More is fine: a message with a look no style has gets a style of its own when the show settles.
+            if got < want || (got > want && c.key != "messageStyles") {
                 let why = check.map { $0.key == c.key } == true ? "the \(c.kind) doesn't fit the stored shape (read one with get_object for the shape)" : "it would drop \(want - got) \(c.kind)(s)"
                 throw AssistantTools.ToolError(message: "Not saved: \(why).")
             }
@@ -488,6 +506,23 @@ enum ObjectTools {
         }
         list.remove(at: i)
         show[key] = list
+        if kind == "message_style", let u = UUID(uuidString: id) {
+            // Its messages move to the first other style, so none is left without a look.
+            let using = store.show.messages(styled: u)
+            if !using.isEmpty {
+                if let up = live.message, using.contains(where: { $0.id == up.id }) {
+                    throw AssistantTools.ToolError(message: "\(name) is on screen now in \(using.first { $0.id == up.id }?.name ?? "a message"). Take the message down first.")
+                }
+                guard let next = list.first?["id"] as? String else {
+                    throw AssistantTools.ToolError(message: "\(name) is the only message style and \(using.count) message(s) use it. Add another style first.")
+                }
+                show["messages"] = (show["messages"] as? [[String: Any]] ?? []).map { m in
+                    var m = m
+                    if (m["styleID"] as? String) == id { m["styleID"] = next }
+                    return m
+                }
+            }
+        }
         try commit(show, check: nil)
         return .init(text: "Deleted.", summary: "Deleted \(kind) \(name)")
     }

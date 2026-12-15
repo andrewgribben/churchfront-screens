@@ -994,12 +994,57 @@ struct Prop: Codable, Hashable, Identifiable {
     }
 }
 
+/// How a message looks on the audience screens: its text style, box and bar colour. Many messages share one, so a
+/// church styles its messages once in Design, and each message picks a style in Messages.
+struct MessageStyle: Codable, Hashable, Identifiable {
+    var id = UUID()
+    var name: String
+    var style = TextStyle()
+    var box = MessageStyle.bottom
+    var fill = RGBA(r: 0, g: 0, b: 0, a: 0.75)
+
+    static let bottom = Box(x: 0, y: 960, w: 1920, h: 120)
+    static let top = Box(x: 0, y: 0, w: 1920, h: 120)
+    static let fullScreen = Box(x: 0, y: 0, w: 1920, h: 1080)
+
+    /// Places a style can start from, with their names.
+    static let places: [(name: String, box: Box)] = [("Bottom", bottom), ("Top", top), ("Full screen", fullScreen)]
+
+    init(id: UUID = UUID(), name: String, style: TextStyle = TextStyle(), box: Box = MessageStyle.bottom,
+         fill: RGBA = RGBA(r: 0, g: 0, b: 0, a: 0.75)) {
+        self.id = id; self.name = name; self.style = style; self.box = box; self.fill = fill
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = MessageStyle(name: "Message style")
+        id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
+        name = (try? c.decode(String.self, forKey: .name)) ?? d.name
+        style = (try? c.decode(TextStyle.self, forKey: .style)) ?? d.style
+        box = (try? c.decode(Box.self, forKey: .box)) ?? d.box
+        fill = (try? c.decode(RGBA.self, forKey: .fill)) ?? d.fill
+    }
+
+    /// The same look, whatever the name.
+    func looksLike(_ m: MessageDef) -> Bool { style == m.style && box == m.box && fill == m.fill }
+
+    /// A name for a style made from older messages' own look, by where its box sits.
+    static func describe(_ box: Box) -> String {
+        if box.h >= 900 { return "Full-screen card" }
+        return box.y + box.h / 2 < 540 ? "Bar along the top" : "Bar along the bottom"
+    }
+}
+
 struct MessageDef: Codable, Hashable, Identifiable {
     var id = UUID()
     var name: String
     var template: String                 // "{Name}, please come to the kids check in"
+    /// The message's look: a style in `ShowConfig.messageStyles`. Nil (an older show) or one that is gone is settled
+    /// by `ShowConfig.settleMessageStyles`, which picks or makes a style from the fields below.
+    var styleID: UUID? = nil
+    /// The look as older copies stored it on each message. Kept in step with the message's style (so older copies
+    /// and anything reading these still draw it right), and read when the message has no style yet.
     var style = TextStyle()
-    var box = Box(x: 0, y: 960, w: 1920, h: 120)
+    var box = MessageStyle.bottom
     var fill = RGBA(r: 0, g: 0, b: 0, a: 0.75)
     /// Where it shows: the audience screens (the messages layer, as every message did before; nil reads as this),
     /// the stage screens (as the stage message), or both.
@@ -1550,6 +1595,7 @@ struct ShowConfig: Codable {
     var typeThemes: [String: UUID]? = nil    // each presentation type's theme, by `PresentationKind` raw value; nil until seeded
     var showProfile = ShowProfile()          // what Show mode leaves open, locks or hides
     var lowerThirds: [LowerThird] = []       // lower third designs, for a look's stream or side screens
+    var messageStyles: [MessageStyle] = []   // how messages look; each message picks one (`MessageDef.styleID`)
     var mediaCollections: [ItemCollection] = []  // named groups of media bin items
     var mediaFolders: [MediaFolder] = []          // folders on this Mac the media and audio browser shows in place
     var serviceTimes: [ServiceTime] = []          // when the church meets, for countdowns to the next service
@@ -1586,6 +1632,7 @@ struct ShowConfig: Codable {
         propCollections = c.decodeLossy([ItemCollection].self, forKey: .propCollections) ?? []
         canvases = c.decodeLossy([MediaCanvas].self, forKey: .canvases) ?? []
         lowerThirds = c.decodeLossy([LowerThird].self, forKey: .lowerThirds) ?? []
+        messageStyles = c.decodeLossy([MessageStyle].self, forKey: .messageStyles) ?? []
         mediaCollections = c.decodeLossy([ItemCollection].self, forKey: .mediaCollections) ?? []
         mediaFolders = c.decodeLossy([MediaFolder].self, forKey: .mediaFolders) ?? []
         serviceTimes = c.decodeLossy([ServiceTime].self, forKey: .serviceTimes) ?? []
@@ -1600,7 +1647,53 @@ struct ShowConfig: Codable {
         goLiveSchedule = (try? c.decode(GoLiveSchedule.self, forKey: .goLiveSchedule)) ?? GoLiveSchedule()
         if (try? c.decode(Bool.self, forKey: .videoInputLooks)) != true { Self.addVideoInput(to: &looks) }
         videoInputLooks = true
+        settleMessageStyles()
     }
+
+    /// Gives every message a style and keeps each message's own look fields in step with it. A show saved before
+    /// message styles has none: each distinct look among its messages becomes one style (identical looks share one),
+    /// so every message looks as it did. A message with no style, or one whose style is gone (a message imported
+    /// from another library, or saved by an older copy), joins a style that looks the same, or else gets a new one
+    /// made from its own fields, keeping the id it names so messages that shared it still share it. Runs on loading
+    /// and after every change to the show, and changes nothing when all is settled.
+    mutating func settleMessageStyles() {
+        var taken = Set(messageStyles.map(\.name))
+        for i in messages.indices {
+            let m = messages[i]
+            if let id = m.styleID, let s = messageStyles.first(where: { $0.id == id }) {
+                if !s.looksLike(m) { messages[i].style = s.style; messages[i].box = s.box; messages[i].fill = s.fill }
+                continue
+            }
+            if let same = messageStyles.first(where: { $0.looksLike(m) }) {
+                messages[i].styleID = same.id
+                continue
+            }
+            var name = MessageStyle.describe(m.box), n = 2
+            while taken.contains(name) { name = "\(MessageStyle.describe(m.box)) \(n)"; n += 1 }
+            taken.insert(name)
+            let s = MessageStyle(id: m.styleID ?? UUID(), name: name, style: m.style, box: m.box, fill: m.fill)
+            messageStyles.append(s)
+            messages[i].styleID = s.id
+        }
+    }
+
+    /// The style a message is drawn with: its own, or one made from its fields until it is settled.
+    func messageStyle(for m: MessageDef) -> MessageStyle {
+        m.styleID.flatMap { id in messageStyles.first { $0.id == id } }
+            ?? MessageStyle(id: m.styleID ?? m.id, name: MessageStyle.describe(m.box), style: m.style, box: m.box, fill: m.fill)
+    }
+
+    /// A message up on the audience screens, as the box drawn there.
+    func messageElement(_ m: MessageDef, text: String) -> SlideElement {
+        let s = messageStyle(for: m)
+        return SlideElement(text: text, box: s.box, style: s.style, fill: s.fill)
+    }
+
+    /// The messages that pick this style.
+    func messages(styled id: UUID) -> [MessageDef] { messages.filter { $0.styleID == id } }
+
+    /// The style a new message starts with: the first one, so a new message looks like the others.
+    var newMessageStyleID: UUID? { messageStyles.first?.id }
 
     /// An older show's looks: the video input layer wherever the media layer was, so a camera that played on the
     /// media layer still shows on the same screens from the new layer.

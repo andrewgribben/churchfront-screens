@@ -237,7 +237,10 @@ struct MessagesPage: View {
                 Text(m.template).font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
             }
             Spacer(minLength: 8)
-            Text(m.shows == .both ? "Audience and stage" : m.shows.title).font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(m.shows == .both ? "Audience and stage" : m.shows.title).font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle)
+                if m.shows.toAudience { Text(store.show.messageStyle(for: m).name).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).lineLimit(1) }
+            }
         }
         .contextMenu {
             Button("Duplicate") {
@@ -436,7 +439,7 @@ struct TimerInspector: View {
     }
 }
 
-/// The picked message's settings: name, text and blanks, where it shows, and its style and position.
+/// The picked message's settings: name, text and blanks, where it shows, and the style it picks.
 struct MessageInspector: View {
     var ui = UIState.shared
     var store = Store.shared
