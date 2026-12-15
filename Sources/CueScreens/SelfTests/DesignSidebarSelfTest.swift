@@ -17,7 +17,7 @@ extension BugfixSelfTest {
 
         // Every section the sidebar shows has a case and a title, and words find them.
         check("designFold.sections", DesignSection.allCases.map(\.title)
-              == ["Looks", "Themes", "Stage layouts", "Lower thirds", "Props", "Canvases", "Show"])
+              == ["Looks", "Themes", "Stage layouts", "Lower thirds", "Canvases", "Show"])
         check("designFold.named", DesignSection.named("themes") == .themes && DesignSection.named("Stage layouts") == .stage
               && DesignSection.named("lower third") == .lowerThirds && DesignSection.named("lowerThirds") == .lowerThirds
               && DesignSection.named("canvas") == .canvases && DesignSection.named("transitions") == .show
@@ -28,14 +28,17 @@ extension BugfixSelfTest {
         check("designFold.startsOpen", DesignSection.allCases.allSatisfy(DesignSection.isOpen))
         defaults.set("themes\nnot-a-section", forKey: key)
         check("designFold.lenient", DesignSection.folded == [.themes])
+        // Props left Design for their own Edit tab: a kept "props" fold is dropped like any unknown name.
+        defaults.set("props\nthemes", forKey: key)
+        check("designFold.noProps", DesignSection.folded == [.themes] && DesignSection.named("props") == nil)
 
         // Fold, open and flip, kept in the setting.
         defaults.removeObject(forKey: key)
         DesignSection.set(.themes, open: false)
-        DesignSection.set(.props, open: nil)
-        check("designFold.folds", !DesignSection.isOpen(.themes) && !DesignSection.isOpen(.props) && DesignSection.isOpen(.looks)
-              && defaults.string(forKey: key) == "props\nthemes")
-        DesignSection.set(.props, open: nil)
+        DesignSection.set(.canvases, open: nil)
+        check("designFold.folds", !DesignSection.isOpen(.themes) && !DesignSection.isOpen(.canvases) && DesignSection.isOpen(.looks)
+              && defaults.string(forKey: key) == "canvases\nthemes")
+        DesignSection.set(.canvases, open: nil)
         DesignSection.set(.themes, open: true)
         check("designFold.opens", DesignSection.allCases.allSatisfy(DesignSection.isOpen) && defaults.string(forKey: key) == "")
 

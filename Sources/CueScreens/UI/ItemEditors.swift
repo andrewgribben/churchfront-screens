@@ -1,8 +1,7 @@
 import SwiftUI
 
-// Where timers, messages and props are made and changed. Each has one home: timers and messages in Edit mode's
-// Timers and messages workspace (the tools column, on a timer or message), props in Edit mode's Design area beside
-// lower thirds, since a prop is drawn on the same canvas. Show mode's operator panel runs them all.
+// Where timers, messages and props are made and changed. Each has one home, its own Edit tab: the list in the middle,
+// the picked one's editor in the right column (a prop's canvas opens in the middle). Show mode's operator panel runs them.
 
 /// Above an editor in the tools column: back to the list, and Delete (asked first).
 struct ItemEditBar: View {
@@ -132,37 +131,11 @@ struct MessageEditor: View {
 
 // MARK: - Props
 
-/// A prop's name, how long it stays up, and its canvas: Design's editor for a prop.
-struct PropEditor: View {
-    @Binding var prop: Prop
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) {
-                    TextField("Name", text: $prop.name).textFieldStyle(.roundedBorder).frame(maxWidth: 300).accessibilityLabel("Prop name")
-                    Toggle("Clears itself after", isOn: Binding(get: { prop.autoClear != nil }, set: { prop.autoClear = $0 ? 15 : nil }))
-                        .toggleStyle(.checkbox)
-                    if prop.autoClear != nil {
-                        TextField("", value: Binding(get: { prop.autoClear ?? 15 }, set: { prop.autoClear = max(1, $0) }), format: .number)
-                            .textFieldStyle(.roundedBorder).frame(width: 50).accessibilityLabel("Seconds")
-                        Text("seconds").foregroundStyle(Signal.inkMuted)
-                    }
-                    Spacer(minLength: 0)
-                }
-                PropCanvasEditor(prop: $prop)
-            }
-            .padding(18)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-}
-
-/// A prop on the same canvas as slides: drag, size, snap, and fill boxes with media,
-/// another screen's output or the live slide, for multiviews.
+/// A prop's canvas in the middle of Edit's Props tab: drag, size, snap, and fill boxes with media, another screen's
+/// output or the live slide, for multiviews. The object picked here is inspected in the right column.
 struct PropCanvasEditor: View {
     @Binding var prop: Prop
-    @State private var selection: Set<UUID> = []
+    @Binding var selection: Set<UUID>
     @State private var snapping = true
     var store = Store.shared
 
@@ -176,17 +149,9 @@ struct PropCanvasEditor: View {
                           undo: {}, redo: {}, previewBuild: nil)
             SlideCanvasEditor(slide: slide, theme: store.defaultTheme, selection: $selection, snapping: snapping)
                 .background(Color.black).clipShape(RoundedRectangle(cornerRadius: 6))
-                .frame(maxWidth: 760)
-            ObjectList(slide: slide, selection: $selection).frame(maxWidth: 760, alignment: .leading)
-            if selection.count == 1, let i = prop.elements.firstIndex(where: { selection.contains($0.id) }) {
-                let id = prop.elements[i].id
-                ObjectInspector(element: $prop.elements[i], theme: store.defaultTheme,
-                                onDelete: { prop.elements.removeAll { $0.id == id }; selection = [] },
-                                onEditMedia: {}, previewBuild: {})
-                    .frame(maxWidth: 760, alignment: .leading)
-            }
+                .frame(maxWidth: 900)
+            ObjectList(slide: slide, selection: $selection).frame(maxWidth: 900, alignment: .leading)
         }
         .onChange(of: prop.id) { _, _ in selection = [] }
     }
 }
-

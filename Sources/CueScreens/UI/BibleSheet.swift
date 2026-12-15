@@ -3,7 +3,9 @@ import UniformTypeIdentifiers
 
 /// The Bible: pick a version (or up to four side by side), type a reference, see the verses as they will
 /// split onto slides, make slides. Versions are downloaded, imported and removed under Versions.
+/// `embedded`: the same view as a tab of Show's lower panel, where Return puts the verses on screen.
 struct BibleSheet: View {
+    var embedded = false
     @Environment(\.dismiss) private var dismiss
     @State private var reference = ""
     @State private var verseNumbers = false
@@ -25,17 +27,25 @@ struct BibleSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Bible").font(Signal.heading)
-                Spacer()
-                Button("Versions…") { showVersions = true }
-                    .help("Download, import or remove Bible versions")
+        VStack(alignment: .leading, spacing: embedded ? 10 : 14) {
+            if embedded {
+                HStack(alignment: .center, spacing: 10) {
+                    versionRow
+                    Button("Versions…") { showVersions = true }
+                        .help("Download, import or remove Bible versions")
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Bible").font(Signal.heading)
+                    Spacer()
+                    Button("Versions…") { showVersions = true }
+                        .help("Download, import or remove Bible versions")
+                }
+                versionRow
             }
-            versionRow
             TextField("John 3:16, Psalm 23, 1 Cor 13:4-7; Matthew 11:28-30", text: $reference)
-                .textFieldStyle(.roundedBorder).font(Signal.sans(16)).focused($focused)
-                .onSubmit { make(addToService: false, show: false) }
+                .textFieldStyle(.roundedBorder).font(Signal.sans(embedded ? 14 : 16)).focused($focused)
+                .onSubmit { make(addToService: false, show: embedded) }
             HStack(spacing: 16) {
                 Toggle("Verse numbers", isOn: $verseNumbers).toggleStyle(.checkbox)
                 HStack(spacing: 6) {
@@ -46,20 +56,32 @@ struct BibleSheet: View {
             }
             .font(Signal.bodySm)
 
-            preview.frame(minHeight: 260, maxHeight: 380)
+            if embedded {
+                preview.frame(maxHeight: .infinity)
+            } else {
+                preview.frame(minHeight: 260, maxHeight: 380)
+            }
 
             if let note { Text(note).font(Signal.bodySm).foregroundStyle(Signal.inkMuted) }
             HStack(spacing: 10) {
-                Button("Close") { dismiss() }
+                if !embedded { Button("Close") { dismiss() } }
                 Spacer()
-                Button("Show now") { make(addToService: false, show: true) }.disabled(!ok)
-                Button("Add to service") { make(addToService: true, show: false) }.disabled(!ok)
-                Button("Make slides") { make(addToService: false, show: false) }.keyboardShortcut(.defaultAction).buttonStyle(.signalPrimary).disabled(!ok)
+                if embedded {
+                    Button("Make slides") { make(addToService: false, show: false) }.disabled(!ok)
+                    Button("Add to service") { make(addToService: true, show: false) }.disabled(!ok)
+                    Button("Show now") { make(addToService: false, show: true) }.buttonStyle(.signalPrimary).disabled(!ok)
+                        .help("Make the slides and put the first on screen, in the scripture theme")
+                } else {
+                    Button("Show now") { make(addToService: false, show: true) }.disabled(!ok)
+                    Button("Add to service") { make(addToService: true, show: false) }.disabled(!ok)
+                    Button("Make slides") { make(addToService: false, show: false) }.keyboardShortcut(.defaultAction).buttonStyle(.signalPrimary).disabled(!ok)
+                }
             }
         }
-        .padding(20)
-        .frame(width: 720)
-        .onAppear { focused = true; versionNames = versionNames.filter { library.bible($0) != nil }; if versionNames.isEmpty { versionNames = ["KJV"] } }
+        .padding(embedded ? 14 : 20)
+        .frame(width: embedded ? nil : 720)
+        .frame(maxWidth: embedded ? .infinity : nil, maxHeight: embedded ? .infinity : nil, alignment: .topLeading)
+        .onAppear { if !embedded { focused = true }; versionNames = versionNames.filter { library.bible($0) != nil }; if versionNames.isEmpty { versionNames = ["KJV"] } }
         .sheet(isPresented: $showVersions) { BibleVersionsSheet() }
     }
 
@@ -171,7 +193,7 @@ struct BibleSheet: View {
         if show { Live.shared.perform(.triggerSlide(presentation: saved.id, index: 0)) }
         UIState.shared.presentationID = saved.id
         note = "\(saved.name): \(saved.groups.reduce(0) { $0 + $1.slides.count }) slides" + (addToService ? ", added to \(store.currentPlaylist?.name ?? "the service")" : "") + (show ? ", on screen" : "") + "."
-        if !show { dismiss() }
+        if !show && !embedded { dismiss() }
     }
 }
 

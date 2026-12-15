@@ -183,9 +183,19 @@ enum MacKeysSelfTest {
         let wasShow = ui.showMode
         ui.showMode = false
         KeyMap.perform(.timers)
-        check("keymap.do.timersInEdit", ui.editTab == .tools && ui.tool == .timers)
+        check("keymap.do.timersInEdit", ui.editTab == .timers)
         KeyMap.perform(.messages)
-        check("keymap.do.messagesInEdit", ui.editTab == .tools && ui.tool == .messages)
+        check("keymap.do.messagesInEdit", ui.editTab == .messages)
+        KeyMap.perform(.props)
+        check("keymap.do.propsInEdit", ui.editTab == .props)
+        KeyMap.perform(.stage)
+        check("keymap.do.stageInEdit", ui.editTab == .messages && ui.messageFilter == .stage)
+        // Keys follow a tab's name, not its place: a new order changes nothing they do.
+        let wasOrder = ui.editTabOrder
+        ui.editTabOrder = UIState.EditTab.allCases.reversed()
+        KeyMap.perform(.timers)
+        check("keymap.do.followsName", ui.editTab == .timers)
+        ui.editTabOrder = wasOrder
         ui.showMode = true
         KeyMap.perform(.props)
         check("keymap.do.propsInShow", ui.showMode && ui.showTab == .props)

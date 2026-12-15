@@ -1001,6 +1001,10 @@ struct MessageDef: Codable, Hashable, Identifiable {
     var style = TextStyle()
     var box = Box(x: 0, y: 960, w: 1920, h: 120)
     var fill = RGBA(r: 0, g: 0, b: 0, a: 0.75)
+    /// Where it shows: the audience screens (the messages layer, as every message did before; nil reads as this),
+    /// the stage screens (as the stage message), or both.
+    var destination: MessageDestination? = nil
+    var shows: MessageDestination { destination ?? .audience }
 
     /// The {tokens} in the template, in order, once each. A field can start filled in:
     /// {Message=Owner of a } puts "Owner of a " in the box for the operator to finish.
@@ -1042,6 +1046,29 @@ struct MessageDef: Codable, Hashable, Identifiable {
         }
         for (k, v) in values { s = s.replacingOccurrences(of: "{\(k)}", with: v) }
         return s
+    }
+}
+
+/// Where a message goes up: the audience screens' messages layer, the stage screens (as the stage message), or both.
+enum MessageDestination: String, Codable, CaseIterable, Identifiable {
+    case audience, stage, both
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .audience: "Audience"
+        case .stage: "Stage"
+        case .both: "Both"
+        }
+    }
+    var toAudience: Bool { self != .stage }
+    var toStage: Bool { self != .audience }
+    static func named(_ s: String) -> MessageDestination? {
+        switch s.lowercased().trimmingCharacters(in: .whitespaces) {
+        case "audience", "front", "screens", "audience screens": .audience
+        case "stage", "stage screens", "band": .stage
+        case "both", "all", "audience and stage": .both
+        default: nil
+        }
     }
 }
 

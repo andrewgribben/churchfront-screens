@@ -4,7 +4,10 @@ import Foundation
 /// live tool: the same switches as the View and Screens menus and the top bar's buttons, so everything an operator
 /// can show, hide or open from a menu can be driven without the mouse.
 ///
-///     view monitors|service|playlists|media|audio|mixer [on|off|toggle]   (no state toggles, as the menu does)
+///     view monitors|service|playlists|media|audio|bibles|youtube|panel|mixer [on|off|toggle]
+///                                              (no state toggles, as the menu does; panel is Show's lower panel on
+///                                              its last tab, the others open it on theirs)
+///     view panel tabs <names in order> | view panel reset tabs   (the order of the lower panel's tabs)
 ///     view design <section> [open|fold|toggle] (a Design sidebar section: looks, themes, stage layouts, ...)
 ///     customize show [done]                    (View > Customize Show Mode, and Done)
 ///     screens identify | screens reopen        (Screens > Identify Displays, Reopen Output Windows)
@@ -13,7 +16,7 @@ import Foundation
 enum ViewCommands {
     /// The parts `view` shows and hides.
     enum Part: String, CaseIterable {
-        case monitors, service, playlists, media, audio, mixer
+        case monitors, service, playlists, media, audio, bibles, youtube, panel, mixer
 
         /// The part a word names, with the menu's own words too ("program and next", "media browser").
         static func named(_ w: String) -> Part? {
@@ -23,6 +26,9 @@ enum ViewCommands {
             case "playlists", "playlist", "playlists bin", "playlist bin": .playlists
             case "media", "media browser": .media
             case "audio", "audio browser": .audio
+            case "bibles", "bible", "bible tab", "scripture": .bibles
+            case "youtube", "you tube", "youtube tab", "metube": .youtube
+            case "panel", "lower panel", "bottom panel", "browser", "browsers": .panel
             case "mixer", "mix", "the mixer": .mixer
             default: nil
             }
@@ -40,6 +46,9 @@ enum ViewCommands {
         case .playlists: return ui.playlistBinOpen
         case .media: return !ui.browserOff && ui.bottom == .media
         case .audio: return !ui.browserOff && ui.bottom == .audio
+        case .bibles: return !ui.browserOff && ui.bottom == .bibles
+        case .youtube: return !ui.browserOff && ui.bottom == .youtube
+        case .panel: return !ui.browserOff
         case .mixer: return UserDefaults.standard.bool(forKey: mixerKey)
         }
     }
@@ -53,8 +62,9 @@ enum ViewCommands {
         case .monitors: ui.monitorsOff = !want
         case .service: ui.serviceOff = !want
         case .playlists: ui.playlistBinOpen = want
-        case .media, .audio:
-            let b: UIState.Bottom = p == .media ? .media : .audio
+        case .panel: ui.browserOff = !want
+        case .media, .audio, .bibles, .youtube:
+            let b: UIState.Bottom = p == .media ? .media : p == .audio ? .audio : p == .bibles ? .bibles : .youtube
             if want { ui.bottom = b; ui.browserOff = false } else if ui.bottom == b { ui.browserOff = true }
         case .mixer: UserDefaults.standard.set(want, forKey: mixerKey)
         }
@@ -65,6 +75,11 @@ enum ViewCommands {
         var d: [String: Any] = [:]
         for p in Part.allCases { d[p.rawValue] = isOn(p) }
         d["customizing_show"] = UIState.shared.customizingShow
+        d["panel_tab"] = UIState.shared.bottom.rawValue.lowercased()
+        d["panel_tabs"] = UIState.shared.lowerTabOrder.map { $0.rawValue.lowercased() }
+        d["edit_tab"] = UIState.shared.editTab.rawValue.lowercased()
+        d["edit_tabs"] = UIState.shared.editTabOrder.map { $0.rawValue.lowercased() }
+        d["show_tabs"] = UIState.shared.showTabOrder.map { $0.rawValue.lowercased() }
         d["design_folded"] = DesignSection.allCases.filter { !DesignSection.isOpen($0) }.map(\.rawValue)
         return d
     }
@@ -86,6 +101,7 @@ enum ViewCommands {
         case customize(Bool)            // true starts, false is Done
         case identify, reopen
         case key(KeyMap.Command)
+        case panelTabs([UIState.Bottom])   // the lower panel's tab order
     }
 
     /// The op a line names. nil: the line isn't one of these (the parser goes on); .some(nil): it is, but the rest
@@ -96,6 +112,16 @@ enum ViewCommands {
         case "view":
             if lower.hasPrefix("customize") || lower.hasPrefix("customise") {
                 return resolve(head: "customize", rest: String(lower.dropFirst("customize".count)).trimmingCharacters(in: .whitespaces))
+            }
+            // view panel tabs <names in order> | view panel reset tabs: the order of Show's lower panel tabs.
+            for p in ["panel ", "lower panel "] where lower.hasPrefix(p) {
+                let more = String(lower.dropFirst(p.count)).trimmingCharacters(in: .whitespaces)
+                if ["reset tabs", "reset tab order", "tabs reset"].contains(more) { return .some(.panelTabs(UIState.Bottom.showSet)) }
+                if more.hasPrefix("tabs ") {
+                    let picked = String(more.dropFirst(5)).split(whereSeparator: { $0 == "," || $0 == ";" })
+                        .compactMap { UIState.Bottom.named(String($0)) }
+                    return .some(picked.isEmpty ? nil : .panelTabs(UIState.Bottom.ordered(picked)))
+                }
             }
             // The part is every word but a last on/off/toggle, so two-word names ("media browser") work.
             var name = lower, s: Bool? = nil
@@ -144,6 +170,7 @@ enum ViewCommands {
         case .identify: OutputWindows.shared.identify()
         case .reopen: OutputWindows.shared.sync(force: true)
         case .key(let c): KeyMap.perform(c)
+        case .panelTabs(let order): ui.lowerTabOrder = order
         }
     }
 

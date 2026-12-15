@@ -51,13 +51,30 @@ enum MeTube {
         return ["queue", "pending", "done"].flatMap { k in (h[k] as? [[String: Any]] ?? []).map { ($0, k == "done") } }
     }
 
+    /// What fetch sends for words that aren't a link: yt-dlp's search address for the first YouTube match
+    /// (MeTube hands whatever it is given to yt-dlp, which reads "ytsearch1:" as a search). Nil for a link.
+    static func searchTerm(_ typed: String) -> String? {
+        let t = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty || t.contains("://") || t.hasPrefix("www.") { return nil }
+        return "ytsearch1:" + t
+    }
+
+    /// How far a download has got, for the lower panel's YouTube tab: the title once MeTube knows it, a status
+    /// word and a share done (0...1) when MeTube reports one.
+    struct Progress { var title: String?; var status: String; var fraction: Double? }
+
     /// Sends the link, waits for MeTube to finish, and brings the files into the library's Media folder and
-    /// the media bin. A link to a playlist brings every video in it.
-    static func fetch(_ link: String) async throws -> [MediaRef] {
-        let link = link.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let u = URL(string: link), ["http", "https"].contains(u.scheme), u.host != nil else {
-            throw Problem(message: "That isn't a web link: \(link)")
+    /// the media bin. A link to a playlist brings every video in it. With `search`, words that aren't a link
+    /// get the first YouTube match. `progress` hears each poll.
+    static func fetch(_ link: String, search: Bool = false, progress: ((Progress) -> Void)? = nil) async throws -> [MediaRef] {
+        var link = link.trimmingCharacters(in: .whitespacesAndNewlines)
+        if search, let term = searchTerm(link) { link = term }
+        else {
+            guard let u = URL(string: link), ["http", "https"].contains(u.scheme), u.host != nil else {
+                throw Problem(message: "That isn't a web link: \(link)")
+            }
         }
+        progress?(Progress(title: nil, status: "Sending to MeTube", fraction: nil))
         // shortcut: this call's downloads are the ones that weren't listed before it, so someone else adding to
         // the same MeTube in the same second gets brought in too; match on an id if MeTube ever returns one from add.
         let before = Set(try await history().compactMap { $0.row["timestamp"] as? Int })
@@ -70,6 +87,12 @@ enum MeTube {
         repeat {
             mine = try await history().filter { r in (r.row["timestamp"] as? Int).map { !before.contains($0) } ?? false }
             if mine.isEmpty { throw Problem(message: "MeTube didn't start a download. \(reply["msg"] as? String ?? "")") }
+            if let progress {
+                let shares = mine.map { r in r.done ? 100 : (r.row["percent"] as? Double ?? 0) }
+                let title = mine.compactMap { $0.row["title"] as? String }.first
+                let word = mine.allSatisfy(\.done) ? "Bringing into the media bin" : (mine.first { !$0.done }?.row["status"] as? String).map { $0 == "pending" ? "Waiting" : "Downloading" } ?? "Downloading"
+                progress(Progress(title: title, status: word, fraction: shares.reduce(0, +) / Double(shares.count) / 100))
+            }
             if mine.allSatisfy(\.done) { break }
             guard Date() < deadline else { throw Problem(message: "MeTube is still downloading. Bring the file in from MeTube when it finishes.") }
             try await Task.sleep(nanoseconds: 2_000_000_000)

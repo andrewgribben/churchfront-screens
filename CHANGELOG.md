@@ -5,7 +5,37 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 
 ## Unreleased
 
+### Changed
+- Edit mode is laid out as tabs: Slides, Design, Macros, Timers, Messages and Props. They have their own look,
+  can be dragged into the operator's order (kept between launches; Reset tab order on the right-click menu), and keys
+  and commands find a tab by its name, so a new order never changes what a key does. Macros, Timers, Messages and
+  Props have no service sidebar and no slides: the list in the middle, its settings on the right. Slides keeps the
+  sidebar, the slide grid and the inspector, without the media and audio browser or the Program and Next monitors.
+  Design keeps its whole-window layout. Edit's right column holds only the inspector.
+- Edit's tab bar has an On air line (what is up now; a click opens it in Slides) and a Changes today button whose
+  popover lists every change with Undo, Claude's marked.
+- Props are made and drawn in Edit's Props tab: the list in the middle, Open in editor swaps it for the canvas, and
+  the right column has the prop's settings or the picked object's. Design no longer has a Props section, and its
+  links to a prop open the Props tab.
+- Each message shows on the audience screens, the stage screens (as the stage message) or both. Old messages stay
+  on the audience screens. Hide message takes down what a message put on stage, never a typed stage message.
+  Edit's Messages tab can list just one kind; edit stage opens it on the stage messages.
+- Show's Messages tab has one Stage card: the stage layout in its header (a menu per stage screen when there are
+  several), then the stage message and its quick phrases. The Stage tab's words (show stage, Stage key) open it.
+- Show's tabs can be dragged into the operator's order too (show tabs <names>, show reset tabs).
+- Show's lower panel is opened and closed by one top-bar button, on the tab it had last. Media, Audio, Bibles and
+  YouTube are tabs inside it, which can be dragged into order (view panel tabs, view panel reset tabs); the panel
+  remembers its tab and whether it is open. The media and audio keys, menu items and commands open it on their tab.
+- The slide inspector has Background: Choose… (a picker over the media bin, or a file from this Mac) and Run a
+  macro. Dragging a picture or video from Finder or the bin onto a slide still sets its background.
+
 ### Added
+- Show's lower panel has a Bibles tab (the Bible sheet in the panel: versions side by side, Return puts the passage
+  on screen in the scripture theme) and a YouTube tab (a link, or words for the top match, sent to the church's
+  MeTube server, with progress; finished videos land in the media bin, ready to play). Both reuse the existing
+  Bible and MeTube features. Fork-only.
+- edit tabs <names> and edit reset tabs; view bibles|youtube|panel; get_now's view reports the Edit and Show tab
+  orders, the lower panel's tab and its order.
 - Text commands for the operator window's switches, so remotes and the connector's live tool reach what the View and
   Screens menus do: view monitors|service|playlists|media|audio|mixer [on|off|toggle] (no state flips it, as the menu
   does), customize show [done], screens identify and screens reopen (also identify displays, reopen output windows),

@@ -57,11 +57,10 @@ extension BugfixSelfTest {
             check("layout.edit.sameRight", near(edit.right, show.right))
             check("layout.edit.sameTop", near(edit.top, show.top))
         } else { check("layout.split.edit", false) }
-        for tab in [UIState.EditTab.macros, .tools] {
+        // Macros, Timers, Messages and Props have no service column and no split view: their list and inspector.
+        for tab in [UIState.EditTab.macros, .timers, .messages, .props] {
             ui.editTab = tab; await settled()
-            let m = measure()
-            check("layout.edit.\(tab.rawValue.lowercased().prefix(6)).sameColumns",
-                  m.map { near($0.left, show.left) && near($0.right, show.right) && near($0.top, show.top) } ?? false)
+            check("layout.edit.\(tab.rawValue.lowercased()).noServiceColumn", MainView.componentTab(ui))
         }
 
         // Design draws its own columns at the widths the split view had.

@@ -1,38 +1,19 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The bottom dock is the media and audio browser. The service order has its own strip
+/// The bottom dock is the media and audio browser, with the Bible and YouTube downloads beside them in Show mode. The service order has its own strip
 /// above it (ServiceStrip). Media and Audio each have a sidebar of where things are (the bin,
 /// live inputs, collections, folders on this Mac) beside what's there.
 struct MediaBrowser: View {
     @Bindable var ui = UIState.shared
     var body: some View {
-        switch ui.bottom {
+        switch ui.dockShows {
         case .media: MediaPane()
         case .audio: AudioBin()
         case .macros: MacroDrawer()
         case .clock: ClockDrawer()
-        }
-    }
-}
-
-/// The Media and Audio switch at the left of each pane's top bar.
-struct BrowserModeSwitch: View {
-    @Bindable var ui = UIState.shared
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(UIState.Bottom.visible, id: \.self) { b in
-                let on = ui.bottom == b
-                Button { ui.bottom = b } label: {
-                    Text(b.rawValue).font(Signal.sans(12, on ? .semibold : .regular))
-                        .foregroundStyle(on ? Signal.ink : Signal.inkMuted)
-                        .padding(.horizontal, 10).frame(height: 24)
-                        .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(on ? Signal.surfaceRaised : .clear))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Browse \(b.rawValue.lowercased())")
-            }
+        case .bibles: BiblePane()
+        case .youtube: YouTubePane()
         }
     }
 }
