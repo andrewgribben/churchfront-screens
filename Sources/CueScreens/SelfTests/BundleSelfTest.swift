@@ -145,7 +145,8 @@ enum BundleSelfTest {
             check("inherited Song theme in the file", payload.themes.contains { $0.id == songTheme.id } && payload.inheritedThemes[fresh.id.uuidString] == songTheme.id)
             check("dependency playlist in the file", payload.playlists.map(\.name).sorted() == ["Kids Test", "Sunday Test"])
             check("both macros in the file (cycle walked once)", payload.macros.map(\.name).sorted() == ["Inner", "Walk In"])
-            check("timer and message in the file", payload.timers.map(\.id) == [timerID] && payload.messages.map(\.id) == [message.id])
+            check("action timer, scoped timer and message in the file",
+                  Set(payload.timers.map(\.id)) == [timerID, scopedTimer.id] && payload.messages.map(\.id) == [message.id])
             check("file is version 2", (json["version"] as? Int) == 2)
             try? fm.removeItem(at: tmp)
         } else { check("bundle readable", false) }
