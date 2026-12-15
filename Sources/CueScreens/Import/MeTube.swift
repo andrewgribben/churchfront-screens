@@ -8,7 +8,12 @@ import Foundation
 /// download address. The church is responsible for having the right to use what it downloads.
 @MainActor
 enum MeTube {
-    struct Problem: LocalizedError { var message: String; var errorDescription: String? { message } }
+    struct Problem: LocalizedError {
+        var message: String
+        /// MeTube no longer has the file (it answered 404 for it), so the link can be downloaded again.
+        var fileGone = false
+        var errorDescription: String? { message }
+    }
 
     /// Kept in this Mac's settings, not the library, so only the operator sets where links are sent.
     static let addressKey = "metubeAddress"
@@ -115,7 +120,8 @@ enum MeTube {
         if let vid, let row = listed.first(where: { $0.done && $0.row["id"] as? String == vid && isVideoFile($0.row) }) {
             progress?(Progress(title: row.row["title"] as? String, status: "Bringing in", fraction: 1))
             // MeTube may still list a download whose file was deleted on the server; then it is downloaded again.
-            if let v = try? await bringIn(row.row, link: link) { return [v] }
+            // Any other failure (this Mac couldn't save the file) is reported, not answered with a fresh download.
+            do { return [try await bringIn(row.row, link: link)] } catch let p as Problem where p.fileGone {}
         }
         // shortcut: this call's downloads are the ones that weren't listed before it, so someone else adding to
         // the same MeTube in the same second gets brought in too; match on an id if MeTube ever returns one from add.
@@ -123,27 +129,45 @@ enum MeTube {
         // H.264 in an mp4 ("ios" in MeTube's format list) plays everywhere this app sends video.
         var body: [String: Any] = ["url": link, "download_type": "video", "format": "ios", "quality": "best"]
         var reply = try await request("add", post: body)
+        var retried = false
         if reply["status"] as? String == "error", isArchived(reply["msg"] as? String ?? "") {
             progress?(Progress(title: nil, status: "Downloading again", fraction: nil))
             body["ytdl_options_presets"] = [redownloadPreset]
+            retried = true
             do { reply = try await request("add", post: body) } catch let p as Problem where p.message.contains("preset") {
                 throw Problem(message: "MeTube needs a \"\(redownloadPreset)\" preset to download this again.")
             }
         }
-        if reply["status"] as? String == "error" { throw Problem(message: "MeTube: \(reply["msg"] as? String ?? "couldn't add the link.")") }
+        if reply["status"] as? String == "error" { throw Problem(message: "MeTube: \(said(reply) ?? "couldn't add the link.")") }
 
         var mine: [(row: [String: Any], done: Bool)] = []
+        var seen: [Int: String] = [:]                      // this call's downloads by timestamp, with their titles
+        var emptyPolls = 0
         let deadline = Date().addingTimeInterval(540)      // under the connector's ten minute limit for one call
         repeat {
-            mine = try await history().filter { r in (r.row["timestamp"] as? Int).map { !before.contains($0) } ?? false }
-            if mine.isEmpty { throw Problem(message: "MeTube didn't start a download. \(reply["msg"] as? String ?? "")") }
-            if let progress {
-                let shares = mine.map { r in r.done ? 100 : (r.row["percent"] as? Double ?? 0) }
-                let title = mine.compactMap { $0.row["title"] as? String }.first
-                let word = mine.allSatisfy(\.done) ? "Bringing in" : (mine.first { !$0.done }?.row["status"] as? String).map { $0 == "pending" ? "Waiting" : "Downloading" } ?? "Downloading"
-                progress(Progress(title: title, status: word, fraction: shares.reduce(0, +) / Double(shares.count) / 100))
+            let now = try await history()
+            mine = ours(now, before: before.subtracting(seen.keys), videoID: vid)
+            for r in mine { if let t = r.row["timestamp"] as? Int { seen[t] = r.row["title"] as? String ?? seen[t] ?? link } }
+            if mine.isEmpty {
+                // MeTube took the link but lists nothing new for it. A finished download of the same video that it
+                // already had (listed under its old time) is brought in; otherwise a few polls go by before giving up.
+                if let vid, let row = now.first(where: { $0.done && $0.row["id"] as? String == vid && isVideoFile($0.row) }) {
+                    mine = [row]; break
+                }
+                emptyPolls += 1
+                if emptyPolls >= 4 || !seen.isEmpty {
+                    throw Problem(message: notStarted(reply: reply, retried: retried, dropped: Array(seen.values)))
+                }
+            } else {
+                emptyPolls = 0
+                if let progress {
+                    let shares = mine.map { r in r.done ? 100 : (r.row["percent"] as? Double ?? 0) }
+                    let title = mine.compactMap { $0.row["title"] as? String }.first
+                    let word = mine.allSatisfy(\.done) ? "Bringing in" : (mine.first { !$0.done }?.row["status"] as? String).map { $0 == "pending" ? "Waiting" : "Downloading" } ?? "Downloading"
+                    progress(Progress(title: title, status: word, fraction: shares.reduce(0, +) / Double(shares.count) / 100))
+                }
+                if mine.allSatisfy(\.done) { break }
             }
-            if mine.allSatisfy(\.done) { break }
             guard Date() < deadline else { throw Problem(message: "MeTube is still downloading. Add the link again when it finishes.") }
             try await Task.sleep(nanoseconds: 2_000_000_000)
         } while true
@@ -158,6 +182,33 @@ enum MeTube {
         }
         if videos.isEmpty { throw Problem(message: problems.isEmpty ? "MeTube finished with no file." : problems.joined(separator: "\n")) }
         return videos
+    }
+
+    /// MeTube's message in an answer, when it gave one with words in it.
+    static func said(_ reply: [String: Any]) -> String? {
+        (reply["msg"] as? String).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// The history rows that belong to this call: those listed since it began (MeTube gives each download the
+    /// time it was added), and a download of the same video still under way that someone else started
+    /// (MeTube answers "Already in queue" and lists it under its own, older time).
+    static func ours(_ listed: [(row: [String: Any], done: Bool)], before: Set<Int>, videoID: String?) -> [(row: [String: Any], done: Bool)] {
+        listed.filter { r in
+            if let t = r.row["timestamp"] as? Int, !before.contains(t) { return true }
+            return !r.done && videoID != nil && r.row["id"] as? String == videoID
+        }
+    }
+
+    /// Why nothing came back after MeTube took the link, in a full sentence: what MeTube said, or what was seen.
+    static func notStarted(reply: [String: Any], retried: Bool, dropped: [String]) -> String {
+        if !dropped.isEmpty {
+            return "MeTube stopped listing the download of \(dropped.sorted().joined(separator: ", ")) before it finished. "
+                + "It may have been removed in MeTube; add the link again."
+        }
+        var text = "MeTube took the link but didn't start a download"
+        if let msg = said(reply) { text += ". It said: \(msg)" }
+        else if retried { text += ", even when asked again with the \"\(redownloadPreset)\" preset after its download archive turned the link down" }
+        return text + (text.hasSuffix(".") ? "" : ".")
     }
 
     /// A finished history row whose file is a video this app plays (MeTube may also hold an audio download of
@@ -178,16 +229,30 @@ enum MeTube {
         guard let enc = file.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
               let from = URL(string: "download/" + enc, relativeTo: base) else { throw Problem(message: "\(title): bad file name") }
         let (tmp, resp) = try await URLSession.shared.download(from: from)
-        guard (resp as? HTTPURLResponse)?.statusCode == 200 else {
-            throw Problem(message: "\(title): MeTube answered \((resp as? HTTPURLResponse)?.statusCode ?? 0) for the file")
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 200 else {
+            try? FileManager.default.removeItem(at: tmp)
+            throw Problem(message: "\(title): MeTube answered \(code) for the file", fileGone: code == 404)
         }
         try FileManager.default.createDirectory(at: store.youTubeDir, withIntermediateDirectories: true)
-        _ = try FileManager.default.replaceItemAt(to, withItemAt: tmp)
+        try place(tmp, at: to)
         ref.loop = false                        // plays once and holds its last frame
         let pageLink = (row["url"] as? String).flatMap { $0.contains("://") ? $0 : nil } ?? (link.contains("://") ? link : "")
         let v = record(YouTubeVideo(videoID: videoID(pageLink) ?? (row["id"] as? String) ?? "", title: title, link: pageLink, media: ref))
         await YouTubeThumbs.shared.load(v)
         return v
+    }
+
+    /// Puts a downloaded file at `to`, replacing one already there. URLSession leaves a download in the system's
+    /// temporary folder, which is often on another disk than the library, and replaceItemAt can't cross disks (it
+    /// fails with "couldn't be saved in the folder"). So the file is moved first, which copies across disks, into
+    /// the destination's own folder under a hidden name, and replaced from there.
+    static func place(_ tmp: URL, at to: URL) throws {
+        let fm = FileManager.default
+        let staged = to.deletingLastPathComponent().appendingPathComponent(".download-\(UUID().uuidString).\(to.pathExtension)")
+        defer { try? fm.removeItem(at: tmp); try? fm.removeItem(at: staged) }
+        try fm.moveItem(at: tmp, to: staged)
+        if fm.fileExists(atPath: to.path) { _ = try fm.replaceItemAt(to, withItemAt: staged) } else { try fm.moveItem(at: staged, to: to) }
     }
 
     /// Adds a video to the YouTube tab, newest first, or refreshes the one with the same id or file (keeping

@@ -7,7 +7,9 @@
 Answers the requests the app makes (add, history, version, download/<file>) in MeTube's JSON shapes. A download
 is listed as queued on the first history request after it is added and as done from the second. A link with
 "refuse" in it is turned down by add; one with "fail" finishes with an error; one with "escape" finishes with a
-file name that points outside the download folder. The "video" is a few placeholder bytes.
+file name that points outside the download folder. One with "fullwidth" has a title with fullwidth bars (as
+yt-dlp writes a title's "|" in a file name) inside a channel folder. One with "silent" is taken ("ok") but never
+listed. The "video" is a few placeholder bytes.
 
 Like a MeTube whose yt-dlp options set a download_archive: the YouTube ids archivedVid and nopresetVid are in the
 archive, so add answers with MeTube's "Already recorded in the download archive" message unless the request
@@ -17,7 +19,7 @@ GET /adds says how many adds were accepted, so a test can check that a known vid
 """
 import json, time
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from urllib.parse import urlparse, parse_qs, quote
+from urllib.parse import urlparse, parse_qs, unquote
 
 ARCHIVE = {"archivedVid", "nopresetVid"}
 ADDS = [0]
@@ -38,6 +40,7 @@ class H(BaseHTTPRequestHandler):
         if presets and "nopreset" in url:
             return self.text(400, "400: ytdl_options_presets must only contain configured preset names")
         if "refuse" in url: return self.send(200, {"status": "error", "msg": "Unsupported link"})
+        if "silent" in url: return self.send(200, {"status": "ok"})
         vid = video_id(url)
         if vid in ARCHIVE and "redownload" not in presets:
             return self.send(200, {"status": "error", "msg": 'Already recorded in the download archive, so yt-dlp skipped it. '
@@ -45,7 +48,11 @@ class H(BaseHTTPRequestHandler):
         ADDS[0] += 1
         fail = "fail" in url
         name = "../../Escaped Clip.mp4" if "escape" in url else ("Archived Clip.mp4" if vid in ARCHIVE else "Sub Folder/Test Clip.mp4")
-        ITEMS.append({"polls": 0, "info": {"id": vid or str(len(ITEMS)), "url": url, "title": "Archived Clip" if vid in ARCHIVE else "Test Clip",
+        title = "Archived Clip" if vid in ARCHIVE else "Test Clip"
+        if "fullwidth" in url:
+            title = "Joy in a Troubled World | 13 December 2026 | Test"
+            name = "Church, Somewhere/NA/Joy in a Troubled World \uff5c 13 December 2026 \uff5c Test - [fullwidthVd].mp4"
+        ITEMS.append({"polls": 0, "info": {"id": vid or str(len(ITEMS)), "url": url, "title": title,
                       "timestamp": time.time_ns(), "status": "error" if fail else "finished", "msg": "Video unavailable" if fail else None,
                       "filename": None if fail else name, "format": body.get("format")}})
         self.send(200, {"status": "ok"})
@@ -59,8 +66,8 @@ class H(BaseHTTPRequestHandler):
                 h["done" if i["polls"] else "queue"].append(i["info"] if i["polls"] else {**i["info"], "status": "downloading", "filename": None})
                 i["polls"] += 1
             return self.send(200, h)
-        files = {"/download/" + quote(i["info"]["filename"]) for i in ITEMS if i["info"].get("filename")}
-        if p in files or p.endswith("/Escaped%20Clip.mp4"):
+        files = {"/download/" + i["info"]["filename"] for i in ITEMS if i["info"].get("filename")}
+        if unquote(p) in files or p.endswith("/Escaped%20Clip.mp4"):
             b = b"placeholder video"; self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); return self.wfile.write(b)
         self.send(404, {"error": "Not found"})
     def send(self, code, obj):
