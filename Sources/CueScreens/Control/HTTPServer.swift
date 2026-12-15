@@ -365,7 +365,7 @@ enum RemoteAPI {
             "app": "CueScreens",
             "looks": named(show.looks, \.name, \.id),
             "macros": named(show.macros, \.name, \.id),
-            "macroCollections": collections(show.macroCollections, Dictionary(uniqueKeysWithValues: show.macros.map { ($0.id, $0.name) })),
+            "macroCollections": [[String: Any]](),   // macros are one list now; kept empty for controllers that read it
             "overlays": named(show.props, \.name, \.id),
             "overlayCollections": collections(show.propCollections, Dictionary(uniqueKeysWithValues: show.props.map { ($0.id, $0.name) })),
             "messages": show.messages.map { ["id": $0.id.uuidString, "name": $0.name, "tokens": $0.tokens] as [String: Any] },

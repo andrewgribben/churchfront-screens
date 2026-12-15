@@ -12,7 +12,7 @@ struct EditComponentArea: View {
         HStack(spacing: 0) {
             Group {
                 switch ui.editTab {
-                case .macros: MacroDrawer(title: "Macros")
+                case .macros: MacrosPage()
                 case .timers: TimersPage()
                 case .messages: MessagesPage()
                 case .props: PropsPage()
@@ -96,6 +96,124 @@ private struct GroupLabel: View {
     var text: String
     var body: some View {
         Caps(text).padding(.top, 8).padding(.bottom, 2)
+    }
+}
+
+// MARK: - Macros
+
+/// Edit, Macros: every macro in the one order Show mode lists them, which also gives the first ten their number keys.
+/// Drag a row to move it (or Move Up and Move Down on its right-click); the picked one's settings are on the right.
+struct MacrosPage: View {
+    @Bindable var ui = UIState.shared
+    var store = Store.shared
+    @State private var find = ""
+    @State private var dropTarget: Int?
+
+    /// What a dragged row carries: the macro's id.
+    static let dragPrefix = "macro-order:"
+
+    var body: some View {
+        let macros = store.show.macros
+        let keys = MacroKeys.assignments(macros)
+        let shown = find.isEmpty ? macros : macros.filter { $0.name.localizedCaseInsensitiveContains(find) }
+        VStack(spacing: 0) {
+            ComponentHeader(title: "Macros", find: $find, findPrompt: "Find a macro") { EmptyView() } new: {
+                Button { newMacro() } label: { Label("New macro", systemImage: "plus") }
+                    .buttonStyle(.signalQuiet).font(Signal.sans(13, .semibold))
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    if macros.isEmpty { EmptyNote(text: "No macros yet.") }
+                    else if shown.isEmpty { EmptyNote(text: "No macro matches.") }
+                    ForEach(shown) { m in
+                        let i = macros.firstIndex { $0.id == m.id } ?? 0
+                        row(m, at: i, of: macros.count, key: keys[m.id])
+                            .overlay(alignment: .top) { insertion(i) }
+                            .onDrop(of: [.plainText], isTargeted: targeted(i)) { drop($0, at: i) }
+                    }
+                    // Below the last row: a drop here moves a macro to the end.
+                    if find.isEmpty, !macros.isEmpty {
+                        Color.clear.frame(height: 28).contentShape(Rectangle())
+                            .overlay(alignment: .top) { insertion(macros.count) }
+                            .onDrop(of: [.plainText], isTargeted: targeted(macros.count)) { drop($0, at: macros.count) }
+                    }
+                }
+                .padding(.horizontal, 24).padding(.bottom, 24)
+            }
+        }
+        .onAppear { if ui.macroToEdit.flatMap({ id in store.show.macros.first { $0.id == id } }) == nil { ui.macroToEdit = store.show.macros.first?.id } }
+    }
+
+    private func row(_ m: Macro, at i: Int, of count: Int, key: String?) -> some View {
+        ComponentRow(selected: ui.macroToEdit == m.id, action: { ui.macroToEdit = m.id }) {
+            Image(systemName: "line.3.horizontal").font(.system(size: 11)).foregroundStyle(Signal.inkSubtle)
+                .opacity(find.isEmpty ? 1 : 0.3)
+            Image(systemName: m.icon ?? MacroIcons.fallback).font(.system(size: 15)).foregroundStyle(m.color.color).frame(width: 20)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(m.name).font(Signal.sans(14, .semibold)).foregroundStyle(Signal.ink).lineLimit(1)
+                    if m.stepsBy == "ai" { Image(systemName: "sparkles").font(.system(size: 10)).foregroundStyle(Signal.inkSubtle) }
+                }
+                Text(MacroRow.summary(m)).font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            if let key { KeyBadge(key: key) }
+        }
+        .onDrag { NSItemProvider(object: (Self.dragPrefix + m.id.uuidString) as NSString) }
+        .contextMenu {
+            Button("Run Now") { Live.shared.perform(.macro(m.id)) }
+            Divider()
+            Button("Move Up") { move(m.id, to: i - 1) }.disabled(i == 0)
+            Button("Move Down") { move(m.id, to: i + 2) }.disabled(i >= count - 1)
+            Divider()
+            Button("Duplicate") { duplicate(m, at: i) }
+            Button("Delete", role: .destructive) { delete(m.id) }
+        }
+        .accessibilityActions {
+            if i > 0 { Button("Move up") { move(m.id, to: i - 1) } }
+            if i < count - 1 { Button("Move down") { move(m.id, to: i + 2) } }
+        }
+    }
+
+    @ViewBuilder private func insertion(_ i: Int) -> some View {
+        if dropTarget == i { Rectangle().fill(Signal.accent).frame(height: 2).offset(y: -5) }
+    }
+
+    private func targeted(_ i: Int) -> Binding<Bool> {
+        Binding(get: { dropTarget == i }, set: { dropTarget = $0 ? i : (dropTarget == i ? nil : dropTarget) })
+    }
+
+    /// A row dropped before row `i` (or after the last when `i` is the count). Only the whole list reorders: a
+    /// filtered list would hide where it lands.
+    private func drop(_ items: [NSItemProvider], at i: Int) -> Bool {
+        guard find.isEmpty, let item = items.first else { return false }
+        _ = item.loadObject(ofClass: NSString.self) { obj, _ in
+            guard let s = obj as? String, s.hasPrefix(Self.dragPrefix), let id = UUID(uuidString: String(s.dropFirst(Self.dragPrefix.count))) else { return }
+            DispatchQueue.main.async { move(id, to: i); dropTarget = nil }
+        }
+        return true
+    }
+
+    private func move(_ id: UUID, to target: Int) {
+        store.editShow { $0.moveMacro(id, to: target) }
+    }
+
+    private func newMacro() {
+        let m = Macro(name: ShowCreate.unique("New macro", store.show.macros.map(\.name)))
+        store.editShow { $0.macros.append(m) }
+        ui.macroToEdit = m.id
+    }
+
+    /// A copy just after it, without its key: two macros never share one.
+    private func duplicate(_ m: Macro, at i: Int) {
+        var c = m; c.id = UUID(); c.key = nil; c.name = ShowCreate.unique(m.name, store.show.macros.map(\.name))
+        store.editShow { $0.macros.insert(c, at: min(i + 1, $0.macros.count)) }
+        ui.macroToEdit = c.id
+    }
+
+    private func delete(_ id: UUID) {
+        store.editShow { s in s.macros.removeAll { $0.id == id } }
+        if ui.macroToEdit == id { ui.macroToEdit = store.show.macros.first?.id }
     }
 }
 

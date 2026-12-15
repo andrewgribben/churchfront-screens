@@ -1348,9 +1348,13 @@ struct Macro: Codable, Hashable, Identifiable {
     var icon: String?
     /// Who last set its steps: "ai" (a connector call) or "you" (the operator).
     var stepsBy: String?
+    /// Its own key in Show mode (`MacroKeys`): a lower case character or a function key's name ("F8"). Nil: the first
+    /// ten macros get 1 to 9 and 0 by position.
+    var key: String?
 
-    init(id: UUID = UUID(), name: String, color: RGBA = .refresh, actions: [Action] = [], moment: Bool = false, icon: String? = nil, stepsBy: String? = nil) {
+    init(id: UUID = UUID(), name: String, color: RGBA = .refresh, actions: [Action] = [], moment: Bool = false, icon: String? = nil, stepsBy: String? = nil, key: String? = nil) {
         self.id = id; self.name = name; self.color = color; self.actions = actions; self.moment = moment; self.icon = icon; self.stepsBy = stepsBy
+        self.key = key
     }
 }
 
@@ -1655,7 +1659,6 @@ struct ShowConfig: Codable {
     var slideTransition = Transition(kind: .dissolve, duration: 0.4)   // the slide layer (text)
     var mediaTransition = Transition(kind: .dissolve, duration: 0.6)   // the media layer
     var audioPlaylists: [AudioPlaylist] = []   // walk-in music and the like
-    var macroCollections: [ItemCollection] = []  // named groups of macros
     var propCollections: [ItemCollection] = []   // and its prop (overlay) collections
     var canvases: [MediaCanvas] = []     // content across screens, and media per screen
     var directorLinks: [String: UUID] = [:]  // a Director song id to the presentation the operator gave it (ServiceSync)
@@ -1700,7 +1703,13 @@ struct ShowConfig: Codable {
         slideTransition = (try? c.decode(Transition.self, forKey: .slideTransition)) ?? Transition(kind: .dissolve, duration: transition)
         mediaTransition = (try? c.decode(Transition.self, forKey: .mediaTransition)) ?? Transition(kind: .dissolve, duration: max(transition, 0.6))
         audioPlaylists = c.decodeLossy([AudioPlaylist].self, forKey: .audioPlaylists) ?? []
-        macroCollections = c.decodeLossy([ItemCollection].self, forKey: .macroCollections) ?? []
+        // Macros are one list in the order the operator sets. A show saved with groups of macros (macroCollections)
+        // takes the order Show mode listed them in, and the groups go.
+        let legacy = try decoder.container(keyedBy: NameKey.self)
+        if let groups = legacy.decodeLossy([ItemCollection].self, forKey: "macroCollections") {
+            macros = MacroKeys.shownOrder(macros, groups: groups)
+        }
+        settleMacroKeys()
         propCollections = c.decodeLossy([ItemCollection].self, forKey: .propCollections) ?? []
         canvases = c.decodeLossy([MediaCanvas].self, forKey: .canvases) ?? []
         lowerThirds = c.decodeLossy([LowerThird].self, forKey: .lowerThirds) ?? []
@@ -1722,6 +1731,21 @@ struct ShowConfig: Codable {
         if (try? c.decode(Bool.self, forKey: .videoInputLooks)) != true { Self.addVideoInput(to: &looks) }
         videoInputLooks = true
         settleMessageStyles()
+    }
+
+    /// Two macros never share a key (an imported or copied macro brings its own): the first in the list keeps it.
+    mutating func settleMacroKeys() {
+        var keys = Set<String>()
+        for i in macros.indices { if let k = macros[i].key, !keys.insert(k).inserted { macros[i].key = nil } }
+    }
+
+    /// Moves a macro so it sits before the one at `target` (macros.count: last), as a drop between rows does.
+    /// The order is Show mode's, and the first ten take the number keys 1 to 9 and 0 by it.
+    mutating func moveMacro(_ id: UUID, to target: Int) {
+        guard let from = macros.firstIndex(where: { $0.id == id }) else { return }
+        let to = max(0, min(from < target ? target - 1 : target, macros.count - 1))
+        guard to != from else { return }
+        macros.insert(macros.remove(at: from), at: to)
     }
 
     /// Gives every message a style and keeps each message's own look fields in step with it. A show saved before
@@ -1800,6 +1824,9 @@ enum MIDIMapFunction: String, Codable, CaseIterable, Identifiable {
     case selectPropCollection, toggleProp, selectMacroCollection, triggerMacro
 
     var id: String { rawValue }
+
+    /// Kept so a saved map still reads, but no longer listed: macros are one list with no collections to select.
+    var retired: Bool { self == .selectMacroCollection }
 
     /// The published layout's numbers.
     var defaultNote: Int {

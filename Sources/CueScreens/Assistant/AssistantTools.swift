@@ -104,8 +104,10 @@ enum AssistantTools {
                  ["command": str], ["command"]),
             tool("open", "Open a presentation or playlist on the operator's screen, or select a slide in the Edit canvas, without changing what is live.",
                  ["presentation": str, "playlist": str, "slide": ["type": "integer", "description": "1-based slide number in Edit canvas order. Omit the presentation to select a slide in the open presentation."]]),
-            tool("create_macro", "A button that runs several commands in order. Each command uses the same words as the live tool; \"wait 2\" pauses two seconds.",
-                 ["name": str, "commands": ["type": "array", "items": str], "color": str], ["name", "commands"]),
+            tool("create_macro", "A button that runs several commands in order. Each command uses the same words as the live tool; \"wait 2\" pauses two seconds. Saving one by an existing name keeps its id, place and key. get_object macro lists every macro with its place and key.",
+                 ["name": str, "commands": ["type": "array", "items": str], "color": str,
+                  "key": ["type": "string", "description": "Its own key in Show mode: one letter, number, punctuation key or F8 to F11, F13 to F19, no modifier; \"none\" clears it. Without one, the first ten macros run from 1 to 9 and 0 by place"],
+                  "position": ["type": "integer", "description": "Its place in Show mode's list, 1 based"]], ["name", "commands"]),
             tool("create_message", "A message for the screens with {fields} filled in when shown, such as \"Parent of {Child}, please come to kids check in\". {Field=words} starts the field filled in, such as \"{Message=Owner of a }\" for a message the operator finishes.",
                  ["name": str, "template": str], ["name", "template"]),
             tool("create_timer", "A countdown, a countdown to a time of day, or an elapsed timer.",
@@ -419,10 +421,30 @@ enum AssistantTools {
                 guard unknown.isEmpty else { return Outcome(text: "Not understood: \(unknown.joined(separator: ", "))", isError: true) }
                 var m = Macro(name: input["name"] as? String ?? "Macro", actions: actions)
                 let color = (input["color"] as? String).flatMap(RGBA.init(hex:))
-                if let c = color { m.color = c } else if let old = store.show.macros.first(where: { $0.name == m.name }) { m.color = old.color }
-                // Saved again by name: the same macro, so slides, mappings and collections that fire it still do.
-                store.editShow { s in Self.replaceByName(&s.macros, m) }
-                return Outcome(text: "Saved with \(actions.count) steps.", summary: "Made macro \(m.name)")
+                let old = store.show.macros.first(where: { $0.name == m.name })
+                if let c = color { m.color = c } else if let old { m.color = old.color }
+                // Saved again by name it keeps its look and key; a key given here is checked as Edit, Macros checks one.
+                if let old { m.icon = old.icon; m.moment = old.moment; m.key = old.key }
+                if let words = input["key"] as? String {
+                    let none = words.trimmingCharacters(in: .whitespaces).isEmpty || words.lowercased() == "none"
+                    do { m.key = none ? nil : try MacroKeys.named(words, for: old?.id ?? m.id, in: store.show.macros) }
+                    catch let e as ToolError { return Outcome(text: "Not saved: \(e.message)", isError: true) }
+                }
+                // Saved again by name: the same macro, so slides and mappings that fire it still do.
+                store.editShow { s in
+                    Self.replaceByName(&s.macros, m)
+                    let pos = (input["position"] as? Int) ?? (input["position"] as? Double).map(Int.init)
+                    if let pos, let id = s.macros.first(where: { $0.name == m.name })?.id {
+                        let from = s.macros.firstIndex { $0.id == id } ?? 0
+                        let to = max(0, min(pos - 1, s.macros.count - 1))
+                        s.moveMacro(id, to: to > from ? to + 1 : to)
+                    }
+                }
+                let keys = MacroKeys.assignments(store.show.macros)
+                let saved = store.show.macros.firstIndex { $0.name == m.name }
+                let place = saved.map { ", place \($0 + 1)" } ?? ""
+                let key = saved.flatMap { keys[store.show.macros[$0].id] }.map { ", key \(MacroKeys.title($0))" } ?? ""
+                return Outcome(text: "Saved with \(actions.count) steps\(place)\(key).", summary: "Made macro \(m.name)")
             case "create_message":
                 var m = MessageDef(name: input["name"] as? String ?? "Message", template: input["template"] as? String ?? "")
                 // Saved again by name: it keeps its style (and where it shows); a new one takes the first style.

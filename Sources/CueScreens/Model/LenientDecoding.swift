@@ -201,7 +201,7 @@ extension Macro {
         self.init(id: c.lenient(UUID.self, "id") ?? UUID(), name: c.lenient(String.self, "name") ?? "Macro",
                   color: c.lenient(RGBA.self, "color") ?? .refresh, actions: c.decodeLossy([Action].self, forKey: "actions") ?? [],
                   moment: c.lenient(Bool.self, "moment") ?? false, icon: c.lenient(String.self, "icon"),
-                  stepsBy: c.lenient(String.self, "stepsBy"))
+                  stepsBy: c.lenient(String.self, "stepsBy"), key: c.lenient(String.self, "key").flatMap(MacroKeys.canonical))
     }
 }
 

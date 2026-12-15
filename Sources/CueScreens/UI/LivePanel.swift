@@ -26,15 +26,8 @@ struct EditItemButton: View {
     }
 }
 
-/// The line under a panel saying its items go onto slides.
-var dragHint: some View {
-    Text("Drag any of these onto a slide to fire it when the slide goes live.")
-        .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).frame(maxWidth: .infinity, alignment: .leading)
-}
-
-/// The Macros tab of Show mode's operator panel. Each macro collection is a group of big buttons
-/// (Before service, During service, After service), with a collection called "More" (and any macro
-/// in no collection) last. Props have a tab of their own.
+/// The Macros tab of Show mode's operator panel: every macro as a big button (or a slim row), in the one order
+/// set in Edit, Macros. Each shows the key that runs it (`MacroKeys`). Props have a tab of their own.
 struct OperatorPanel: View {
     var ui = UIState.shared
     var store = Store.shared
@@ -42,88 +35,34 @@ struct OperatorPanel: View {
     @State private var width: CGFloat = 320
     /// Grid of big buttons or a slim list, remembered.
     @AppStorage("operatorMacroList") private var listView = false
-    @AppStorage("operatorFolded") private var foldedRaw = ""
     @State private var query = ""
 
-    struct Section { var name: String; var macros: [Macro] }
-
-    /// The macros in the order the operator sees them: each collection, then "More" (and any macro in
-    /// no collection) last. The number keys follow this order.
-    static func sections(_ s: ShowConfig) -> [Section] {
-        if s.macroCollections.isEmpty { return s.macros.isEmpty ? [] : [Section(name: "Macros", macros: s.macros)] }
-        let find = { (id: UUID) in s.macros.first { $0.id == id } }
-        var out = s.macroCollections.filter { $0.name.lowercased() != "more" }
-            .map { Section(name: $0.name, macros: $0.items.compactMap(find)) }.filter { !$0.macros.isEmpty }
-        let moreIDs = s.macroCollections.filter { $0.name.lowercased() == "more" }.flatMap(\.items)
-        let grouped = Set(s.macroCollections.flatMap(\.items))
-        let more = moreIDs.compactMap(find) + s.macros.filter { !grouped.contains($0.id) }
-        var seen = Set<UUID>()
-        out = out.map { Section(name: $0.name, macros: $0.macros.filter { seen.insert($0.id).inserted }) }
-        let rest = more.filter { seen.insert($0.id).inserted }
-        if !rest.isEmpty { out.append(Section(name: "More", macros: rest)) }
-        return out
-    }
-
-    /// Macro for number key n (1...9, then 0 for 10).
-    static func macroForKey(_ n: Int, in s: ShowConfig) -> Macro? {
-        let all = sections(s).flatMap(\.macros)
-        return n >= 1 && n <= all.count && n <= 10 ? all[n - 1] : nil
-    }
-
-    private var folded: Set<String> { Set(foldedRaw.split(separator: "\n").map(String.init)) }
-    private func toggleFold(_ name: String) {
-        var f = folded
-        if f.contains(name) { f.remove(name) } else { f.insert(name) }
-        foldedRaw = f.sorted().joined(separator: "\n")
-    }
-
     var body: some View {
-        let sections = Self.sections(store.show)
-        let numbers = Dictionary(sections.flatMap(\.macros).prefix(10).enumerated().map { ($1.id, $0 + 1) }, uniquingKeysWith: { a, _ in a })
+        let macros = store.show.macros
+        let keys = MacroKeys.assignments(macros)
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        let shown = q.isEmpty ? sections : sections.map { Section(name: $0.name, macros: $0.macros.filter { $0.name.lowercased().contains(q) }) }.filter { !$0.macros.isEmpty }
+        let shown = q.isEmpty ? macros : macros.filter { $0.name.lowercased().contains(q) }
         VStack(spacing: 0) {
             // Clearing lives in the top bar now (each layer glows red while it's up), so the macros start here.
             toolbar.padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 8)
             ScrollView {
-                VStack(alignment: .leading, spacing: listView ? 10 : 14) {
-                    Group {
-                    if store.show.macros.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    if macros.isEmpty {
                         Text("No macros yet. Switch to Edit mode, or ask Claude to build them.")
                             .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).padding(.top, 8)
                     } else if shown.isEmpty {
                         Text("No macro matches “\(query)”.").font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).padding(.top, 8)
                     }
-                    ForEach(shown, id: \.name) { g in
-                        let isFolded = q.isEmpty && folded.contains(g.name)
-                        VStack(alignment: .leading, spacing: 6) {
-                            Button { toggleFold(g.name) } label: {
-                                HStack(spacing: 6) {
-                                    Caps(g.name)
-                                    Spacer(minLength: 4)
-                                    if isFolded { Text("\(g.macros.count)").font(Signal.sans(10)).foregroundStyle(Signal.inkSubtle) }
-                                    Image(systemName: isFolded ? "chevron.right" : "chevron.down")
-                                        .font(.system(size: 9, weight: .bold)).foregroundStyle(Signal.inkSubtle)
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain).help(isFolded ? "Show these macros" : "Fold this group away")
-                            if !isFolded {
-                                if listView {
-                                    VStack(spacing: 2) { ForEach(g.macros) { m in MacroRow(macro: m, number: numbers[m.id]).contextMenu { editMenu(m) } } }
-                                } else {
-                                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: width < 250 ? 1 : 2), spacing: 6) {
-                                        ForEach(g.macros) { m in MacroButton(macro: m, number: numbers[m.id]).contextMenu { editMenu(m) } }
-                                    }
-                                }
+                    Group {
+                        if listView {
+                            VStack(spacing: 2) { ForEach(shown) { m in MacroRow(macro: m, key: keys[m.id]).contextMenu { editMenu(m) } } }
+                        } else {
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: width < 250 ? 1 : 2), spacing: 6) {
+                                ForEach(shown) { m in MacroButton(macro: m, key: keys[m.id]).contextMenu { editMenu(m) } }
                             }
                         }
                     }
-                    }
                     .disabled(ui.gate(.macros) == .locked)
-                    if !store.show.macros.isEmpty {
-                        Text("Number keys 1 to 9 run these too.").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
-                    }
                 }
                 .padding(.horizontal, 12).padding(.bottom, 16)
                 .background(GeometryReader { g in Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { _, w in width = w } })
@@ -172,16 +111,17 @@ struct OperatorPanel: View {
 
 }
 
-/// The number key that fires a macro in Show mode (0 stands for 10).
+/// The key that runs a macro in Show mode: its own, or its number by position.
 struct KeyBadge: View {
-    var n: Int
+    var key: String
     var lit = false
     var body: some View {
-        Text(n == 10 ? "0" : "\(n)").font(Signal.mono(10, .semibold))
+        Text(MacroKeys.title(key)).font(Signal.mono(10, .semibold))
             .foregroundStyle(lit ? Signal.onAction.opacity(0.8) : Signal.inkSubtle)
             .padding(.horizontal, 5).frame(height: 16)
             .background(RoundedRectangle(cornerRadius: 3).fill(lit ? Color.white.opacity(0.15) : Signal.surfaceRaised))
-            .help("Press \(n == 10 ? "0" : "\(n)") in Show mode to run it")
+            .help("Press \(MacroKeys.title(key)) in Show mode to run it")
+            .accessibilityLabel("Key \(MacroKeys.title(key))")
     }
 }
 
@@ -192,7 +132,7 @@ struct MacroRow: View {
         m.actions.isEmpty ? "Does nothing yet" : m.actions.map(\.named).joined(separator: " · ")
     }
     var macro: Macro
-    var number: Int?
+    var key: String?
     var live = Live.shared
     @State private var hovering = false
 
@@ -208,7 +148,7 @@ struct MacroRow: View {
                         .foregroundStyle(lit ? Signal.onAction.opacity(0.75) : Signal.inkSubtle)
                 }
                 Spacer(minLength: 4)
-                if let number { KeyBadge(n: number, lit: lit) }
+                if let key { KeyBadge(key: key, lit: lit) }
             }
             .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 36)
             .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(lit ? Signal.action : (hovering ? Signal.surfaceRaised : .clear)))
@@ -217,7 +157,6 @@ struct MacroRow: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .hoverSteps(macro.name, by: macro.stepsBy) { macro.actions }   // a picture of what it does, after a short hover
-        .slideCommand(SlideCommand(title: macro.name, actions: [.macro(macro.id)]))
     }
 }
 
@@ -225,7 +164,7 @@ struct MacroRow: View {
 /// that's up stays lit.
 struct MacroButton: View {
     var macro: Macro
-    var number: Int? = nil
+    var key: String? = nil
     var live = Live.shared
     @State private var hovering = false
 
@@ -238,7 +177,7 @@ struct MacroButton: View {
                 Text(macro.name).font(Signal.sans(13, .semibold)).lineLimit(2).multilineTextAlignment(.leading)
                     .foregroundStyle(lit ? Signal.onAction : Signal.ink)
                 Spacer(minLength: 0)
-                if let number { KeyBadge(n: number, lit: lit) }
+                if let key { KeyBadge(key: key, lit: lit) }
             }
             .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 46)
             .background(RoundedRectangle(cornerRadius: Signal.rMD).fill(lit ? Signal.action : (hovering ? Signal.surfaceRaised : Signal.surfaceRaised.opacity(0.6))))
@@ -248,6 +187,5 @@ struct MacroButton: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .hoverSteps(macro.name, by: macro.stepsBy) { macro.actions }   // a picture of what it does, after a short hover
-        .slideCommand(SlideCommand(title: macro.name, actions: [.macro(macro.id)]))
     }
 }

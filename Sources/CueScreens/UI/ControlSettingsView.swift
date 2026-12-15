@@ -264,7 +264,7 @@ struct ControlSettingsView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(MIDIMapFunction.Section.allCases, id: \.self) { sec in
                         Text(sec.rawValue).font(Signal.sans(11, .semibold)).foregroundStyle(Signal.inkMuted).padding(.top, 6)
-                        ForEach(MIDIMapFunction.allCases.filter { $0.section == sec }) { f in
+                        ForEach(MIDIMapFunction.allCases.filter { $0.section == sec && !$0.retired }) { f in
                             HStack(spacing: 8) {
                                 Text(f.title).frame(width: 220, alignment: .leading)
                                 TextField("", value: noteBinding(f), format: .number).frame(width: 52).multilineTextAlignment(.trailing)

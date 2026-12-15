@@ -7,10 +7,11 @@ import SwiftUI
 @Observable
 final class ShortcutRecorder {
     static let shared = ShortcutRecorder()
-    /// What a key is being recorded for: a menu command, or a song section.
+    /// What a key is being recorded for: a menu command, a song section, or a macro (Edit, Macros).
     enum Target: Hashable {
         case command(KeyMap.Command)
         case section(SectionHotkeys.Section)
+        case macro(UUID)
     }
     /// What is being recorded.
     private(set) var recording: Target?
@@ -55,6 +56,10 @@ final class ShortcutRecorder {
                     throw AssistantTools.ToolError(message: "Use a letter or punctuation key.")
                 }
                 try SectionHotkeys.setKey(k, flags: e.modifierFlags, for: s)
+            case .macro(let id):
+                let store = Store.shared
+                let k = try MacroKeys.recorded(e, for: id, in: store.show.macros)
+                store.editShow { s in if let i = s.macros.firstIndex(where: { $0.id == id }) { s.macros[i].key = k } }
             }
             warning = nil
         } catch {
@@ -99,7 +104,7 @@ struct ShortcutsSettings: View {
                     .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
             }
             Section("Keys that don't change") {
-                Text("Right, down or space: next slide. Left or up: previous. Clear keys, as in ProPresenter 7: F1 all (the video input stays up), F2 slide, F3 media, F4 props, F5 audio, F6 messages, F7 announcements, F12 logo. Command up and down change playlist item. In Show mode the number keys run macros. Command M minimizes. Help lists every key.")
+                Text("Right, down or space: next slide. Left or up: previous. Clear keys, as in ProPresenter 7: F1 all (the video input stays up), F2 slide, F3 media, F4 props, F5 audio, F6 messages, F7 announcements, F12 logo. Command up and down change playlist item. In Show mode the number keys and each macro's own key run macros. Command M minimizes. Help lists every key.")
                     .font(Signal.sans(12)).foregroundStyle(Signal.inkMuted).fixedSize(horizontal: false, vertical: true)
             }
         }

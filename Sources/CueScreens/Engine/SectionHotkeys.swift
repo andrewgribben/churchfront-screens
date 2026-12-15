@@ -68,6 +68,9 @@ enum SectionHotkeys {
             return "Use a letter or punctuation key."
         }
         if key.isNumber { return "The number keys run macros in Show mode." }
+        if let m = Store.shared.show.macros.first(where: { $0.key == String(key).lowercased() }) {
+            return "\(String(key).uppercased()) runs the \(m.name) macro. Clear its key in Edit, Macros first."
+        }
         if let other = defaults.first(where: { $0.section != s && self.key(for: $0.section) == Character(key.lowercased()) }) {
             return "\(String(key).uppercased()) is already \(other.section.title). Give that one another key first."
         }

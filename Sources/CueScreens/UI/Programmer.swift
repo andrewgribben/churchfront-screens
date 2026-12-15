@@ -33,65 +33,42 @@ struct ProgrammerInspector: View {
                 MacroUses(id: id)
             }
         } else {
-            EmptyNote(text: "Pick a macro to edit its steps, or make one with New macro. In Slides, drag one from the Macros drawer onto a slide to run it when that slide goes live.")
+            EmptyNote(text: "No macro picked.")
         }
     }
 }
 
 // MARK: - Macro drawer
 
+/// The macros drawer under the slides in Edit, Slides: drag one onto a slide to run it there, click to edit it.
 struct MacroDrawer: View {
-    /// The page's name, drawn large when the drawer is Edit's Macros tab rather than the drawer under the slides.
-    var title: String? = nil
     @Bindable var ui = UIState.shared
     var store = Store.shared
-    @AppStorage("drawerMacroCollection") private var collection = ""
     @State private var search = ""
 
     private var macros: [Macro] {
-        let s = store.show
-        var list = s.macros
-        if let c = s.macroCollections.first(where: { $0.id.uuidString == collection }) {
-            let byID = Dictionary(s.macros.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-            list = c.items.compactMap { byID[$0] }
-        }
-        return search.isEmpty ? list : list.filter { $0.name.localizedCaseInsensitiveContains(search) }
+        search.isEmpty ? store.show.macros : store.show.macros.filter { $0.name.localizedCaseInsensitiveContains(search) }
     }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
-                if let title { Text(title).font(Signal.sans(24, .semibold)).fixedSize().padding(.trailing, 8) }
-                chip("All", id: "")
-                ForEach(store.show.macroCollections) { c in chip(c.name, id: c.id.uuidString) }
                 Spacer(minLength: 12)
                 Text("Drag onto a slide. Click to edit.").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).lineLimit(1)
                 TextField("Find a macro", text: $search).textFieldStyle(.roundedBorder).frame(width: 170)
                 Button { newMacro() } label: { Label("New macro", systemImage: "plus") }
                     .buttonStyle(.signalQuiet).font(Signal.sans(12, .semibold))
             }
-            .padding(.horizontal, title == nil ? 16 : 24).frame(height: title == nil ? 40 : 64)
-            if title == nil { Hairline() }
+            .padding(.horizontal, 16).frame(height: 40)
+            Hairline()
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: title == nil ? 168 : 220), spacing: title == nil ? 8 : 12)], spacing: title == nil ? 8 : 12) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 168), spacing: 8)], spacing: 8) {
                     ForEach(macros) { m in DrawerMacroTile(macro: m, selected: ui.inspector == .macro && ui.macroToEdit == m.id) }
                 }
-                .padding(title == nil ? 12 : 24)
+                .padding(12)
                 if macros.isEmpty { EmptyNote(text: store.show.macros.isEmpty ? "No macros yet. Make one with New macro, or ask Claude to set up the service's macros." : "No macro matches.") }
             }
         }
-    }
-
-    private func chip(_ title: String, id: String) -> some View {
-        let on = collection == id
-        return Button { collection = id } label: {
-            Text(title).font(Signal.sans(11, .semibold)).lineLimit(1)
-                .foregroundStyle(on ? Signal.accent : Signal.inkMuted)
-                .padding(.horizontal, 10).frame(height: 24)
-                .background(Capsule().fill(on ? Signal.accentSoft : .clear))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
     }
 
     private func newMacro() {
@@ -135,7 +112,7 @@ struct DrawerMacroTile: View {
             Button("Run now") { Live.shared.perform(.macro(macro.id)) }
             Button("Edit") { ui.macroToEdit = macro.id; ui.inspector = .macro }
             Button("Duplicate") {
-                var c = macro; c.id = UUID(); c.name = macro.name + " copy"
+                var c = macro; c.id = UUID(); c.key = nil; c.name = macro.name + " copy"
                 store.editShow { $0.macros.append(c) }
             }
         }

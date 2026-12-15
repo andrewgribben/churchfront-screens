@@ -92,6 +92,7 @@ enum BugfixSelfTest {
             await mediaSlides(check)
             await placedPictures(check)
             await sectionHotkeys(check)
+            await macroOrderAndKeys(check)
             quickWins(check)
             await bibleVersions(check)
             r["failed"] = r.filter { ($0.value as? Bool) == false }.map(\.key).sorted()
@@ -571,7 +572,7 @@ enum BugfixSelfTest {
             check("14.timer.defaults", s.timers.first?.kind == .countdown && s.timers.first?.duration == 600 && s.timers.first?.allowsOverrun == true)
             check("14.message.defaults", s.messages.first?.box == MessageDef(name: "", template: "").box)
             check("14.mapping.missingActionSkipped", s.mappings.count == 1)
-            check("14.collection.badIDSkipped", s.macroCollections.first?.items.count == 1)
+            check("14.collection.oldGroupsLoad", s.macros.map(\.name) == ["Mixed", "Macro"])
         } catch {
             check("14.show.decodes", false)
         }
@@ -1744,7 +1745,7 @@ enum BugfixSelfTest {
             check("compat.offWhenMissing", !c.midiMap.enabled && !c.proPresenterAPIEnabled && !c.proPresenterFollow)
         } else { check("compat.offWhenMissing", false) }
         let keep = store.show.control
-        let keepMacros = store.show.macros, keepCollections = store.show.macroCollections, keepPlaylists = store.show.playlists
+        let keepMacros = store.show.macros, keepPlaylists = store.show.playlists
 
         // MIDI map
         let song = Presentation(name: "Compat Test Song", kind: .song, groups: [SlideGroup(name: "Verse", color: .white, slides: [.text("one"), .text("two"), .text("three")])])
@@ -1753,8 +1754,7 @@ enum BugfixSelfTest {
         let m1 = Macro(name: "Compat A", actions: [.stageMessage("A ran")])
         let m2 = Macro(name: "Compat B", actions: [.stageMessage("B ran")])
         store.editShow { s in
-            s.playlists.append(pl); s.macros += [m1, m2]
-            s.macroCollections = [ItemCollection(name: "Reversed", items: [m2.id, m1.id])]
+            s.playlists.append(pl); s.macros = [m2, m1] + s.macros
             s.control.midiMap = MIDIMap()
         }
         func note(_ n: Int, _ v: Int, ch: Int = 2) -> Bool {
@@ -1769,9 +1769,10 @@ enum BugfixSelfTest {
         check("compat.midiTriggersSlide", live.slide?.presentationID == song.id && live.slide?.index == 2)
         _ = note(101, 127)
         check("compat.midiClearSlide", live.slide == nil)
-        _ = note(126, 1); _ = note(127, 1)
+        check("compat.midiSelectMacroCollectionTaken", note(126, 1))   // still the map's note; macros are one list
+        _ = note(127, 1)
         try? await Task.sleep(nanoseconds: 200_000_000)
-        check("compat.midiMacroByCollection", live.stageMessage == "B ran")
+        check("compat.midiMacroByPlace", live.stageMessage == "B ran")
         check("compat.midiMissingHandled", note(127, 50))
         store.editShow { $0.control.midiMap.channel = 5; $0.control.midiMap.notes["clearAll"] = 60 }
         check("compat.midiRemapped", note(60, 127, ch: 5) && !note(100, 127, ch: 5))
@@ -1800,7 +1801,7 @@ enum BugfixSelfTest {
         check("compat.followNothingLive", ProPresenterMirror.live(Data(#"{"presentation_index":null}"#.utf8)) == nil)
 
         store.delete(song.id)
-        store.editShow { s in s.control = keep; s.macros = keepMacros; s.macroCollections = keepCollections; s.playlists = keepPlaylists }
+        store.editShow { s in s.control = keep; s.macros = keepMacros; s.playlists = keepPlaylists }
     }
 
 

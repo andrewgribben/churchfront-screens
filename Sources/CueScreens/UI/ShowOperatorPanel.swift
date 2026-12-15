@@ -124,7 +124,7 @@ struct LockedNote: View {
         case .timers: "Running timers keep running."
         case .stage: "A stage message stays up until Edit mode clears it."
         case .overlays: "Props on air stay up, and F4 still clears them."
-        case .macros: "Number keys 1 to 9 still run them."
+        case .macros: "Their keys still run them."
         case .sync: "Slides keep following what Sync is set to follow."
         default: "What is on air stays up."
         }

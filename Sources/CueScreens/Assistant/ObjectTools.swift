@@ -20,11 +20,10 @@ enum ObjectTools {
         ("message", "messages", "audience and stage messages, with {fields}. destination: audience (the default, when left out), stage (shown as the stage message on the stage screens) or both. styleID: the message_style it is drawn with on the audience screens. Its style (text), box and fill (bar colour) are its style's: setting them changes that style, and so every message that picks it; give styleID to pick another style first. A new message without styleID joins a style that looks the same, or gets one of its own"),
         ("message_style", "messageStyles", "how messages look on the audience screens, shared by every message that picks one (Design, Message styles): name, style (text: font, size, weight, color, hAlign, vAlign, uppercase, outline), box {x,y,w,h on the 1920x1080 canvas; a bar along the bottom is 0,960,1920,120} and fill (the bar's colour behind the words, {r,g,b,a} 0 to 1). Deleting one moves its messages to the first other style"),
         ("timer", "timers", "countdowns, countdowns to a time, elapsed timers"),
-        ("macro", "macros", "buttons that run actions, including MIDI, OSC, TCP, UDP, RossTalk and HTTP sends"),
+        ("macro", "macros", "buttons that run actions, including MIDI, OSC, TCP, UDP, RossTalk and HTTP sends. The list's order is Show mode's (set_object position moves one); the first ten without a key of their own run from 1 to 9 and 0 by position. key: its own key in Show mode, one key with no modifier: a letter, number, punctuation key or F8 to F11, F13 to F19 (\"Q\", \"5\", \"F8\"); null clears it. A key used by another macro, a song section, a menu command or the clear keys (F1 to F7, F12) is refused; it wins over a position number"),
         ("mapping", "mappings", "MIDI, OSC and network triggers that run actions"),
         ("audio_playlist", "audioPlaylists", "walk-in music and other music playlists"),
         ("canvas", "canvases", "media surfaces across screens"),
-        ("macro_collection", "macroCollections", "groups of macros"),
         ("prop_collection", "propCollections", "groups of props"),
         ("media", "media", "the media bin: files the app plays"),
         ("media_collection", "mediaCollections", "groups of media bin items (ids from media)"),
@@ -172,6 +171,9 @@ enum ObjectTools {
     }
 
     static func collectionKey(_ kind: String) throws -> String {
+        if kind == "macro_collection" {
+            throw AssistantTools.ToolError(message: "Macros are one list now, with no groups. set_object macro with position moves one; key gives it its own key.")
+        }
         guard let c = collections.first(where: { $0.kind == kind }) else {
             throw AssistantTools.ToolError(message: "Unknown kind \(kind). Kinds: presentation, \(collections.map(\.kind).joined(separator: ", ")), setting.")
         }
@@ -206,9 +208,20 @@ enum ObjectTools {
         guard let ref, !ref.isEmpty else {
             // What the kind's fields mean comes with its list, not in every chat's tool list.
             let about = collections.first { $0.kind == kind }?.what ?? ""
+            if kind == "macro" { return .init(text: text(["about": about, "items": macroList()])) }
             return .init(text: text(["about": about, "items": list.map { ["id": $0["id"] ?? "", "name": label($0)] }]))
         }
         return .init(text: text(list[try find(list, ref, kind: kind)]))
+    }
+
+    /// Every macro in Show mode's order: its place (1 based), and the key that runs it in Show mode, its own or by
+    /// position ("" for none).
+    static func macroList() -> [[String: Any]] {
+        let macros = Store.shared.show.macros, keys = MacroKeys.assignments(macros)
+        return macros.enumerated().map { i, m in
+            ["id": m.id.uuidString, "name": m.name, "position": i + 1, "key": keys[m.id].map(MacroKeys.title) ?? "",
+             "own_key": m.key != nil] as [String: Any]
+        }
     }
 
     private static func recording() -> [String: Any] {
@@ -235,7 +248,7 @@ enum ObjectTools {
             return ["section": d.section.id, "title": d.section.title, "key": String(k).uppercased(), "default": String(d.key).uppercased(), "changed": k != d.key]
          },
          "go_to": "A section key jumps to the next start of that section in the live song (else its first); the live tool's go to <section> and section <name> do the same from a remote.",
-         "fixed": "Not changeable: the clear keys (F1 to F7, F12), arrows and Space, Show mode's number keys, Command M (Minimize) and the Edit menu."]
+         "fixed": "Not changeable: the clear keys (F1 to F7, F12), arrows and Space, Show mode's number keys (each macro's own key is set_object macro key), Command M (Minimize) and the Edit menu."]
     }
 
     // MARK: Write
@@ -344,7 +357,20 @@ enum ObjectTools {
         }
         let key = try collectionKey(kind)
         var list = show[key] as? [[String: Any]] ?? []
+        var obj = obj
         if kind == "message" { aliasMessageLook(obj, ref: ref, in: list, show: &show) }
+        if kind == "macro", let k = obj["key"] {
+            // Checked as Edit, Macros checks a recorded key, and stored in its one form ("q", "F8").
+            let id = ref.flatMap { r in (try? find(list, r, kind: kind)).flatMap { UUID(uuidString: list[$0]["id"] as? String ?? "") } }
+                ?? (obj["id"] as? String).flatMap(UUID.init(uuidString:)) ?? UUID()
+            if k is NSNull || (k as? String)?.trimmingCharacters(in: .whitespaces).isEmpty == true || (k as? String)?.lowercased() == "none" {
+                obj["key"] = NSNull()
+            } else if let words = k as? String {
+                obj["key"] = try MacroKeys.named(words, for: id, in: Store.shared.show.macros)
+            } else {
+                throw AssistantTools.ToolError(message: "key is one key in words, such as \"Q\" or \"F8\", or null to clear it.")
+            }
+        }
         var id: String
         var added = false
         if let ref, !ref.isEmpty {

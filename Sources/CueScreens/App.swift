@@ -250,10 +250,9 @@ final class KeyControl {
         case 123, 126, 116: live.perform(.previous, source: "key"); return true      // left, up, page up
         default: break
         }
-        // In Show mode the number keys run the macros, in the order the operator panel numbers them.
+        // In Show mode a macro's own key runs it, and the number keys run the first ten by position (MacroKeys).
         if UIState.shared.showMode, e.modifierFlags.intersection([.shift, .option, .control]).isEmpty,
-           let ch = e.charactersIgnoringModifiers, ch.count == 1, let d = Int(ch),
-           let m = OperatorPanel.macroForKey(d == 0 ? 10 : d, in: Store.shared.show) {
+           let key = MacroKeys.key(of: e), let m = MacroKeys.macro(forKey: key, in: Store.shared.show.macros) {
             live.perform(.macro(m.id), source: "key")
             return true
         }
