@@ -77,7 +77,7 @@ enum RemoteCommands {
         ]),
         Section(title: "Operator window", entries: [
             Entry(command: "show [messages|timers|stage|props|macros|sync]", does: "Show mode, on that operator tab", examples: ["show props", "show macros"], key: "Control S"),
-            Entry(command: "edit [slides|design|macros]", does: "Edit mode, on that workspace", examples: ["edit macros", "edit slides"], key: "Control E"),
+            Entry(command: "edit [slides|design|macros|timers|messages|props]", does: "Edit mode, on that tab", examples: ["edit macros", "edit slides"], key: "Control E"),
             Entry(command: "previews all | only <screen> | add <screen> | remove <screen>", does: "Which screens the Outputs previews show, in Show and Edit", examples: ["previews only Front Screens", "previews all"]),
             Entry(command: "previews bigger | smaller | reset | <points>", does: "How tall the Outputs previews are", examples: ["previews bigger", "previews 320"]),
             Entry(command: "edit transitions", does: "Edit mode, on Design's Transitions page", examples: ["edit transitions"]),
@@ -91,7 +91,7 @@ enum RemoteCommands {
                   examples: ["view monitors on", "view mixer off", "view media browser off", "view bibles on", "view panel toggle"], key: "Option Command P (monitors)"),
             Entry(command: "view panel tabs <names in order> | view panel reset tabs", does: "Set the order of Show's lower panel tabs (media, audio, bibles, youtube), kept between launches",
                   examples: ["view panel tabs bibles, media", "view panel reset tabs"]),
-            Entry(command: "view design <section> [open|fold|toggle]", does: "Open or fold a section of the Design sidebar (looks, themes, stage layouts, lower thirds, canvases, show), as its header does; kept between launches",
+            Entry(command: "view design <section> [open|fold|toggle]", does: "Open or fold a section of the Design sidebar (looks, themes, stage layouts, lower thirds, message styles, canvases, show, brand), as its header does; kept between launches",
                   examples: ["view design themes open", "view design lower thirds fold"]),
             Entry(command: "customize show [done]", does: "View, Customize Show Mode: click parts to open, lock or hide them in Show mode; done finishes", examples: ["customize show done"]),
             Entry(command: "screens identify | screens reopen", does: "Screens, Identify Displays (each display's number for three seconds) or Reopen Output Windows",

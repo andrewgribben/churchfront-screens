@@ -385,11 +385,7 @@ struct YouTubePane: View {
         typed = ""
     }
 
-    private func remove(_ v: YouTubeVideo) {
-        if v.fileExists { try? FileManager.default.trashItem(at: v.media.url, resultingItemURL: nil) }
-        store.editShow { $0.youtube.removeAll { $0.id == v.id } }
-        if downloads.selected == v.id { downloads.selected = nil }
-    }
+    private func remove(_ v: YouTubeVideo) { MeTubeTools.remove(v) }
 
     /// YouTube's own public search page in the operator's browser; the app itself never searches YouTube.
     private func searchInBrowser() {

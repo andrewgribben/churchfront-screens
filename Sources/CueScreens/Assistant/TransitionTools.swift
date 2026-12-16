@@ -72,10 +72,11 @@ enum TransitionTools {
                  ["presentation", "slide", "media"]),
             tool("slide_actions", """
                 What a slide does when it goes live, besides showing: start or stop a timer, run a macro, \
-                show an overlay or message, change look, play music, clear a layer, send a stage message, \
+                show a prop or message, change look, play music, clear a layer, send a stage message, \
                 and anything else the live tool understands. add takes commands in the live tool's words \
-                ("start timer Countdown", "macro Walk In", "clear media"); remove takes 1 based positions, \
-                or "all". The operator can also drag any of these onto a slide.
+                ("timer start Countdown", "macro Walk In", "clear media"); remove takes 1 based positions, \
+                or "all". The operator does the same in the slide editor (Actions, Add action), or drops a macro \
+                from Edit, Slides' Macros drawer onto a slide; Show's macro buttons only run macros.
                 """,
                  ["presentation": str, "slide": slide,
                   "add": ["type": "array", "items": str],

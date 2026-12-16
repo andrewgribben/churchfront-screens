@@ -87,6 +87,7 @@ enum BugfixSelfTest {
             await brand(check)
             itemEditSwitchesMode(check)
             await slideEditing(check)
+            await connectorAudit(check)
             // A self-test run stays out of the Dock and Command-Tab and never activates over the operator's work.
             check("selftest.hidden.accessory", NSApp.activationPolicy() == .accessory && !NSApp.isActive)
             await recordingControls(check)

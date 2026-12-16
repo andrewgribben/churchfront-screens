@@ -5,6 +5,25 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 
 ## Unreleased
 
+### Connector
+- The connector reaches the YouTube tab's videos as the tab's menu does: metube list numbers them, and play (on the
+  media layer now), add (to the end of a service, as a slide) and remove (out of the tab, its file to the Trash, after
+  the operator says yes) take a video by its number, title, YouTube id or link. The live command media <name> also
+  finds a YouTube tab video by its title, since those are no longer in the media bin.
+- undo list gives today's changes as Edit's Changes today popover lists them (who, what, when), and undo change takes
+  back one of them, leaving later changes alone; when a later change touched the same things, the operator is asked.
+- edit_slides takes a slide's Audience look (audience_look_id) and Advance at zero (advance_on_timer_id) by name as
+  well as by id, and a wrong name lists the right ones.
+- get_show's summary names the message styles; its media section adds the media bin's collections and the YouTube
+  tab's videos.
+- The connector's instructions describe the window as it is now: Show for running the service (its right column,
+  the lower panel, GO LIVE) and Edit's tabs for setting it up (Slides, Design with Message styles and Brand, Macros,
+  Timers, Messages, Props), countdown slides, going live by the clock with a macro, and never going live unasked.
+  The live tool lists Design's message styles, transitions, brand and logo pages and its sidebar's sections, and says
+  show mode on is the slide editor's Done; open says a slide number opens the slide editor. slide_actions no longer
+  says macros are dragged onto slides in Show: they go on in the slide editor or from Edit, Slides' Macros drawer.
+  Help, Remote commands lists edit's six tabs.
+
 ### Fixed
 - Downloads through MeTube save into a library on another disk again. The file MeTube sends arrives in the
   Mac's temporary folder on the start-up disk, and moving it straight onto the library's disk failed with

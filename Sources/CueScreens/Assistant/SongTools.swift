@@ -39,16 +39,18 @@ enum SongTools {
                 start_timer_when_shown (a countdown slide, one whose words hold {timer:Name}): true starts each \
                 countdown or count-up timer it names when the slide goes live, unless that timer is already running \
                 (a timer counting to a time of day is never started; clearing the slide never stops it). \
-                audience_look_id applies a look to its configured audience screens only while the slide is live. \
-                advance_on_timer_id advances to the immediately following enabled slide in the same presentation \
-                when the running countdown reaches zero. Use an empty string to clear either id. \
+                audience_look_id (a look's id or name; the slide inspector's Audience look) applies that look to its \
+                audience screens only while the slide is live; going to another slide restores the show's look. \
+                advance_on_timer_id (a countdown timer's id or name; Advance at zero) goes to the immediately following \
+                enabled slide in the same presentation when that running countdown reaches zero. "" clears either. \
                 These two settings apply to the main slide layer. Numbers refer to the presentation before this call.
                 """,
                  ["presentation": pres, "edits": ["type": "array", "items": ["type": "object", "properties": slideFields.merging([
                     "slide": ["description": "Number in play order, or slide id"],
                     "enabled": ["type": "boolean"], "media": str,
                     "start_timer_when_shown": ["type": "boolean"],
-                    "audience_look_id": str, "advance_on_timer_id": str,
+                    "audience_look_id": ["type": "string", "description": "A look's id or name while this slide is live; \"\" clears"],
+                    "advance_on_timer_id": ["type": "string", "description": "A countdown timer's id or name: go to the next slide at its zero; \"\" clears"],
                     "website": ["type": "string", "description": "A web address for the slide's website box, or \"\" to remove it"],
                     "actions": ["type": "array", "items": ["type": "object"]],
                     "add_actions": ["type": "array", "items": ["type": "object"]],
@@ -151,18 +153,23 @@ enum SongTools {
         if let l = e["label"] as? String { s.label = l }
         if let b = e["enabled"] as? Bool { s.enabled = b }
         if let b = e["start_timer_when_shown"] as? Bool { s.startsTimer = b }
-        if let ref = e["audience_look_id"] as? String {
-            let id = UUID(uuidString: ref)
-            guard ref.isEmpty || Store.shared.look(id) != nil else { throw ToolError(message: "No look with that id.") }
-            s.audienceLookID = id
+        // A look and a countdown are taken by id or by name, as the slide inspector's menus show them.
+        if let raw = e["audience_look_id"] as? String {
+            let ref = raw.trimmingCharacters(in: .whitespaces)
+            let looks = Store.shared.show.looks
+            let hit = looks.first { $0.id.uuidString.caseInsensitiveCompare(ref) == .orderedSame } ?? looks.first { $0.name.caseInsensitiveCompare(ref) == .orderedSame }
+            guard ref.isEmpty || hit != nil else { throw ToolError(message: "No look called \(ref). There are: \(looks.map(\.name).joined(separator: ", ")).") }
+            s.audienceLookID = hit?.id
         }
-        if let ref = e["advance_on_timer_id"] as? String {
-            let id = UUID(uuidString: ref)
-            guard ref.isEmpty || Store.shared.show.timers.contains(where: { $0.id == id && $0.kind == .countdown }) else {
-                throw ToolError(message: "No countdown timer with that id.")
+        if let raw = e["advance_on_timer_id"] as? String {
+            let ref = raw.trimmingCharacters(in: .whitespaces)
+            let countdowns = Store.shared.show.timers.filter { $0.kind == .countdown }
+            let hit = countdowns.first { $0.id.uuidString.caseInsensitiveCompare(ref) == .orderedSame } ?? countdowns.first { $0.name.caseInsensitiveCompare(ref) == .orderedSame }
+            guard ref.isEmpty || hit != nil else {
+                throw ToolError(message: "No countdown timer called \(ref). Countdowns: \(countdowns.map(\.name).joined(separator: ", ")).")
             }
-            s.advanceOnTimerID = id
-            if id != nil { s.autoAdvance = nil }
+            s.advanceOnTimerID = hit?.id
+            if hit != nil { s.autoAdvance = nil }
         }
         if let m = e["media"] as? String {
             if m.isEmpty { s.media = nil }
