@@ -303,21 +303,60 @@ extension BugfixSelfTest {
         store.editShow { s in s.cameras = [cam]; s.cameraSettings.enabled = true }
         links.sync()
         await presetWait(4) { actions.onCamera(cam.id) != nil }
+        // A few presets as a church would have them, with pictures.
+        var shade: UInt8 = 60
+        actions.takeStill = { _ in shade &+= 45; return .success(CameraStill.jpeg(testScene(shade), width: 320) ?? Data()) }
+        await actions.save(cam.id, slot: 0, name: "Wide", replacing: false)
+        await actions.save(cam.id, slot: 2, name: "Piano", replacing: true)
+        await actions.save(cam.id, slot: 9, name: "Choir", replacing: false)
+        actions.rename(cam.id, slot: 4, to: "Band")
+        actions.setTravel(cam.id, slot: 2, seconds: 3)
+        await actions.recall(cam.id, slot: 2)
         var pick: PresetSlot? = 2
-        let views = [
-            AnyView(CameraPresetsList(cameraID: cam.id, selection: Binding(get: { pick }, set: { pick = $0 })).frame(width: 900)),
-            AnyView(CameraPresetSaveButton(cameraID: cam.id)),
-            AnyView(CameraPresetInspector(cameraID: cam.id, slot: Binding(get: { pick }, set: { pick = $0 })).frame(width: 320, height: 700)),
-            AnyView(CameraPresetSaveSheet(cameraID: cam.id)),
+        let views: [(String, AnyView, NSSize)] = [
+            ("presets-list", AnyView(CameraPresetsList(cameraID: cam.id, selection: Binding(get: { pick }, set: { pick = $0 }))), NSSize(width: 900, height: 820)),
+            ("save-button", AnyView(CameraPresetSaveButton(cameraID: cam.id)), NSSize(width: 360, height: 60)),
+            ("preset-inspector", AnyView(CameraPresetInspector(cameraID: cam.id, slot: Binding(get: { pick }, set: { pick = $0 }))), NSSize(width: 340, height: 720)),
+            ("save-sheet", AnyView(CameraPresetSaveSheet(cameraID: cam.id)), NSSize(width: 440, height: 520)),
         ]
+        let shots = ProcessInfo.processInfo.environment["CUESCREENS_PRESETSHOTS"].map { URL(fileURLWithPath: $0) }
         var drawn = 0
-        for v in views {
-            let host = NSHostingView(rootView: v.environment(\.colorScheme, .dark))
-            host.frame = NSRect(x: 0, y: 0, width: 900, height: 700)
+        for (name, v, size) in views {
+            let host = NSHostingView(rootView: v.padding(12).frame(width: size.width, height: size.height, alignment: .topLeading)
+                .background(Signal.bg).environment(\.colorScheme, .dark))
+            host.frame = NSRect(origin: .zero, size: size)
+            let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            host.layoutSubtreeIfNeeded()
+            try? await Task.sleep(nanoseconds: 400_000_000)
             host.layoutSubtreeIfNeeded()
             if host.fittingSize.width > 0 { drawn += 1 }
+            if let shots, let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                host.cacheDisplay(in: host.bounds, to: rep)
+                try? FileManager.default.createDirectory(at: shots, withIntermediateDirectories: true)
+                try? rep.representation(using: .png, properties: [:])?.write(to: shots.appendingPathComponent("\(name).png"))
+            }
+            window.close()
         }
         check("cameraPresets.viewsDraw", drawn == views.count)
+    }
+
+    /// A made-up stage for preset pictures: a floor, a back wall and a few figures.
+    static func testScene(_ shade: UInt8) -> CGImage {
+        let w = 320, h = 180
+        let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.setFillColor(CGColor(red: 0.15, green: 0.17, blue: 0.22, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        ctx.setFillColor(CGColor(red: 0.28, green: 0.22, blue: 0.16, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: w, height: 50))
+        let x0 = CGFloat(shade % 120)
+        ctx.setFillColor(CGColor(red: 0.45, green: 0.48, blue: 0.53, alpha: 1))
+        for i in 0..<3 {
+            let x = x0 + CGFloat(i) * 70
+            ctx.fill(CGRect(x: x, y: 50, width: 18, height: 60))
+            ctx.fillEllipse(in: CGRect(x: x - 1, y: 112, width: 20, height: 20))
+        }
+        return ctx.makeImage()!
     }
 
     /// Waits until `done` or the time runs out; true when it was done.

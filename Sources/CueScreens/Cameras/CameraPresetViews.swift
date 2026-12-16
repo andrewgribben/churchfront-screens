@@ -245,7 +245,7 @@ struct CameraPresetSaveSheet: View {
                     }
                 }
             }
-            FieldRow("Name") { TextField("Piano", text: $name).textFieldStyle(.roundedBorder) }
+            FieldRow("Name") { TextField("Optional, such as Pulpit", text: $name).textFieldStyle(.roundedBorder) }
             if slotText.isEmpty == false && slot == nil {
                 Text("Pick a number from 0 to \(ONVIFLink.maxSlot).").font(Signal.sans(12)).foregroundStyle(Signal.warning)
             } else if taken, let s = slot {
