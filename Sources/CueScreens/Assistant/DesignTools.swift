@@ -63,7 +63,7 @@ enum DesignTools {
         case "playback": return try SyncTools.run(input)
         case "bible": return try await BibleTools.run(input, confirm: { _ in false })
         case "planning_center": return try await PlanningCenterTools.run(input)
-        case "metube": return try await MeTubeTools.run(input)
+        case "metube": return try await MeTubeTools.run(input, confirm: { _ in false })
         case "praisecharts": return try await PraiseChartsTools.run(input)
         case "broadcast": return try BroadcastTools.run(input)
         case "import_propresenter":

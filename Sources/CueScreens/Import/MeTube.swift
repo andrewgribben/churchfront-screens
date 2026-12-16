@@ -287,26 +287,56 @@ enum MeTubeTools {
         "description": """
             Downloads a video from a web link (YouTube, Vimeo and most video sites) through the church's MeTube server \
             into Show's YouTube tab, and onto the end of a playlist as a slide when one is named. A video already \
-            downloaded is found, not downloaded again. Waits for the download, up to nine minutes. list gives the \
-            videos in the YouTube tab; status says whether MeTube is set up (the operator sets its address in \
-            Settings, General, MeTube). Only for videos the church has the right to use.
+            downloaded is found, not downloaded again, and one whose file is gone is asked for again. Waits for the \
+            download, up to nine minutes. list gives the tab's videos, numbered, with (file missing) where the file is \
+            gone. With video (its number from list, title, YouTube id or link), as the tab's menu does: play puts it \
+            on the media layer now (once, holding its last frame); add puts it at the end of playlist (default the \
+            current service) as a slide; remove takes it out of the tab and moves its file to the Trash (the operator \
+            is asked). status says whether MeTube is set up (the operator sets its address in Settings, General, \
+            MeTube). Only for videos the church has the right to use.
             """,
         "input_schema": ["type": "object", "properties": [
-            "action": ["type": "string", "enum": ["download", "list", "status"]],
+            "action": ["type": "string", "enum": ["download", "list", "play", "add", "remove", "status"]],
             "url": ["type": "string", "description": "The video's link, for download"],
+            "video": ["type": "string", "description": "For play, add and remove: its number in list, title, YouTube id or link"],
             "playlist": ["type": "string", "description": "Name or id of a playlist to add the video to the end of"],
         ], "required": ["action"]],
     ]]
 
-    static func run(_ input: [String: Any]) async throws -> Outcome {
-        if input["action"] as? String == "list" {
+    static func run(_ input: [String: Any], confirm: (String) async -> Bool) async throws -> Outcome {
+        let action = input["action"] as? String ?? "download"
+        if action == "list" {
             let list = Store.shared.show.youtube
             if list.isEmpty { return Outcome(text: "No YouTube videos yet.") }
-            return Outcome(text: list.map { v in
-                "\(v.title)" + (v.videoID.isEmpty ? "" : " [\(v.videoID)]") + (v.fileExists ? "" : " (file missing)")
+            return Outcome(text: list.enumerated().map { n, v in
+                "\(n + 1). \(v.title)" + (v.videoID.isEmpty ? "" : " [\(v.videoID)]") + (v.fileExists ? "" : " (file missing)")
             }.joined(separator: "\n"))
         }
-        guard input["action"] as? String == "download" else {
+        if ["play", "add", "remove"].contains(action) {
+            let v = try video(input["video"])
+            switch action {
+            case "play":
+                guard v.fileExists else { throw AssistantTools.ToolError(message: "\(v.title)'s file is missing. Download it again (download with its link).") }
+                YouTubeDownloads.shared.selected = v.id
+                Live.shared.perform(.playMedia(v.media))
+                return Outcome(text: "Playing \(v.title).", summary: "Played \(v.title)")
+            case "add":
+                guard v.fileExists else { throw AssistantTools.ToolError(message: "\(v.title)'s file is missing. Download it again (download with its link).") }
+                let ref = input["playlist"] as? String
+                guard let pl = try ref.map({ try AssistantTools.playlist($0) }) ?? Store.shared.currentPlaylist else {
+                    throw AssistantTools.ToolError(message: "There is no current service. Give playlist.")
+                }
+                Store.shared.insertMediaSlides([v.media], into: pl.id, at: nil, addToBin: false)
+                return Outcome(text: "Added \(v.title) to the end of \(pl.name).", summary: "Added \(v.title) to \(pl.name)")
+            default:
+                guard await confirm("Let Claude remove \(v.title) from the YouTube tab and move its file to the Trash?") else {
+                    return Outcome(text: "The operator said no. Nothing was removed.", summary: "Kept \(v.title)")
+                }
+                remove(v)
+                return Outcome(text: "Removed \(v.title).", summary: "Removed \(v.title) from YouTube")
+            }
+        }
+        guard action == "download" else {
             guard MeTube.base != nil else { return Outcome(text: "MeTube isn't set up. The operator adds its address in Settings, General, MeTube.") }
             return Outcome(text: "MeTube is set up, version \(try await MeTube.version()).")
         }
@@ -323,5 +353,27 @@ enum MeTubeTools {
         let found = videos.allSatisfy { had.contains($0.id) }
         return Outcome(text: (found ? "Already downloaded: \(names), in the YouTube tab" : "Downloaded \(names) into the YouTube tab")
                        + (playlist.map { " and added it to the playlist \($0.name)." } ?? "."), summary: "MeTube: \(names)")
+    }
+
+    /// A video in the YouTube tab by its number in list (1 based), id, YouTube id, link or title (exact, then the only
+    /// one containing it).
+    static func video(_ v: Any?) throws -> YouTubeVideo {
+        let list = Store.shared.show.youtube
+        let s = ((v as? String) ?? (v as? Int).map(String.init) ?? "").trimmingCharacters(in: .whitespaces)
+        guard !s.isEmpty else { throw AssistantTools.ToolError(message: "Give video: its number in list, title, YouTube id or link.") }
+        if let n = Int(s), let hit = list[safe: n - 1] { return hit }
+        if let hit = list.first(where: { $0.id.uuidString.caseInsensitiveCompare(s) == .orderedSame || (!$0.videoID.isEmpty && $0.videoID == s)
+            || $0.link == s || $0.title.caseInsensitiveCompare(s) == .orderedSame }) { return hit }
+        if let id = MeTube.videoID(s), let hit = list.first(where: { $0.videoID == id }) { return hit }
+        let some = list.filter { $0.title.localizedCaseInsensitiveContains(s) }
+        if some.count == 1 { return some[0] }
+        throw AssistantTools.ToolError(message: some.isEmpty ? "No video in the YouTube tab matches \(s)." : "\(some.count) videos match \(s); give its number from list.")
+    }
+
+    /// Out of the YouTube tab, its file to the Trash: the tab's Remove.
+    static func remove(_ v: YouTubeVideo) {
+        if v.fileExists { try? FileManager.default.trashItem(at: v.media.url, resultingItemURL: nil) }
+        Store.shared.editShow { $0.youtube.removeAll { $0.id == v.id } }
+        if YouTubeDownloads.shared.selected == v.id { YouTubeDownloads.shared.selected = nil }
     }
 }

@@ -15,7 +15,7 @@ enum ObjectTools {
         ("look", "looks", "what each screen shows: its layers (video: the video input layer under the media; media, slide, announcements, props, messages), theme, stage layout and lower third"),
         ("screen", "screens", "outputs (the friendly set_screen covers outputs and masks). Stage NDI uses stageNDIOrientation: landscape (default) or portrait"),
         ("stage_layout", "stageLayouts", "stage display designs. orientation is landscape (default, 1920x1080) or portrait (1080x1920). The Stage Canvas picker converts existing coordinates. Each item: kind (currentSlide, nextSlide, currentText, nextText, notes, clock, timer, stageMessage, groupName, nextGroup, playlistItem, videoCountdown, playback, screen: another screen's output, camera: a camera live, website: a web page live, its address in address, e.g. https://example.org), box {x,y,w,h on the layout canvas}, size, color, showChords, numbers, timerID, screenID (for screen), cameraID (for camera: the camera's id, from the broadcast tool's status; several cameras can show at once, and one also on the media layer runs once for both), and optional style (left out = built-in default): font (family), weight (100-900), hAlign (leading|center|trailing), vAlign (top|middle|bottom), uppercase, chordColor, chordScale (chords against the words, 0.7), fill (box behind), cornerRadius, borderColor, borderWidth, padding (8), labelColor (timer name, playback times), showLabel (timer name), overrunColor (timer past zero), accentColor (playback next section), prefix (text before, e.g. next group \"Next: \"), showKey (key beside the group name), clockFormat (e.g. h:mm, HH:mm:ss)"),
-        ("prop", "props", "overlays: logos, bugs, full screen props"),
+        ("prop", "props", "props (overlays): logos, bugs, full screen graphics over everything, made and drawn in Edit, Props"),
         ("lower_third", "lowerThirds", "lower third designs for the stream or side screens"),
         ("message", "messages", "audience and stage messages, with {fields}. destination: audience (the default, when left out), stage (shown as the stage message on the stage screens) or both. styleID: the message_style it is drawn with on the audience screens. Its style (text), box and fill (bar colour) are its style's: setting them changes that style, and so every message that picks it; give styleID to pick another style first. A new message without styleID joins a style that looks the same, or gets one of its own"),
         ("message_style", "messageStyles", "how messages look on the audience screens, shared by every message that picks one (Design, Message styles): name, style (text: font, size, weight, color, hAlign, vAlign, uppercase, outline), box {x,y,w,h on the 1920x1080 canvas; a bar along the bottom is 0,960,1920,120} and fill (the bar's colour behind the words, {r,g,b,a} 0 to 1). Deleting one moves its messages to the first other style"),
@@ -69,7 +69,9 @@ enum ObjectTools {
                                  "position": ["type": "integer", "description": "Move it to this place in its list, 1 based (screens: the order of the Outputs previews and screen pickers; looks, stage layouts, macros, timers and the rest likewise). object can be {} to only move it."]], ["kind", "object"]),
             tool("delete_object", "Delete one thing. Presentations go to the Trash and are taken out of playlists. Something on screen now is refused.",
                                 ["kind": ["type": "string", "enum": ["presentation"] + collections.map(\.kind)], "id": str], ["kind", "id"]),
-            tool("undo", "Undo the last change to the library (yours or the operator's), as Edit > Undo does. What is live on the screens is never changed by undo.", [:]),
+            tool("undo", "Undo the last change to the library (yours or the operator's), as Edit > Undo does. list gives today's changes, newest first, as Edit's Changes today popover shows them (n, who: AI or You, what, time, undone). change takes back that one change (its n from list) whenever it was made, leaving later changes alone, as the popover's Undo does; if a later change touched the same things the operator is asked first. What is live on the screens is never changed by undo.",
+                 ["list": ["type": "boolean", "description": "Only list today's changes"],
+                  "change": ["type": "integer", "description": "Take back this one change, by its n from list"]]),
         ]
     }()
 
@@ -78,6 +80,7 @@ enum ObjectTools {
         let ref = (input["id"] as? String)?.trimmingCharacters(in: .whitespaces)
         switch name {
         case "undo":
+            if input["list"] as? Bool == true || input["change"] != nil { return try await changes(input, confirm: confirm) }
             guard let what = Store.shared.nextUndoName else { return .init(text: "Nothing to undo.") }
             Store.shared.undo()
             return .init(text: "Undone.", summary: what.isEmpty ? "Undid the last change" : "Undid \(what)")
@@ -99,6 +102,32 @@ enum ObjectTools {
             return try await delete(kind, ref, confirm: confirm)
         default: throw AssistantTools.ToolError(message: "Unknown tool \(name).")
         }
+    }
+
+    /// Today's changes, newest first and numbered from 1, as Edit's Changes today popover lists them; and taking one back.
+    static func changes(_ input: [String: Any], confirm: (String) async -> Bool) async throws -> AssistantTools.Outcome {
+        let store = Store.shared
+        let today = Array(store.changes.filter { Calendar.current.isDateInToday($0.at) }.reversed())
+        let n = (input["change"] as? Int) ?? (input["change"] as? Double).map(Int.init) ?? (input["change"] as? String).flatMap { Int($0) }
+        guard let n else {
+            if today.isEmpty { return .init(text: "No changes yet today.") }
+            let time = DateFormatter()
+            time.dateFormat = "HH:mm"
+            return .init(text: AssistantTools.json(["changes": today.prefix(30).enumerated().map { i, e -> [String: Any] in
+                var d: [String: Any] = ["n": i + 1, "who": e.who.rawValue, "what": e.name, "at": time.string(from: e.at)]
+                if e.undone { d["undone"] = true }
+                return d
+            }]))
+        }
+        guard let e = today[safe: n - 1] else { throw AssistantTools.ToolError(message: "No change \(n) today; list gives \(today.count).") }
+        guard !e.undone else { return .init(text: "\(e.name) was already taken back.") }
+        let later = store.laterChanges(over: e)
+        if !later.isEmpty, !(await confirm("Let Claude take back \"\(e.name)\"? Later changes also touched \(later.joined(separator: ", ")), and those go back as they were before it too.")) {
+            return .init(text: "The operator said no. Nothing was taken back.", summary: "Kept \(e.name)")
+        }
+        store.revert(e)
+        return .init(text: "Took back \(e.name)." + (later.isEmpty ? "" : " That also put back \(later.joined(separator: ", ")).") + " undo takes this back.",
+                     summary: "Took back \(e.name)")
     }
 
     // MARK: JSON

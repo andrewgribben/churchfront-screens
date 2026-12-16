@@ -29,7 +29,7 @@ import Foundation
 ///     slide <n>                              (1 based, live or focused presentation)
 ///     item <n> [slide <m>]                   (1 based, focused or first playlist)
 ///     playlist <name> item <n> [slide <m>]   (a spot in a named playlist)
-///     media <name>                           (a media bin item)
+///     media <name>                           (a media bin item, or a YouTube tab video by title)
 ///     canvas <canvas> <media>                (a media bin item on a canvas)
 ///     canvas <canvas> clear                  (back to the main media layer)
 ///     presentation <name> [<n>]
@@ -134,10 +134,13 @@ enum CommandParser {
                 return find(store.show.audioPlaylists, rest, name: \.name, id: \.id).map { [.playAudioPlaylist($0.id)] } ?? []
             }
         case "media":
-            // media <name>: a media bin item on its layer
+            // media <name>: a media bin item on its layer, or else a video in Show's YouTube tab by its title (those
+            // are kept apart from the bin since the tab became their home).
+            let youtube = store.show.youtube.filter(\.fileExists)
             return store.show.media.first { $0.name.caseInsensitiveCompare(rest) == .orderedSame }
                 .map { [.playMedia($0)] }
-                ?? find(store.show.media, rest, name: \.name, id: \.id).map { [.playMedia($0)] } ?? []
+                ?? find(store.show.media, rest, name: \.name, id: \.id).map { [.playMedia($0)] }
+                ?? find(youtube, rest, name: \.title, id: \.id).map { [.playMedia($0.media)] } ?? []
         case "canvas":
             // canvas <canvas name> <media name> | canvas <canvas name> clear. The canvas name is the longest
             // match at the start, so names with spaces work.
