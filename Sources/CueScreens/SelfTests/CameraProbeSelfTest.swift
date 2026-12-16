@@ -54,12 +54,61 @@ extension BugfixSelfTest {
                 step("read")
             } catch { r["error"] = "\(error)"; return }
 
-            guard env["CUESCREENS_CAMERAPROBE_MOVE"] == "1" else { return }
+            let searching = env["CUESCREENS_CAMERAPROBE_SLOTSEARCH"] == "1"
+            guard env["CUESCREENS_CAMERAPROBE_MOVE"] == "1" || searching else { return }
             let slot = Int(env["CUESCREENS_CAMERAPROBE_SLOT"] ?? "") ?? 200
             let link = ONVIFLink(host: host, login: { login })
             link.start()
             await probeWait(5) { link.isOnline && !link.presets.isEmpty }
             guard link.isOnline else { r["error"] = "The link didn't connect."; return }
+
+            // The highest slot the camera keeps: saves (which don't move the camera) into free slots, each removed
+            // straight away. Slots in use, and 90 to 99 (menu functions on many cameras), are never touched.
+            if searching {
+                let original = link.presets
+                func usable(_ s: Int) -> Bool { original[s] == nil && !(90...99).contains(s) }
+                var tried: [String] = []
+                func keeps(_ s: Int) async -> Bool? {
+                    var res: Result<Int, CameraProblem>?
+                    link.savePreset(s, name: "Screens test", replacing: false) { res = $0 }
+                    await probeWait(6) { res != nil }
+                    var kept: Bool?
+                    switch res {
+                    case .success?:
+                        kept = true
+                        var gone: CameraProblem?? = .none
+                        link.deletePreset(s) { gone = .some($0) }
+                        await probeWait(6) { gone != nil }
+                        if gone != .some(nil) { r["error"] = "Slot \(s) couldn't be removed: \(String(describing: gone))" }
+                    case .failure(let p)?: kept = p.description.contains("doesn't list") ? false : nil
+                    case nil: kept = nil
+                    }
+                    var fresh: [PresetSlot: String]?
+                    link.readPresets { if case .success(let l) = $0 { fresh = l } else { fresh = [:] } }
+                    await probeWait(6) { fresh != nil }
+                    tried.append("\(s): \(kept.map { $0 ? "kept" : "dropped" } ?? "error \(String(describing: res))"), list after \(fresh == original ? "unchanged" : "CHANGED")")
+                    step("slot \(s)", tried.last!)
+                    return fresh == original ? kept : nil
+                }
+                var lo = original.keys.filter { $0 < 90 }.max() ?? 0, hi: Int?
+                for s in [50, 64, 100, 128, 200, 255] where usable(s) {
+                    guard let k = await keeps(s) else { break }
+                    if k { lo = max(lo, s) } else { hi = min(hi ?? s, s) }
+                }
+                while let h = hi, h - lo > 1, r["error"] == nil {
+                    var m = (lo + h) / 2
+                    while !usable(m), m < h - 1 { m += 1 }
+                    guard usable(m), m > lo, m < h, let k = await keeps(m) else { break }
+                    if k { lo = m } else { hi = m }
+                }
+                r["slotSearch"] = tried
+                r["highestKept"] = lo
+                r["lowestDropped"] = hi.map { "\($0)" } ?? "none found"
+                r["presetsUnchanged"] = link.presets == original
+                link.stop()
+                await probeWait(1) { false }
+                return
+            }
             guard link.presets[slot] == nil else { r["error"] = "Slot \(slot) is already on the camera; nothing was moved."; link.stop(); return }
             let before = link.presets
 

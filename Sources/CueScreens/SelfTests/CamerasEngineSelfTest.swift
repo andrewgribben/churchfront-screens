@@ -32,6 +32,9 @@ extension BugfixSelfTest {
         check("cameras.guard.installedAppAllows", CameraAddressGuard.allows(host: real, testCopy: false, environment: [:]))
         check("cameras.guard.thisMacAllowed", ["127.0.0.1", "localhost", "::1", "[::1]"].allSatisfy { CameraAddressGuard.allows(host: $0, testCopy: true, environment: [:]) }
               && !CameraAddressGuard.allows(host: "", testCopy: false, environment: [:]))
+        check("cameras.guard.loopbackLiteralsOnly", ["127.0.0.1", "127.1.2.3", "::1", "0:0:0:0:0:0:0:1", "localhost", " LOCALHOST "].allSatisfy { CameraAddressGuard.isLoopbackLiteral($0) }
+              && !["127.0.0.1.example.net", "127.evil.example", "127.0.0.1x", "localhost.example.net", "::2", "128.0.0.1", "127.0.0", "192.168.68.20"].contains { CameraAddressGuard.isLoopbackLiteral($0) }
+              && !CameraAddressGuard.allows(host: "127.0.0.1.example.net", testCopy: true, environment: [:]))
         check("cameras.guard.selfTestIsTestCopy", TestCopy.isTestCopy && !CameraAddressGuard.allows(host: real))
 
         // Nothing at all reaches a real address from this (test) copy, through the client or the link.
