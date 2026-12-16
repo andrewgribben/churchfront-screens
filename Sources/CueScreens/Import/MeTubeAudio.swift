@@ -131,20 +131,26 @@ extension MeTube {
     /// What browse says a link is: a playlist's title and entries, or nil for a single video (or a MeTube without
     /// browse, which then gets the link as it is).
     private static func browse(_ link: String) async throws -> (title: String, entries: [AudioEntry])? {
-        var reply: [String: Any] = [:]
-        // Asked twice: YouTube sometimes answers MeTube's look at a playlist with nothing for a moment.
-        for attempt in 0..<2 {
-            if attempt > 0 { try await Task.sleep(nanoseconds: 3_000_000_000) }
-            do { reply = try await request("browse", post: ["url": link]) } catch let p as Problem where p.message.contains("answered 404") || p.message.contains("answered 405") {
-                return nil
-            }
-            if reply["status"] as? String == "ok" { break }
+        // MeTube lists a playlist with the server's yt-dlp options, so a download archive there hides every video it has
+        // downloaded before (a playlist already brought in lists as empty). Asked with the redownload preset, which
+        // turns the archive off, so every video is listed and this app decides what is new; without it on a MeTube
+        // that has no such preset.
+        var reply: [String: Any]
+        var withPreset = true
+        do {
+            reply = try await request("browse", post: ["url": link, "ytdl_options_presets": [redownloadPreset]])
+        } catch let p as Problem where p.message.contains("answered 404") || p.message.contains("answered 405") {
+            return nil
+        } catch let p as Problem where p.message.contains("preset") {
+            withPreset = false
+            reply = try await request("browse", post: ["url": link])
         }
         guard reply["status"] as? String == "ok" else {
             // Not a playlist after all (a video link with a list= MeTube can't open): treated as the one video.
             if videoID(link) != nil { return nil }
             let why = said(reply).map { $0.hasSuffix(".") ? String($0.dropLast()) : $0 } ?? "no reason given"
-            throw Problem(message: "MeTube couldn't list the playlist's videos (it said: \(why)). YouTube sometimes turns MeTube away for a while; try again later.")
+            throw Problem(message: "MeTube couldn't list the playlist's videos (it said: \(why))."
+                          + (withPreset ? "" : " If MeTube has downloaded them all before, it needs a \"\(redownloadPreset)\" preset to list them again."))
         }
         let entries = (reply["entries"] as? [[String: Any]] ?? []).compactMap { e -> AudioEntry? in
             guard let u = e["url"] as? String, !u.isEmpty else { return nil }
@@ -174,7 +180,10 @@ extension MeTube {
 
         let list = playlistID(link)
         var name = singleAudioPlaylist, entries = [AudioEntry(link: link, videoID: videoID(link), title: nil)]
-        if list != nil || link.contains("/playlist"), let found = try await browse(link) {
+        // A video played from a playlist (watch?v=...&list=...) brings the playlist: MeTube is asked about the
+        // playlist's own page, since it reads a watch page as the one video.
+        let listPage = list.map { "https://www.youtube.com/playlist?list=" + $0 } ?? link
+        if list != nil || link.contains("/playlist"), let found = try await browse(listPage) {
             name = found.title; entries = found.entries
         }
         let usedList = name == singleAudioPlaylist ? nil : list

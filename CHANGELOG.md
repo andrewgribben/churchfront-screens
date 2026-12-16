@@ -10,8 +10,10 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   (m4a, which plays here; Opus doesn't), and a YouTube playlist link brings every video in it. The tracks go into a
   music playlist in the Audio tab named after the YouTube playlist (shuffle and loop on, 3 second crossfade, like the
   starter music playlists), their files in Media/Music/<playlist title>, each named by its video's title; a single
-  video goes into YouTube Audio. Downloading the same playlist again adds only its new videos (a track whose file is
-  gone comes back). The tile shows progress as video downloads do, then what was added with Show in Audio; a track
+  video goes into YouTube Audio; a video link copied from inside a playlist (watch?v=...&list=...) brings the
+  playlist. Downloading the same playlist again adds only its new videos (a track whose file is gone comes back), and
+  videos MeTube already has are brought in from it rather than downloaded again. The playlist is listed with the
+  redownload preset, since a MeTube download archive otherwise hides every video it has seen. The tile shows progress as video downloads do, then what was added with Show in Audio; a track
   that fails is listed without stopping the rest. Unticked, nothing changes.
 - Ask Claude, in Edit: a button in the top bar (Command K, and Ask Claude... in the File menu) opens a panel to type a
   request ("add a slide with the Christmas Day details", "make the countdown background Christmas-Scene1"). Claude

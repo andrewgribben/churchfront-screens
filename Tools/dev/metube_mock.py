@@ -20,7 +20,9 @@ GET /adds says how many adds were accepted, so a test can check that a known vid
 Audio (download_type "audio"): browse answers for a link with list=PLtest as a playlist titled
 "Test Carols: Public Domain" with Track One, Track Two (and Track One again) and Broken Track, which fails; from
 the second browse on it also has Track Four, so a test can check that downloading it again adds only that. A
-single video's audio is an .m4a; audioOpus01 comes back as an .opus.
+single video's audio is an .m4a; audioOpus01 comes back as an .opus. list=PLarchived lists nothing unless asked
+with the redownload preset, like a MeTube whose download archive has every video in it; with "nopreset" in the
+link too, the preset is refused.
 """
 import json, time
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -43,7 +45,14 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
         url = body.get("url", "")
+        presets = body.get("ytdl_options_presets") or []
+        if presets and "nopreset" in url:
+            return self.text(400, "400: ytdl_options_presets must only contain configured preset names")
         if self.path == "/browse":
+            if "list=PLarchived" in url:
+                # Like MeTube with a download archive that lists every video: nothing unless the archive is turned off.
+                if "redownload" not in presets: return self.send(200, {"status": "error", "msg": "No entries found at this URL."})
+                return self.send(200, {"status": "ok", "title": "Archived Carols", "entries": [{"url": "https://www.youtube.com/watch?v=singleAudio", "title": "Single Hymn"}]})
             if "list=PLtest" not in url: return self.send(200, {"status": "error", "msg": "This URL is a single video, not a playlist or channel."})
             BROWSES[0] += 1
             ids = ["audioTrack1", "audioTrack2", "audioTrack1", "audioFail03"] + (["audioTrack4"] if BROWSES[0] > 1 else [])

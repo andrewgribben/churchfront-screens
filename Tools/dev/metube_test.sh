@@ -28,7 +28,9 @@ cat > "$WORK/calls.json" <<'JSON'
  ["metube", {"action": "download", "url": "https://youtu.be/singleAudio", "audio_only": true}],
  ["metube", {"action": "download", "url": "https://www.youtube.com/watch?v=singleAudio", "audio_only": true}],
  ["metube", {"action": "download", "url": "https://youtu.be/singleAudio", "audio_only": true, "playlist": "PLAYLIST"}],
- ["metube", {"action": "download", "url": "https://youtu.be/audioOpus01", "audio_only": true}]]
+ ["metube", {"action": "download", "url": "https://youtu.be/audioOpus01", "audio_only": true}],
+ ["metube", {"action": "download", "url": "https://www.youtube.com/playlist?list=PLarchived", "audio_only": true}],
+ ["metube", {"action": "download", "url": "https://www.youtube.com/playlist?list=PLarchivednopreset", "audio_only": true}]]
 JSON
 mkdir "$WORK/library"
 # A first run makes the starter library, so the test can name one of its playlists.
@@ -107,6 +109,11 @@ checks = {
     "audioSingleAgain": not out[17]["error"] and "1 already" in out[17]["result"] and len(tracks(single)) == 1,
     "audioNoServicePlaylist": out[18]["error"] and "playlist is for videos" in out[18]["result"],
     "audioOpusRefused": out[19]["error"] and "isn't audio this app plays" in out[19]["result"],
+    # A playlist MeTube's archive already has every video of is still listed (asked with the redownload preset);
+    # the video already downloaded is brought in from MeTube, not sent again.
+    "audioArchivedListed": not out[20]["error"] and "Added 1 track to Archived Carols" in out[20]["result"]
+                           and len(tracks(pls.get("Archived Carols", {}))) == 1,
+    "audioNoPresetSaysWhy": out[21]["error"] and "redownload" in out[21]["result"] and ".." not in out[21]["result"],
     # Not in the YouTube tab or the media bin.
     "audioNotInYouTubeTab": not any("/Media/Music/" in v["media"]["path"] for v in yt) and not any("/Media/Music/" in p for p in media),
     # Adds sent: the first clip, the failing one, the escaping one, the archived one (with the preset) and the fullwidth
