@@ -88,6 +88,9 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
     private var focusSending = false
     private var focusStopTries = 0
     private var focusStopEchoed = true
+    /// The move and focus requests on their way, so a teardown's stops go out after them.
+    private var moveTask: Task<Void, Never>?
+    private var focusTask: Task<Void, Never>?
 
     /// `login` is asked each time the link connects, so a login saved later is used on the next try.
     init(host: String, port: UInt16 = 8080, slotOffset: Int = 0, queue: DispatchQueue = .main, login: @escaping () -> ONVIFCredential?) {
@@ -153,20 +156,61 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
         }
     }
 
-    func stop() {
-        // Leave the camera still: a last stop if it was moving.
-        if let c = client, let p = profile?.token, !(sent?.isStop ?? true) || !want.isStop {
-            Task { try? await c.stop(profile: p) }
-        }
-        if let c = client, focusWant != 0 || (focusSent ?? 1) != 0, let v = profile?.videoSource {
-            Task { try? await c.focusStop(videoSource: v) }
-        }
-        want = Motion()
+    func stop() { stop(then: nil) }
+
+    /// Leaves the camera still and disconnects. A move or focus request still on its way is let land first, so
+    /// the stops always come after it; then the stop is sent twice, a moment apart (each tried again once if it
+    /// fails), and `done` runs on `queue` once they have gone, or straight away when nothing was moving.
+    func stop(then done: (() -> Void)?) {
+        let c = client, p = profile
+        let mayMove = sending || !want.isStop || (sent.map { !$0.isStop || !stopEchoed } ?? false)
+        let mayFocus = focusSending || focusWant != 0 || (focusSent.map { $0 != 0 } ?? true) || !focusStopEchoed
+        let pending = [moveTask, focusTask].compactMap { $0 }
+        want = Motion(); sent = nil; sending = false; stopEchoed = true
         focusWant = 0; focusSent = 0; focusSending = false; focusStopEchoed = true
+        moveTask = nil; focusTask = nil
         generation += 1
         timer?.cancel(); timer = nil
         client = nil; profile = nil
         isOnline = false
+        let q = queue
+        guard let c, let p, mayMove || (mayFocus && p.videoSource != nil) else {
+            if let done { q.async { done() } }
+            return
+        }
+        let video = mayFocus ? p.videoSource : nil
+        Task {
+            await Self.waitAtMost(Self.inFlightWait, for: pending)
+            for round in 0..<2 {
+                if mayMove {
+                    if (try? await c.stop(profile: p.token)) == nil { try? await c.stop(profile: p.token) }
+                }
+                if let v = video {
+                    if (try? await c.focusStop(videoSource: v)) == nil { try? await c.focusStop(videoSource: v) }
+                }
+                if round == 0 { try? await Task.sleep(nanoseconds: 300_000_000) }
+            }
+            if let done { q.async { done() } }
+        }
+    }
+
+    /// How long a teardown waits for a move or focus request still on its way before it sends the stops anyway. A
+    /// camera answers in well under this; one that hangs must not hold back the stop (a focus move has no timeout).
+    static let inFlightWait: UInt64 = 1_000_000_000
+
+    /// Waits for every task, or for `ns`, whichever comes first. The tasks keep running after a timeout.
+    private static func waitAtMost(_ ns: UInt64, for tasks: [Task<Void, Never>]) async {
+        guard !tasks.isEmpty else { return }
+        final class Once: @unchecked Sendable {
+            let lock = NSLock(); var k: CheckedContinuation<Void, Never>?
+            init(_ k: CheckedContinuation<Void, Never>) { self.k = k }
+            func resume() { lock.lock(); let k = self.k; self.k = nil; lock.unlock(); k?.resume() }
+        }
+        await withCheckedContinuation { (k: CheckedContinuation<Void, Never>) in
+            let once = Once(k)
+            Task { for t in tasks { await t.value }; once.resume() }
+            Task { try? await Task.sleep(nanoseconds: ns); once.resume() }
+        }
     }
 
     /// Asks the camera whether it's moving every few seconds (to know it's there), renews a move before its dead
@@ -230,12 +274,14 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
     func readPresets(_ done: ((Result<[PresetSlot: String], CameraProblem>) -> Void)?) {
         guard let c = client, let p = profile?.token else { done?(.failure(Self.notConnected)); return }
         lastPresetRead = Date()
-        let gen = generation, offset = slotOffset
+        let gen = generation, offset = slotOffset, q = queue
         Task { [weak self] in
             let result: Result<[ONVIFPreset], Error>
             do { result = .success(try await c.presets(profile: p)) } catch { result = .failure(error) }
-            self?.queue.async {
-                guard let self, gen == self.generation else { return }
+            q.async {
+                // The link was stopped or reconnected meanwhile: the answer belongs to the old connection, but the
+                // caller still hears back, so nothing waits for ever.
+                guard let self, gen == self.generation else { done?(.failure(Self.restarted)); return }
                 switch result {
                 case .success(let list):
                     let n = Self.numbered(list, slotOffset: offset)
@@ -315,7 +361,9 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
             try await c.removePreset(profile: p.token, token: t)
             gone = !(try await c.presets(profile: p.token)).contains { $0.token == t }
         }) { [weak self] err in
-            let problem = err.map { CameraProblem("\($0)") }
+            // A delete the camera finished and confirmed before a restart is a delete.
+            let restartedOnly = (err as? CameraProblem) == Self.restarted
+            let problem = restartedOnly && gone ? nil : err.map { CameraProblem("\($0)") }
                 ?? (gone ? nil : CameraProblem("The camera still lists preset \(slot)."))
             guard let self else { done(problem); return }
             self.readPresets { _ in done(problem) }
@@ -365,7 +413,7 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
         }
         sending = true
         let gen = generation
-        Task { [weak self] in
+        moveTask = Task { [weak self] in
             var ok = true
             do {
                 if m.isStop { try await c.stop(profile: p) }
@@ -416,7 +464,7 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
         let fromStill = (focusSent ?? 0) == 0
         focusSending = true
         let gen = generation
-        Task { [weak self] in
+        focusTask = Task { [weak self] in
             var ok = true
             do {
                 if m == 0 {
@@ -465,19 +513,31 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
         }
     }
 
+    func readAutoFocus(_ done: @escaping (Bool?) -> Void) {
+        var on: Bool?
+        run({ c, p in
+            guard let v = p.videoSource else { return }
+            on = try await c.autoFocusIsOn(videoSource: v)
+        }) { _ in done(on) }
+    }
+
     // MARK: Helpers
 
     private static let notConnected = CameraProblem("The camera isn't connected.")
+    /// What a request on its way is told when the link stops or reconnects before it is answered.
+    static let restarted = CameraProblem("The connection to the camera was restarted before it answered. Check the camera's preset list.")
 
     /// Runs one request against the connected camera; `done` (on `queue`) gets the error, if any.
     private func run(_ work: @escaping (ONVIFClient, ONVIFProfile) async throws -> Void, done: ((Error?) -> Void)? = nil) {
         guard let c = client, let p = profile else { done?(ONVIFError.network("not connected")); return }
-        let gen = generation
+        let gen = generation, q = queue
         Task { [weak self] in
             var err: Error?
             do { try await work(c, p) } catch { err = error }
-            self?.queue.async {
-                guard let self, gen == self.generation else { return }
+            q.async {
+                // Stopped or reconnected meanwhile: still answer, so a save, delete or recall always finishes. The
+                // request may or may not have reached the camera, so the caller is told to check.
+                guard let self, gen == self.generation else { done?(err ?? Self.restarted); return }
                 done?(err)
             }
         }

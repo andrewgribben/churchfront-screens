@@ -20,9 +20,9 @@ extension BugfixSelfTest {
         func settled() async { try? await Task.sleep(nanoseconds: 300_000_000) }
 
         // Tab order: the first order, a move, the saved order read back, unknown names dropped, reset.
-        check("tabs.edit.defaultOrder", UIState.EditTab.allCases.map(\.rawValue) == ["Slides", "Design", "Macros", "Timers", "Messages", "Props"])
+        check("tabs.edit.defaultOrder", UIState.EditTab.allCases.map(\.rawValue) == ["Slides", "Design", "Macros", "Timers", "Messages", "Props", "Cameras"])
         let moved = TabOrder.move(UIState.EditTab.props, onto: .slides, in: UIState.EditTab.allCases)
-        check("tabs.move", moved.first == .props && moved.count == 6 && Set(moved) == Set(UIState.EditTab.allCases))
+        check("tabs.move", moved.first == .props && moved.count == UIState.EditTab.allCases.count && Set(moved) == Set(UIState.EditTab.allCases))
         check("tabs.step", TabOrder.step(UIState.EditTab.slides, by: 1, in: UIState.EditTab.allCases)[1] == .slides
               && TabOrder.step(UIState.EditTab.slides, by: -1, in: UIState.EditTab.allCases) == UIState.EditTab.allCases)
         ui.editTabOrder = moved
@@ -30,7 +30,7 @@ extension BugfixSelfTest {
               && TabOrder.load(UIState.EditTab.self, key: TabOrder.editKey) == moved)
         UserDefaults.standard.set(["Nonsense", "Timers"], forKey: "selftest.tabOrder")
         let loaded = TabOrder.load(UIState.EditTab.self, key: "selftest.tabOrder")
-        check("tabs.load.unknownDropped", loaded.first == .timers && loaded.count == 6)
+        check("tabs.load.unknownDropped", loaded.first == .timers && loaded.count == UIState.EditTab.allCases.count)
         UserDefaults.standard.removeObject(forKey: "selftest.tabOrder")
         check("tabs.parse", TabOrder.parse("messages, slides", named: UIState.EditTab.named)?.prefix(2) == [.messages, .slides])
 

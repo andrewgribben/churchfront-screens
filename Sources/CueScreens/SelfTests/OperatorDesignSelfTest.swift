@@ -86,7 +86,7 @@ extension BugfixSelfTest {
         live.perform(.stopTimer(timer.id))
 
         // M3: the Edit workspaces, in the row under the toolbar, and the inspector that follows them.
-        check("m3.tabs.order", UIState.EditTab.allCases.map(\.rawValue) == ["Slides", "Design", "Macros", "Timers", "Messages", "Props"])
+        check("m3.tabs.order", UIState.EditTab.allCases.map(\.rawValue) == ["Slides", "Design", "Macros", "Timers", "Messages", "Props", "Cameras"])
         ui.editTab = .slides   // from a known tab: the last one used is kept between launches
         ui.editTab = .macros
         check("m3.inspector.macros", ui.inspector == .macro)

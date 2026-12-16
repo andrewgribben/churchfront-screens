@@ -6,6 +6,29 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- Cameras, part 4: Edit > Cameras, a tab of its own beside Slides, Design, Macros, Timers, Messages and Props
+  (draggable like them, and in the row only while camera control is on in Settings, Video inputs). On the left the
+  cameras, each with its small picture, whether it answers, and a red On air tag on the one that is on air; in the
+  middle the picked camera's live picture, large; beside it the controls: a move pad (hold an arrow to move, the
+  middle stops), Wider and Closer (hold), focus Auto or By hand (Near and Far, held, renewed every second so a held
+  pull keeps going and a let-go one always stops), Focus once, speed (Slow to Fast, kept per camera), Home and Stop.
+  The live picture takes the arrow keys (move) and + and − (zoom) only after it is clicked, with a blue ring and a
+  line saying so; Escape or a click elsewhere lets go, and letting go of a key stops the camera. The on-air camera
+  is marked, not locked: the church decided a person framing a shot may move the live camera. The lower half of the
+  tab and the save button are kept for presets (the next part); until then they list the camera's own preset numbers.
+  The right column has the picked camera's settings, moved here from Settings, Video inputs (one Edit tab per
+  component): name, Check camera (connects again and says whether it answers, its model and how many presets it
+  has), address and port, login, the video input that shows it, the macro that puts it on air, its picture stream,
+  travel time, and Remove. Settings, Video inputs keeps only the on/off switch, with a button to Edit, Cameras. New
+  camera is in the tab's header. `edit cameras` (or `edit ptz`) opens the tab, `edit camera <name>` opens it on that
+  camera. One connection per camera (CameraLinks) follows the library: made while camera control is on and the
+  camera has an address, made again when its address, port or login changes or Check camera is pressed, and the
+  camera left still and the connection dropped when it is removed or camera control is turned off.
+- Connector: camera_move (pan, tilt and or zoom for 0.1 to 3 seconds, then stop), camera_stop (one camera or all,
+  always allowed), camera_focus (auto, manual, once, near, far), camera_home and camera_snapshot (a still from the
+  camera's picture stream, handed back as an image to Claude Desktop, Claude Code and Ask Claude). In Edit Claude
+  moves a camera without asking; in Show it asks the operator first, and says when the camera is on air. They make no
+  undo step (they change nothing in the library). Self-tests: CAMERATAB, also part of BUGFIX.
 - Cameras, part 1 (nothing to see yet, and off): the engine that talks to the church's PTZ cameras over ONVIF, brought
   across from our Churchfront Video fork (branch onvif/all-together) into Sources/CueScreens/Cameras. It moves a
   camera (pan, tilt, zoom), stops it, sends it home, pulls focus by hand or turns autofocus on, and lists, recalls,
@@ -116,6 +139,21 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   Help, Remote commands lists edit's six tabs.
 
 ### Fixed
+- Cameras: leaving a camera still is now ordered and waited for. When a camera's connection closes (removed, its
+  address changed, camera control off, Check camera) a move or focus request still on its way lands first, then the
+  stop goes out twice (each retried once); a camera that wasn't moving gets no stop, so a joystick move isn't cut
+  short. Quitting waits for those stops, at most 1.5 seconds. The on-air watcher does nothing while camera control is
+  off or there are no cameras. A typed camera port that isn't a port keeps the port it had instead of going back to
+  8080.
+- Cameras: a key held on the camera picture in Edit > Cameras can no longer leave a camera moving. The held keys
+  are let go, and the camera stopped, when the window stops being key (Command-Tab, another window, an alert), the
+  app stops being active, Command, Option or Control goes down, or the mouse goes down outside the picture (which
+  also takes the keys away from it). "+" and "=" count as one key, as do "-" and "_", so a Shift change between press
+  and release still stops the zoom. A teardown waits at most a second for a move or focus request still on its way,
+  then sends the stops anyway. Move left and Move right in the Edit tab row's menu step past a hidden tab.
+- Edit > Cameras looks: red is only for On air (a camera that doesn't answer is marked amber, here and on its
+  picture), one On air mark per card, the controls box runs to the picture's bottom edge, the preset save button
+  stays readable while it does nothing, cards show a hover, and the empty tab has its own New camera button.
 - The connector's get_now (and get_show's live section) now reports a slide live on the announcements layer.
   It only read the slide layer, so an announcement showing over the media on an output looked like nothing was
   live, and an agent editing that slide couldn't tell it was on air. live.announcement now names its

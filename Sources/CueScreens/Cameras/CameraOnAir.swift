@@ -38,10 +38,17 @@ enum CameraOnAir {
     }
 
     private static func observe() {
-        let now = withObservationTracking { showingNow() } onChange: {
+        // With camera control off or no cameras there is nothing to follow; only those two are watched then.
+        let now = withObservationTracking { watchingCameras ? showingNow() : [] } onChange: {
             DispatchQueue.main.async { MainActor.assumeIsolated { observe() } }
         }
         settle(now, at: Date())
+    }
+
+    /// Whether there are cameras to follow: camera control on and at least one camera.
+    private static var watchingCameras: Bool {
+        let show = Store.shared.show
+        return show.cameraSettings.enabled && !show.cameras.isEmpty
     }
 
     /// Records what has stopped showing since the last look, as leaving until its fade ends.

@@ -39,6 +39,9 @@ protocol PTZLink: AnyObject {
     func start()
     /// Leaves the camera still and disconnects.
     func stop()
+    /// Leaves the camera still and disconnects, then calls `done` once the stops have been sent (after any move
+    /// still on its way), so quitting can wait for them.
+    func stop(then done: (() -> Void)?)
 
     /// Pan and tilt speeds from -1 to 1 (right and up positive), with a curve for fine control near the middle.
     /// A move lasts only a couple of seconds unless renewed, so a camera that stops hearing from the app stops.
@@ -55,6 +58,8 @@ protocol PTZLink: AnyObject {
     func autoFocus(_ on: Bool)
     /// Focuses once: a camera on manual focus gets autofocus for a moment, then goes back to manual.
     func focusOnce()
+    /// Reads whether the camera is on autofocus: `done` gets true or false, or nil when it can't be read.
+    func readAutoFocus(_ done: @escaping (Bool?) -> Void)
 
     /// Goes to a preset. `done` gets nil once the camera has taken the request (not when it has arrived:
     /// these cameras can't say).
@@ -67,4 +72,9 @@ protocol PTZLink: AnyObject {
     func savePreset(_ slot: PresetSlot, name: String, replacing: Bool, _ done: @escaping (Result<PresetSlot, CameraProblem>) -> Void)
     /// Removes preset `slot` from the camera, then reads the list back to check it went.
     func deletePreset(_ slot: PresetSlot, _ done: @escaping (CameraProblem?) -> Void)
+}
+
+extension PTZLink {
+    /// A link that can't read its focus mode says so.
+    func readAutoFocus(_ done: @escaping (Bool?) -> Void) { done(nil) }
 }

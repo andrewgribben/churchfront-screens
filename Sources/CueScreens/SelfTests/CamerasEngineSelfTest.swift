@@ -280,6 +280,41 @@ extension BugfixSelfTest {
         link.stop()
         ONVIFLink.heartbeat = 5
 
+        // A request on its way when the link stops or reconnects still finishes, with a plain failure: a save, a
+        // delete, a recall and a list read never wait for ever.
+        link = await connectedLink()
+        PretendONVIFCamera.with { PretendONVIFCamera.slow = ["SetPreset": 0.8, "RemovePreset": 0.8, "GotoPreset": 0.8, "GetPresets": 0.8] }
+        var savedAnswer: Result<PresetSlot, CameraProblem>?
+        var deletedAnswer: CameraProblem?? = .none
+        var recallAnswer: CameraProblem?? = .none
+        var readAnswer: Result<[PresetSlot: String], CameraProblem>?
+        link.savePreset(60, name: "Mid save", replacing: false) { savedAnswer = $0 }
+        link.deletePreset(1) { deletedAnswer = .some($0) }
+        link.recall(2) { recallAnswer = .some($0) }
+        link.readPresets { readAnswer = $0 }
+        await camWait(0.2) { false }
+        link.start()                                   // reconnects, as after missed heartbeats or a new login
+        await camWait(6) { savedAnswer != nil && deletedAnswer != nil && recallAnswer != nil && readAnswer != nil }
+        func restarted(_ p: CameraProblem?) -> Bool { p?.description.contains("restarted") == true }
+        check("cameras.restart.pendingFinish", savedAnswer != nil && deletedAnswer != nil && recallAnswer != nil && readAnswer != nil)
+        // A save the camera finished and listed in its own read-back is a save; otherwise it says the link restarted.
+        check("cameras.restart.plainFailure", { switch savedAnswer {
+                case .failure(let p)?: return restarted(p)
+                case .success(let n)?: return n == 60 && PretendONVIFCamera.presetTokens.contains("60")
+                case nil: return false } }()
+              && (restarted(deletedAnswer ?? nil) || (deletedAnswer == .some(nil) && !PretendONVIFCamera.presetTokens.contains("1")))
+              && restarted(recallAnswer ?? nil)
+              && { if case .failure(let p)? = readAnswer { return restarted(p) } else { return false } }())
+        // And when it stops for good (camera removed, camera control off, quitting).
+        await camWait(3) { link.isOnline }
+        var stoppedAnswer: CameraProblem?? = .none
+        link.recall(3) { stoppedAnswer = .some($0) }
+        await camWait(0.2) { false }
+        link.stop()
+        await camWait(4) { stoppedAnswer != nil }
+        check("cameras.stop.pendingFinish", restarted(stoppedAnswer ?? nil))
+        PretendONVIFCamera.with { PretendONVIFCamera.slow = [:] }
+
         // Tracking speeds follow the measured curve.
         func degrees(_ v: Double) -> Double { ONVIFLink.fullSpeedDegrees * pow(v, ONVIFLink.speedCurve) }
         check("cameras.speedCurve", [0.05, 0.1, 0.2, 0.4, 1.0].allSatisfy { abs(ONVIFLink.velocity(degrees: degrees($0)) - $0) < 1e-9 && abs(ONVIFLink.velocity(degrees: -degrees($0)) + $0) < 1e-9 }

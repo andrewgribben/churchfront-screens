@@ -20,6 +20,7 @@ struct ProgrammerInspector: View {
             case .timers: EditRail { TimerInspector() }
             case .messages: EditRail { MessageInspector() }
             case .props: EditRail { PropInspector() }
+            case .cameras: EditRail { CamerasInspector() }
             }
         }
         .background(Signal.surface)
