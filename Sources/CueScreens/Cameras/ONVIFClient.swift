@@ -6,9 +6,13 @@
 import Foundation
 
 /// A camera's ONVIF login, as Screens hands it to the link. Where it is kept is not this file's business.
-struct ONVIFCredential: Sendable, Equatable {
+struct ONVIFCredential: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     let user: String
     let password: String
+    /// Printing, logging or dumping a login shows the user name only.
+    var description: String { "ONVIFCredential(user: \(user), password: hidden)" }
+    var debugDescription: String { description }
+    var customMirror: Mirror { Mirror(self, children: ["user": user, "password": "hidden"]) }
 }
 
 // MARK: - What a camera tells us
@@ -93,17 +97,21 @@ actor ONVIFClient {
     private var cameraClockOffset: TimeInterval?
     private var useCameraClock = false
 
-    init(host: String, port: UInt16, credential: ONVIFCredential?, configuration: URLSessionConfiguration? = nil, timeout: TimeInterval = 3) {
+    /// `timeout` is how long a request may wait for the camera between pieces of its reply; `replyLimit` is how
+    /// long a whole reply may take, so a device that keeps sending can't hold a request open.
+    init(host: String, port: UInt16, credential: ONVIFCredential?, configuration: URLSessionConfiguration? = nil,
+         timeout: TimeInterval = 3, replyLimit: TimeInterval = 10) {
         self.host = host
         self.port = port
         self.credential = credential
         self.timeout = timeout
         let cfg = configuration ?? .ephemeral
         cfg.timeoutIntervalForRequest = timeout
+        cfg.timeoutIntervalForResource = replyLimit
         cfg.urlCache = nil
         cfg.httpCookieStorage = nil
         cfg.httpMaximumConnectionsPerHost = 2
-        session = URLSession(configuration: cfg, delegate: credential.map(DigestOnlyDelegate.init), delegateQueue: nil)
+        session = URLSession(configuration: cfg, delegate: CameraSessionDelegate(host: host, credential: credential), delegateQueue: nil)
         services[.device] = URL(string: "http://\(Self.hostForURL(host)):\(port)/onvif/device_service")
     }
 
@@ -300,14 +308,24 @@ actor ONVIFClient {
         req.setValue("application/soap+xml; charset=utf-8", forHTTPHeaderField: "Content-Type")
         req.httpBody = Data(ONVIFSOAP.envelope(body: body, security: security).utf8)
 
-        let data: Data, response: URLResponse
+        // The reply is read as it arrives and given up as soon as it is bigger than any ONVIF reply, so a broken or
+        // hostile device can't fill this Mac's memory.
+        var data = Data()
+        let response: URLResponse
         do {
-            (data, response) = try await session.data(for: req)
+            let (bytes, r) = try await session.bytes(for: req)
+            response = r
+            if r.expectedContentLength > Int64(ONVIFXML.maxBytes) { bytes.task.cancel(); throw ONVIFError.badReply("too big") }
+            for try await b in bytes {
+                data.append(b)
+                if data.count > ONVIFXML.maxBytes { bytes.task.cancel(); throw ONVIFError.badReply("too big") }
+            }
+        } catch let e as ONVIFError {
+            throw e
         } catch {
             throw ONVIFError.network((error as? URLError)?.localizedDescription ?? "\(error)")
         }
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard data.count <= ONVIFXML.maxBytes else { throw ONVIFError.badReply("too big") }
         // Some cameras answer HTTP 400 or 500 with a SOAP fault, others with nothing at all.
         let root = data.isEmpty ? nil : try? ONVIFXML.parse(data)
         if let root, let b = ONVIFSOAP.body(root) {
@@ -320,18 +338,35 @@ actor ONVIFClient {
     }
 }
 
-/// Answers an HTTP login challenge with Digest only. Basic would send the password in the
-/// clear over HTTP, so it's turned down (the camera then offers Digest, or WS-Security does).
-final class DigestOnlyDelegate: NSObject, URLSessionTaskDelegate {
-    let credential: URLCredential
-    init(_ c: ONVIFCredential) { credential = URLCredential(user: c.user, password: c.password, persistence: .forSession) }
+/// The session's rules for every request to a camera:
+/// - Redirects are never followed. A redirect would re-send the request (and its login header) to an address the
+///   camera chose, past `rebase` and past `CameraAddressGuard`.
+/// - An HTTP login challenge is answered with Digest only, and only from the camera's own address. Basic would
+///   send the password in the clear over HTTP, so it's turned down (the camera then offers Digest, or WS-Security
+///   does).
+final class CameraSessionDelegate: NSObject, URLSessionTaskDelegate {
+    let host: String
+    let credential: URLCredential?
+    init(host: String, credential c: ONVIFCredential?) {
+        self.host = NetAccess.normal(host)
+        credential = c.map { URLCredential(user: $0.user, password: $0.password, persistence: .forSession) }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
                     completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
-        switch challenge.protectionSpace.authenticationMethod {
+        let space = challenge.protectionSpace
+        switch space.authenticationMethod {
         case NSURLAuthenticationMethodHTTPDigest:
-            if challenge.previousFailureCount == 0 { completionHandler(.useCredential, credential) }
-            else { completionHandler(.cancelAuthenticationChallenge, nil) }   // wrong login: stop, don't loop
+            if let credential, NetAccess.normal(space.host) == host, challenge.previousFailureCount == 0 {
+                completionHandler(.useCredential, credential)
+            } else {
+                completionHandler(.cancelAuthenticationChallenge, nil)   // no login, another host, or a wrong login: stop
+            }
         case NSURLAuthenticationMethodHTTPBasic:
             completionHandler(.rejectProtectionSpace, nil)
         default:

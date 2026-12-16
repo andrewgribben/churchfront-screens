@@ -7,7 +7,7 @@ import AppKit
 ///
 ///     CUESCREENS_ALLOW_REAL_CAMERAS=1 CUESCREENS_CAMERAPROBETEST=<report.json>
 ///     CUESCREENS_CAMERAPROBE_HOST=<address> CUESCREENS_CAMERAPROBE_LOGIN=<file: user, then password, on two lines>
-///     [CUESCREENS_CAMERAPROBE_MOVE=1 CUESCREENS_CAMERAPROBE_SLOT=200 CUESCREENS_CAMERAPROBE_RECALL=<team preset>]
+///     [CUESCREENS_CAMERAPROBE_MOVE=1 CUESCREENS_CAMERAPROBE_SLOT=50 CUESCREENS_CAMERAPROBE_RECALL=<team preset>]
 ///
 /// Without MOVE it only reads: who made the camera, its clock, presets and focus mode. With MOVE it saves the
 /// current view into the spare slot (only if that slot is free), nudges the camera and stops it, puts it back by
@@ -56,14 +56,15 @@ extension BugfixSelfTest {
 
             let searching = env["CUESCREENS_CAMERAPROBE_SLOTSEARCH"] == "1"
             guard env["CUESCREENS_CAMERAPROBE_MOVE"] == "1" || searching else { return }
-            let slot = Int(env["CUESCREENS_CAMERAPROBE_SLOT"] ?? "") ?? 200
+            let slot = Int(env["CUESCREENS_CAMERAPROBE_SLOT"] ?? "") ?? 50
             let link = ONVIFLink(host: host, login: { login })
             link.start()
             await probeWait(5) { link.isOnline && !link.presets.isEmpty }
             guard link.isOnline else { r["error"] = "The link didn't connect."; return }
 
-            // The highest slot the camera keeps: saves (which don't move the camera) into free slots, each removed
-            // straight away. Slots in use, and 90 to 99 (menu functions on many cameras), are never touched.
+            // Which slots up to the engine's limit (127) the camera keeps: saves (which don't move the camera) into
+            // free slots, each removed straight away. The engine refuses anything above the limit, so this can't
+            // reach the slots the church's cameras were found to drop. Slots in use, and 90 to 99 (menu functions on many cameras), are never touched.
             if searching {
                 let original = link.presets
                 func usable(_ s: Int) -> Bool { original[s] == nil && !(90...99).contains(s) }
@@ -91,7 +92,7 @@ extension BugfixSelfTest {
                     return fresh == original ? kept : nil
                 }
                 var lo = original.keys.filter { $0 < 90 }.max() ?? 0, hi: Int?
-                for s in [50, 64, 100, 128, 200, 255] where usable(s) {
+                for s in [50, 64, 100, ONVIFLink.maxSlot] where usable(s) {
                     guard let k = await keeps(s) else { break }
                     if k { lo = max(lo, s) } else { hi = min(hi ?? s, s) }
                 }

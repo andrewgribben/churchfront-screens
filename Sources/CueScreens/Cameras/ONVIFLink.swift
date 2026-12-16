@@ -41,6 +41,12 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
     static let speedCurve = 1.28
     /// The focus speed the cameras take at full speed (the Tenveo's range is -7…7).
     static var fullFocusSpeed = 7.0
+    /// ONVIF's focus move has no timeout of its own, so the link stops a focus pull that hasn't been asked for
+    /// again within this time: a caller holding focus calls `focus` again to keep it going.
+    nonisolated(unsafe) static var focusDeadMan: TimeInterval = 2
+    /// The highest preset slot these cameras keep. The church's Tenveo cameras answer a save to 128 or above as
+    /// done and then don't list it, so the engine refuses those slots before sending anything.
+    static let maxSlot: PresetSlot = 127
 
     /// The ONVIF velocity (-1…1) for a speed in degrees a second.
     static func velocity(degrees d: Double) -> Double {
@@ -74,7 +80,14 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
     private var sending = false
     private var stopTries = 0
     private var stopEchoed = true
-    private var focusing = false
+    // Focus: one request at a time, latest wins, like pan, tilt and zoom, so a stop is never overtaken by the
+    // move before it.
+    private var focusWant = 0.0
+    private var focusSent: Double? = 0
+    private var focusAskedAt = Date.distantPast
+    private var focusSending = false
+    private var focusStopTries = 0
+    private var focusStopEchoed = true
 
     /// `login` is asked each time the link connects, so a login saved later is used on the next try.
     init(host: String, port: UInt16 = 8080, slotOffset: Int = 0, queue: DispatchQueue = .main, login: @escaping () -> ONVIFCredential?) {
@@ -91,6 +104,7 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
 
     func start() {
         generation += 1
+        timer?.cancel(); timer = nil
         let gen = generation
         guard !host.isEmpty else { onProblem?(CameraProblem("The camera has no address.")); return }
         guard CameraAddressGuard.allows(host: host) else {
@@ -121,6 +135,7 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
                     self.readPresets(nil)
                     self.watch(gen)
                     self.pump()
+                    self.focusPump()
                 }
             } catch {
                 self?.queue.async {
@@ -143,10 +158,11 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
         if let c = client, let p = profile?.token, !(sent?.isStop ?? true) || !want.isStop {
             Task { try? await c.stop(profile: p) }
         }
-        if let c = client, focusing, let v = profile?.videoSource {
+        if let c = client, focusWant != 0 || (focusSent ?? 1) != 0, let v = profile?.videoSource {
             Task { try? await c.focusStop(videoSource: v) }
         }
-        want = Motion(); focusing = false
+        want = Motion()
+        focusWant = 0; focusSent = 0; focusSending = false; focusStopEchoed = true
         generation += 1
         timer?.cancel(); timer = nil
         client = nil; profile = nil
@@ -162,6 +178,7 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
         t.setEventHandler { [weak self] in
             guard let self, gen == self.generation else { return }
             if !self.want.isStop, Date().timeIntervalSince(self.sentAt) > Self.deadMan / 2 { self.sent = nil; self.pump() }
+            if self.focusWant != 0, Date().timeIntervalSince(self.focusAskedAt) > Self.focusDeadMan { self.focusWant = 0; self.focusPump() }
             if Date().timeIntervalSince(self.lastBeat) >= Self.heartbeat { self.beat(gen) }
             if Date().timeIntervalSince(self.lastPresetRead) >= 30 { self.readPresets(nil) }
         }
@@ -194,12 +211,20 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
     static func numbered(_ presets: [ONVIFPreset], slotOffset: Int) -> [PresetSlot: ONVIFPreset] {
         var out: [PresetSlot: ONVIFPreset] = [:]
         var other: [ONVIFPreset] = []
+        // "7" and "07" are the same slot; if a camera lists both, the second is numbered with the others below
+        // rather than hidden.
         for p in presets {
-            if let t = Int(p.token), t >= 0, t < 100_000, t - slotOffset >= 0 { out[t - slotOffset] = p } else { other.append(p) }
+            if let n = slot(of: p.token, slotOffset: slotOffset), out[n] == nil { out[n] = p } else { other.append(p) }
         }
         var next = (out.keys.max() ?? 0) + 1
         for p in other.sorted(by: { ($0.name, $0.token) < ($1.name, $1.token) }) { out[next] = p; next += 1 }
         return out
+    }
+
+    /// The slot a numeric token stands for, or nil for a token that isn't a number.
+    static func slot(of token: String, slotOffset: Int) -> PresetSlot? {
+        guard let t = Int(token), t >= 0, t < 100_000, t - slotOffset >= 0 else { return nil }
+        return t - slotOffset
     }
 
     func readPresets(_ done: ((Result<[PresetSlot: String], CameraProblem>) -> Void)?) {
@@ -240,7 +265,10 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
     /// some cameras (the Tenveo) accept a preset they then don't list. A new slot that isn't listed is removed
     /// again and the save reported as failed; a replaced one is left alone (removing it would lose the old preset).
     func savePreset(_ slot: PresetSlot, name: String, replacing: Bool, _ done: @escaping (Result<PresetSlot, CameraProblem>) -> Void) {
-        guard slot >= 0, slot + slotOffset < 100_000 else { done(.failure(CameraProblem("There is no preset slot \(slot)."))); return }
+        guard (0...Self.maxSlot).contains(slot) else {
+            done(.failure(CameraProblem("Presets can be saved in slots 0 to \(Self.maxSlot) only; the camera doesn't keep slot \(slot).")))
+            return
+        }
         let shown = String((name.isEmpty ? "\(slot)" : name).prefix(32))
         var result: Result<PresetSlot, CameraProblem> = .failure(CameraProblem("The camera didn't answer."))
         let offset = slotOffset
@@ -254,6 +282,17 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
             let t = existing ?? String(slot + offset)
             let kept = try await c.setPreset(profile: p.token, token: t, name: shown, replacing: existing != nil)
             let after = try await c.presets(profile: p.token)
+            // A camera may keep the preset under a token of its own choosing. One that stands for another slot
+            // isn't what was asked for: a new one there is removed again, and one that was already there (the
+            // camera wrote over another preset) is left and reported.
+            if kept != t, Self.slot(of: kept, slotOffset: offset) != slot {
+                let wasThere = before.values.contains { $0.token == kept }
+                if !wasThere, after.contains(where: { $0.token == kept }) { try? await c.removePreset(profile: p.token, token: kept) }
+                result = .failure(CameraProblem(wasThere
+                    ? "The camera saved over its preset \(kept) instead of slot \(slot). Check that preset on the camera."
+                    : "The camera put the preset in \(kept) instead of slot \(slot), so it was removed again."))
+                return
+            }
             if after.contains(where: { $0.token == kept || $0.token == t }) {
                 result = .success(slot)
             } else if existing == nil {
@@ -307,7 +346,8 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
     func stopMoving() {
         want = Motion()
         pump()
-        if focusing { focus(0) }
+        focusWant = 0
+        focusPump()
     }
 
     private static func clamp(_ x: Double) -> Double { x.isFinite ? min(1, max(-1, x)) : 0 }
@@ -356,28 +396,58 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
     // MARK: Focus
 
     func focus(_ speed: Double) {
-        let s = Self.clamp(speed)
-        if s == 0 {
-            guard focusing else { return }
-            focusing = false
-            run { c, p in
-                guard let v = p.videoSource else { return }
-                try await c.focusStop(videoSource: v)
-            }
-            return
+        focusWant = Self.clamp(speed)
+        if focusWant != 0 { focusAskedAt = Date() }
+        focusPump()
+    }
+
+    /// Sends the wanted focus speed when no focus request is on its way. Starting from still, a camera on
+    /// autofocus is switched to manual first (in the same request, so nothing can come between). A stop is sent
+    /// twice, a moment apart, and retried if it fails, so focus is never left running.
+    private func focusPump() {
+        guard !focusSending, let c = client, let v = profile?.videoSource else { return }
+        let m = focusWant
+        if m == focusSent {
+            guard m == 0, !focusStopEchoed else { return }
+            focusStopEchoed = true
+        } else if m == 0 {
+            focusStopEchoed = false
         }
-        let first = !focusing
-        focusing = true
-        let speed = s * Self.fullFocusSpeed
-        run { c, p in
-            guard let v = p.videoSource else { return }
-            // Pulling focus by hand means manual focus; autofocus would undo it.
-            if first, try await c.autoFocusIsOn(videoSource: v) == true { try await c.setAutoFocus(videoSource: v, on: false) }
-            try await c.focusMove(videoSource: v, speed: speed)
+        let fromStill = (focusSent ?? 0) == 0
+        focusSending = true
+        let gen = generation
+        Task { [weak self] in
+            var ok = true
+            do {
+                if m == 0 {
+                    try await c.focusStop(videoSource: v)
+                } else {
+                    // Pulling focus by hand means manual focus; autofocus would undo it.
+                    if fromStill, try await c.autoFocusIsOn(videoSource: v) == true { try await c.setAutoFocus(videoSource: v, on: false) }
+                    try await c.focusMove(videoSource: v, speed: m * Self.fullFocusSpeed)
+                }
+            } catch { ok = false }
+            self?.queue.async {
+                guard let self, gen == self.generation else { return }
+                self.focusSending = false
+                if ok || m != 0 || self.focusStopTries >= 3 {
+                    self.focusSent = m
+                    self.focusStopTries = 0
+                } else {
+                    self.focusStopTries += 1
+                    self.queue.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.focusPump() }
+                    return
+                }
+                if self.focusWant != m { self.focusPump() }
+                else if m == 0, !self.focusStopEchoed {
+                    self.queue.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.focusPump() }
+                }
+            }
         }
     }
 
     func autoFocus(_ on: Bool) {
+        if on, focusWant != 0 { focusWant = 0; focusPump() }
         run { c, p in
             guard let v = p.videoSource else { return }
             try await c.setAutoFocus(videoSource: v, on: on)

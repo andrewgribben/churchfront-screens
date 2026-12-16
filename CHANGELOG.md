@@ -9,11 +9,16 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 - Cameras, part 1 (nothing to see yet, and off): the engine that talks to the church's PTZ cameras over ONVIF, brought
   across from our Churchfront Video fork (branch onvif/all-together) into Sources/CueScreens/Cameras. It moves a
   camera (pan, tilt, zoom), stops it, sends it home, pulls focus by hand or turns autofocus on, and lists, recalls,
-  saves and removes the camera's own presets. Presets use the joystick's numbers and may be saved to any slot; a slot
-  already in use is written over only when the caller says a person agreed, and a save counts only once the camera
-  lists it (a new slot the camera doesn't list is removed again). Moves last two seconds unless renewed, so a camera
-  that stops hearing from Screens stops by itself; a stop is sent twice and retried if it fails; the camera is asked
-  every five seconds whether it is still there. Renaming a preset is left to Screens' own list (ONVIF can't rename
+  saves and removes the camera's own presets. Presets use the joystick's numbers and may be saved to any slot from 0
+  to 127 (the cameras drop higher ones, so those are refused before anything is sent); a slot already in use is
+  written over only when the caller says a person agreed, and a save counts only once the camera lists it in the slot
+  asked for (a new slot the camera doesn't list, or keeps under another slot's number, is removed again; 7 and 07 are
+  the same slot). Moves last two seconds unless renewed, so a camera that stops hearing from Screens stops by itself;
+  focus goes one request at a time, so letting go always ends with a stop, and a focus pull stops by itself after two
+  seconds unless asked again; a stop is sent twice and retried if it fails; the camera is asked every five seconds
+  whether it is still there. A camera's reply is limited as it arrives (256 KB, ten seconds for the whole reply),
+  redirects are never followed, the HTTP login is given only to the camera's own address, and a login never prints
+  its password. Renaming a preset is left to Screens' own list (ONVIF can't rename
   without saving the camera's current position over it). Nothing creates a camera link yet. A test copy (its own
   bundle id, or a self-test run) talks only to cameras on this Mac unless CUESCREENS_ALLOW_REAL_CAMERAS=1 is set for
   an agreed session with real cameras; the check sits under every request. Debug builds carry a pretend ONVIF camera

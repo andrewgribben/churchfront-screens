@@ -80,6 +80,38 @@ extension BugfixSelfTest {
         do { try await wrong.connect() } catch { wrongError = error as? ONVIFError }
         check("cameras.client.wrongLogin", wrongError == .notAuthorized)
 
+        // A login never shows its password when printed, logged or dumped.
+        let secret = ONVIFCredential(user: "operator", password: "s3cret-pw")
+        var dumped = ""
+        dump(secret, to: &dumped)
+        check("cameras.credential.hidden", !"\(secret)".contains("s3cret") && !String(reflecting: secret).contains("s3cret")
+              && !dumped.contains("s3cret") && "\(secret)".contains("operator"))
+
+        // A redirect is never followed: nothing reaches the address it names, from a test copy or with the login.
+        PretendONVIFCamera.reset()
+        PretendONVIFCamera.with { PretendONVIFCamera.redirectTo = "http://\(real):8080/onvif/ptz_service" }
+        let redirected = ONVIFClient(host: "127.0.0.1", port: 8080, credential: PretendONVIFCamera.login, configuration: PretendONVIFCamera.configuration())
+        var redirectFailed = false
+        do { try await redirected.connect() } catch { redirectFailed = true }
+        check("cameras.client.noRedirects", redirectFailed && PretendONVIFCamera.requestCount > 0
+              && PretendONVIFCamera.with { PretendONVIFCamera.requests.allSatisfy { $0.host == "127.0.0.1" } })
+
+        // A reply is bounded while it arrives: one bigger than any ONVIF reply is given up at the limit, and one that
+        // never ends is given up when the whole-reply time runs out.
+        PretendONVIFCamera.reset()
+        PretendONVIFCamera.with { PretendONVIFCamera.oversizedReply = true }
+        var oversizedError: ONVIFError?
+        do { try await client.connect() } catch { oversizedError = error as? ONVIFError }
+        check("cameras.client.oversizedReply", oversizedError == .badReply("too big"))
+        PretendONVIFCamera.reset()
+        PretendONVIFCamera.with { PretendONVIFCamera.endlessReply = true }
+        let endless = ONVIFClient(host: "127.0.0.1", port: 8080, credential: PretendONVIFCamera.login, configuration: PretendONVIFCamera.configuration(), replyLimit: 1.5)
+        let endlessStart = Date()
+        var endlessFailed = false
+        do { try await endless.connect() } catch { endlessFailed = true }
+        check("cameras.client.endlessReply", endlessFailed && Date().timeIntervalSince(endlessStart) < 6)
+        PretendONVIFCamera.reset()
+
         // The link, connected to the pretend camera.
         func connectedLink(tokens: [String]? = nil) async -> ONVIFLink {
             if let tokens { PretendONVIFCamera.reset(presetTokens: tokens) } else { PretendONVIFCamera.reset() }
@@ -135,30 +167,49 @@ extension BugfixSelfTest {
         let taken = await save(link, 5, "Pulpit")
         check("cameras.save.slotInUseRefused", { if case .failure = taken { return true } else { return false } }()
               && PretendONVIFCamera.sent("SetPreset").count == setsBefore && PretendONVIFCamera.presetTokens.contains("5"))
-        let saved = await save(link, 200, "Piano")
-        check("cameras.save.anySlot", saved == .success(200) && link.presets[200] == "Piano"
-              && PretendONVIFCamera.sent("SetPreset").last?.contains("<tptz:PresetToken>200</tptz:PresetToken>") == true)
+        let saved = await save(link, 127, "Piano")
+        check("cameras.save.anySlot", saved == .success(127) && link.presets[127] == "Piano"
+              && PretendONVIFCamera.sent("SetPreset").last?.contains("<tptz:PresetToken>127</tptz:PresetToken>") == true)
+        // Slots the cameras don't keep (128 and up, or below 0) are refused before anything is sent.
+        let sentBefore = PretendONVIFCamera.requestCount
+        let tooHigh = await save(link, 128, "Too high")
+        let negative = await save(link, -1, "Negative")
+        check("cameras.save.slotLimit", { if case .failure(let p) = tooHigh { return p.description.contains("0 to 127") } else { return false } }()
+              && { if case .failure = negative { return true } else { return false } }() && PretendONVIFCamera.requestCount == sentBefore)
         let over = await save(link, 5, "Pulpit", replacing: true)
         check("cameras.save.replaceWhenAsked", over == .success(5) && link.presets[5] == "Pulpit"
               && PretendONVIFCamera.sent("SetPreset").last?.contains("<tptz:PresetToken>5</tptz:PresetToken>") == true)
 
         // A camera that takes a new preset and then doesn't list it: the save fails and that one slot is cleared.
         PretendONVIFCamera.with { PretendONVIFCamera.forgetsNewPresets = true }
-        let forgotten = await save(link, 201, "Font")
+        let forgotten = await save(link, 126, "Font")
         let removes = PretendONVIFCamera.sent("RemovePreset")
         check("cameras.save.readBack", { if case .failure(let p) = forgotten { return p.description.contains("doesn't list") } else { return false } }()
-              && removes.count == 1 && removes[0].contains("<tptz:PresetToken>201</tptz:PresetToken>") && link.presets[201] == nil)
+              && removes.count == 1 && removes[0].contains("<tptz:PresetToken>126</tptz:PresetToken>") && link.presets[126] == nil)
         PretendONVIFCamera.with { PretendONVIFCamera.forgetsNewPresets = false }
 
         // Delete, then the list read back.
         var deleted: CameraProblem?? = .none
-        link.deletePreset(200) { deleted = .some($0) }
+        link.deletePreset(127) { deleted = .some($0) }
         await camWait(3) { deleted != nil }
-        check("cameras.delete", deleted == .some(nil) && link.presets[200] == nil && !PretendONVIFCamera.presetTokens.contains("200"))
+        check("cameras.delete", deleted == .some(nil) && link.presets[127] == nil && !PretendONVIFCamera.presetTokens.contains("127"))
         var deleteMissing: CameraProblem?? = .none
         link.deletePreset(150) { deleteMissing = .some($0) }
         await camWait(1) { deleteMissing != nil }
         check("cameras.delete.missingRefused", (deleteMissing ?? nil) != nil && PretendONVIFCamera.sent("RemovePreset").count == 2)
+
+        // A camera that keeps a preset under a token of its own: in another slot, it is removed and the save fails;
+        // the same slot written another way ("060" for 60) counts as that slot.
+        PretendONVIFCamera.with { PretendONVIFCamera.assignsToken = ["60": "61", "62": "062"] }
+        let elsewhere = await save(link, 60, "Elsewhere")
+        check("cameras.save.cameraTokenElsewhere", { if case .failure(let p) = elsewhere { return p.description.contains("61") } else { return false } }()
+              && PretendONVIFCamera.sent("RemovePreset").last?.contains("<tptz:PresetToken>61</tptz:PresetToken>") == true
+              && !PretendONVIFCamera.presetTokens.contains("61") && link.presets[61] == nil)
+        let sameSlot = await save(link, 62, "Same slot")
+        check("cameras.save.cameraTokenSameSlot", sameSlot == .success(62) && link.presets[62] == "Same slot")
+        PretendONVIFCamera.with { PretendONVIFCamera.assignsToken = [:] }
+        check("cameras.slots.leadingZero", ONVIFLink.numbered(["7", "07", "8"].map { ONVIFPreset(token: $0, name: $0) }, slotOffset: 0).mapValues(\.token) == [7: "7", 8: "8", 9: "07"]
+              && ONVIFLink.slot(of: "07", slotOffset: 0) == 7)
 
         // Focus by hand turns autofocus off, then moves; letting go stops it. Focus once on manual goes back to manual.
         link.focus(0.5)
@@ -171,6 +222,39 @@ extension BugfixSelfTest {
         link.autoFocus(true)
         await camWait(1) { PretendONVIFCamera.with { PretendONVIFCamera.autoFocus } }
         check("cameras.focus.auto", PretendONVIFCamera.with { PretendONVIFCamera.autoFocus })
+
+        // The focus requests in the order the camera got them: "move" or "stop".
+        func focusOrder() -> [String] {
+            PretendONVIFCamera.with { PretendONVIFCamera.requests.compactMap { $0.body.contains("<timg:Move>") ? "move" : $0.body.contains("<timg:Stop>") ? "stop" : nil } }
+        }
+        func endsStopped(_ order: [String]) -> Bool {
+            guard let lastMove = order.lastIndex(of: "move") else { return true }
+            return order[(lastMove + 1)...].filter { $0 == "stop" }.count >= 2
+        }
+        // A quick tap on a camera on autofocus (three requests before the move): the stop still comes after the move.
+        PretendONVIFCamera.with { PretendONVIFCamera.requests = []; PretendONVIFCamera.slow = ["GetImagingSettings": 0.3, "Move": 0.3] }
+        link.focus(-0.5)
+        link.focus(0)
+        await camWait(3) { endsStopped(focusOrder()) && focusOrder().contains("move") }
+        check("cameras.focus.tapEndsStopped", focusOrder().contains("move") && endsStopped(focusOrder()))
+        PretendONVIFCamera.with { PretendONVIFCamera.slow = [:] }
+        // A focus pull nobody renews stops by itself.
+        ONVIFLink.focusDeadMan = 0.5
+        PretendONVIFCamera.with { PretendONVIFCamera.requests = [] }
+        link.focus(0.3)
+        await camWait(3) { focusOrder().contains("move") && endsStopped(focusOrder()) }
+        check("cameras.focus.deadMan", focusOrder().contains("move") && endsStopped(focusOrder()))
+        ONVIFLink.focusDeadMan = 2
+        // A focus stop that doesn't get through is tried again.
+        PretendONVIFCamera.with { PretendONVIFCamera.requests = [] }
+        link.focus(0.3)
+        await camWait(1) { focusOrder().contains("move") }
+        PretendONVIFCamera.with { PretendONVIFCamera.failsStop = true }
+        link.focus(0)
+        await camWait(2) { focusOrder().filter { $0 == "stop" }.count >= 3 }
+        check("cameras.focus.stopRetried", focusOrder().filter { $0 == "stop" }.count >= 3)
+        PretendONVIFCamera.with { PretendONVIFCamera.failsStop = false }
+        await camWait(1) { false }
 
         // Stopping the link while it moves leaves the camera still.
         link.drive(pan: 0, tilt: -0.5)

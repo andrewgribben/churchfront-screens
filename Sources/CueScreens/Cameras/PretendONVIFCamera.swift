@@ -25,6 +25,18 @@ final class PretendONVIFCamera: URLProtocol {
     /// Answers Stop with an error.
     nonisolated(unsafe) static var failsStop = false
     nonisolated(unsafe) static var requests: [Request] = []
+    /// Answers every request with a 307 to this address (a device trying to send the app elsewhere).
+    nonisolated(unsafe) static var redirectTo: String?
+    /// Saves a preset asked for under one token under another of its own choosing.
+    nonisolated(unsafe) static var assignsToken: [String: String] = [:]
+    /// Answers with a reply that never ends, a little at a time.
+    nonisolated(unsafe) static var endlessReply = false
+    /// Answers with a reply bigger than any ONVIF reply, with no length given up front.
+    nonisolated(unsafe) static var oversizedReply = false
+    /// Operations answered only after this many seconds.
+    nonisolated(unsafe) static var slow: [String: TimeInterval] = [:]
+    private let stopped = NSLock()
+    private var isStopped = false
 
     /// A fresh camera with the presets the church's Camera 2 had when measured (1 to 8 and 33).
     static func reset(presetTokens: [String] = ["2", "1", "4", "5", "3", "6", "8", "7", "33"]) {
@@ -32,6 +44,7 @@ final class PretendONVIFCamera: URLProtocol {
         login = ONVIFCredential(user: "operator", password: "pretend&<pw>")
         presets = presetTokens.map { ($0, $0) }
         autoFocus = true; forgetsNewPresets = false; silent = false; failsStop = false
+        redirectTo = nil; assignsToken = [:]; endlessReply = false; oversizedReply = false; slow = [:]
         requests = []
     }
 
@@ -56,7 +69,8 @@ final class PretendONVIFCamera: URLProtocol {
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func stopLoading() {}
+    override func stopLoading() { stopped.lock(); isStopped = true; stopped.unlock() }
+    private var wasStopped: Bool { stopped.lock(); defer { stopped.unlock() }; return isStopped }
 
     override func startLoading() {
         var body = request.httpBody ?? Data()
@@ -70,18 +84,46 @@ final class PretendONVIFCamera: URLProtocol {
         let op = Self.first(#"<s:Body><[a-z]+:([A-Za-z]+)"#, in: text) ?? ""
         Self.lock.lock()
         Self.requests.append(Request(operation: op, host: request.url?.host ?? "", body: text))
-        let silent = Self.silent
-        let reply = silent ? (0, "") : Self.answer(op, text)
+        let silent = Self.silent, redirect = Self.redirectTo, endless = Self.endlessReply, oversized = Self.oversizedReply
+        let delay = Self.slow[op] ?? 0
+        let reply = silent || redirect != nil ? (0, "") : Self.answer(op, text)
         Self.lock.unlock()
+        let headers = ["Content-Type": "application/soap+xml; charset=utf-8"]
         if silent {
             client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
             return
         }
-        let resp = HTTPURLResponse(url: request.url!, statusCode: reply.0, httpVersion: "HTTP/1.1",
-                                   headerFields: ["Content-Type": "application/soap+xml; charset=utf-8"])!
-        client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(reply.1.utf8))
-        client?.urlProtocolDidFinishLoading(self)
+        if let redirect, let to = URL(string: redirect) {
+            var next = URLRequest(url: to)
+            next.httpMethod = "POST"
+            next.httpBody = body
+            let resp = HTTPURLResponse(url: request.url!, statusCode: 307, httpVersion: "HTTP/1.1", headerFields: ["Location": redirect])!
+            client?.urlProtocol(self, wasRedirectedTo: next, redirectResponse: resp)
+            client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
+        if endless || oversized {
+            let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!
+            client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
+            let chunk = Data(repeating: UInt8(ascii: "x"), count: endless ? 512 : 64 * 1024)
+            // Endless: a little every 0.2 s until the app gives up. Oversized: 1 MB, as fast as it can.
+            func more(_ n: Int) {
+                guard !wasStopped, endless || n < 16 else { if !wasStopped { client?.urlProtocolDidFinishLoading(self) }; return }
+                client?.urlProtocol(self, didLoad: chunk)
+                DispatchQueue.global().asyncAfter(deadline: .now() + (endless ? 0.2 : 0)) { more(n + 1) }
+            }
+            more(0)
+            return
+        }
+        let send = { [self] in
+            guard !wasStopped else { return }
+            let resp = HTTPURLResponse(url: request.url!, statusCode: reply.0, httpVersion: "HTTP/1.1", headerFields: headers)!
+            client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(reply.1.utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        }
+        if delay > 0 { DispatchQueue.global().asyncAfter(deadline: .now() + delay, execute: send) } else { send() }
     }
 
     // MARK: Answers (called with the lock held)
@@ -102,7 +144,8 @@ final class PretendONVIFCamera: URLProtocol {
             let list = presets.map { "<tptz:Preset token=\"\(ONVIFSOAP.escape($0.token))\"><tt:Name>\(ONVIFSOAP.escape($0.name))</tt:Name></tptz:Preset>" }
             return ok("<tptz:GetPresetsResponse>\(list.joined())</tptz:GetPresetsResponse>")
         case "SetPreset":
-            let token = first("<tptz:PresetToken>([^<]*)</tptz:PresetToken>", in: text) ?? String((0...).first { n in !presets.contains { $0.token == "\(n)" } }!)
+            let asked = first("<tptz:PresetToken>([^<]*)</tptz:PresetToken>", in: text) ?? String((0...).first { n in !presets.contains { $0.token == "\(n)" } }!)
+            let token = assignsToken[asked] ?? asked
             let name = first("<tptz:PresetName>([^<]*)</tptz:PresetName>", in: text) ?? token
             if let i = presets.firstIndex(where: { $0.token == token }) { presets[i].name = name }
             else if !forgetsNewPresets { presets.append((token, name)) }
