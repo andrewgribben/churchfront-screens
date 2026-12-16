@@ -25,6 +25,19 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   inside the app for the self-tests (the CAMERAS suite, also part of BUGFIX), and a supervised probe for one real
   camera (CUESCREENS_CAMERAPROBETEST, which needs the switch). Checked on the church's two Tenveo cameras: both keep
   presets in slots 0 to 127 and accept, then drop, a save to slot 128 or above, which the read-back catches.
+- Cameras: live camera pictures for the Cameras tabs, read from each camera's small RTSP stream
+  (rtsp://<camera>:554/live/av1 on the Tenveo cameras: H.265, 1280×720 at 15 a second, no login), unless another
+  address is set for the camera. Screens reads RTSP itself (H.264 and H.265, no outside libraries) and decodes on the
+  Mac's hardware decoder; a stream opens only while a picture of it is on screen, is shared by every view of the same
+  camera, says Connecting, Live with its size and frame rate, or Offline with the reason, and reconnects on its own
+  after a dropped cable or a camera restart. A camera that wants a login gets it from the Keychain only (Basic, or Digest with or without
+  qop=auth); an address with an impossible port says so instead of stopping the app; a login
+  typed into an address is taken out. A test copy opens only addresses on this Mac (the pretend camera) unless
+  CUESCREENS_ALLOW_REAL_CAMERAS=1 is set. What goes to the screens and the stream is unchanged: it still comes from
+  each camera's video input. The reader comes from our Churchfront Video fork (RTSPFeed.swift, onvif/all-together).
+  Not on any screen yet: the Cameras tabs use it. Debug builds add a pretend camera stream (H.264 or H.265 on
+  127.0.0.1, with an optional Digest login), the CAMERAPICTURES self-test suite, and a probe that watches one camera's picture
+  (CUESCREENS_CAMERAPICTUREPROBETEST with CUESCREENS_CAMERAPICTUREPROBE_URL).
 - YouTube tab, Audio only: a tick box beside the link field. Ticked, a link goes to MeTube as an audio download
   (m4a, which plays here; Opus doesn't), and a YouTube playlist link brings every video in it. The tracks go into a
   music playlist in the Audio tab named after the YouTube playlist (shuffle and loop on, 3 second crossfade, like the
