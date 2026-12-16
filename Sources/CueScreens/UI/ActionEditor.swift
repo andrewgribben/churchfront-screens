@@ -66,6 +66,13 @@ struct AddActionMenu: View {
                 if let m = store.show.macros.first { Button("Run macro") { add(.macro(m.id)) } }
                 Button("Wait") { add(.wait(1)) }
             }
+            if store.show.cameraSettings.enabled, let c = store.show.cameras.first {
+                Section("Cameras") {
+                    Button("Camera to a preset, then switch") { add(.cameraPreset(camera: c.id, preset: CameraStepMenu.firstPreset(c), thenSwitch: true, after: nil)) }
+                    Button("Camera to a preset, only move it") { add(.cameraPreset(camera: c.id, preset: CameraStepMenu.firstPreset(c), thenSwitch: false, after: nil)) }
+                    Button("Stop every camera") { add(.cameraStop(nil)) }
+                }
+            }
             Section("Record and stream") {
                 Button("Start recording") { add(.record(true)) }
                 Button("Stop recording") { add(.record(false)) }
@@ -175,6 +182,13 @@ struct ActionEditor: View {
             Picker("", selection: Binding(get: { m.path }, set: { p in if let s = sources.first(where: { $0.path == p }) { action = .playVideoInput(s) } })) {
                 ForEach(sources, id: \.path) { Text($0.name).tag($0.path) }
                 if !sources.contains(where: { $0.path == m.path }) { Text(m.name).tag(m.path) }
+            }.labelsHidden()
+        case .cameraPreset(let c, let p, let sw, let after):
+            CameraActionFields(camera: c, preset: p, thenSwitch: sw, after: after) { action = $0 }
+        case .cameraStop(let id):
+            Picker("", selection: Binding(get: { id }, set: { action = .cameraStop($0) })) {
+                Text("Every camera").tag(UUID?.none)
+                ForEach(store.show.cameras) { Text($0.name).tag(Optional($0.id)) }
             }.labelsHidden()
         case .record(let on):
             onOffToggle(on, start: "Start", stop: "Stop") { action = .record($0) }

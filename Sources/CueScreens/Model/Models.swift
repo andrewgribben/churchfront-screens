@@ -1399,6 +1399,11 @@ enum Action: Codable, Hashable {
     case showMode(Bool?)                        // the operator window's Show mode, or Edit mode; nil toggles
     case record(Bool?)                          // start (true) or stop (false) recording; nil toggles
     case stream(Bool?)                          // go live (true) or end the stream (false); nil toggles
+    /// A PTZ camera to one of its presets (the camera's own slot, as the joystick numbers it); with `thenSwitch`,
+    /// once it has had time to get there, the camera goes on air by its switch macro (else its video input).
+    /// `after` is that wait in seconds; nil is the preset's travel time, else the camera's (`CameraCues`).
+    case cameraPreset(camera: UUID, preset: Int, thenSwitch: Bool, after: Double?)
+    case cameraStop(UUID?)                      // stop a PTZ camera moving (nil: every camera); never moves one
     // Outbound communication
     case sendMIDI(port: String, kind: MIDIMessageKind, channel: Int, number: Int, value: Int)
     case sendTCP(host: String, port: Int, text: String)
@@ -1443,6 +1448,8 @@ enum Action: Codable, Hashable {
         case .showMode(let on): on == nil ? "Toggle Show mode" : (on! ? "Show mode" : "Edit mode")
         case .record(let on): on == nil ? "Toggle recording" : (on! ? "Start recording" : "Stop recording")
         case .stream(let on): on == nil ? "Toggle the stream" : (on! ? "Go live" : "End the stream")
+        case .cameraPreset(_, let n, let sw, _): sw ? "Camera to preset \(n), then switch" : "Camera to preset \(n)"
+        case .cameraStop(let id): id == nil ? "Stop every camera" : "Stop the camera"
         case .sendMIDI(_, let k, let ch, let n, let v): "MIDI \(k.rawValue) ch \(ch) \(n) \(v)"
         case .sendTCP(let h, let p, let t): "TCP \(h):\(p) \(t)"
         case .sendUDP(let h, let p, let t): "UDP \(h):\(p) \(t)"

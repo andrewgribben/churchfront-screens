@@ -258,6 +258,7 @@ final class Live {
             if let hit { trigger(Cue(presentationID: p.id, index: hit.index, playlistID: cue.playlistID, itemIndex: cue.itemIndex)) }
         case .clearAll:
             runGeneration += 1                  // macros and slide actions already running stop
+            CameraCues.shared.cancelSwitches("Clear all")   // a camera action's waiting switch too; the camera keeps moving
             mediaTransitionNow = clearFade
             // Never the video input layer: a camera stays up through Clear All, as ProPresenter operators set theirs.
             // Its own clear (clear input) takes it down.
@@ -276,6 +277,7 @@ final class Live {
             }
         case .clearToLogo:
             runGeneration += 1
+            CameraCues.shared.cancelSwitches("Clear to logo")
             mediaTransitionNow = clearFade
             clearSlide(); clearAnnouncement(); stopMedia(); props = []; message = nil; clearStageFromMessage()
             // The logo is on the media layer, over the video input: the camera keeps running under the logo
@@ -366,9 +368,26 @@ final class Live {
                 b.endStream()
                 log("Stream ended (\(source))")
             }
+        case .cameraPreset(let camera, let preset, let thenSwitch, let after):
+            CameraCues.shared.run(camera: camera, preset: preset, thenSwitch: thenSwitch, after: after, source: source)
+        case .cameraStop(let camera):
+            CameraCues.shared.stop(camera, source: source)
         case .sendMIDI, .sendTCP, .sendUDP, .sendOSC, .sendRossTalk, .http:
             Outbound.shared.send(action)
         }
+    }
+
+    /// A camera action's switch: the camera's switch macro, run as a macro button runs it, except that a camera
+    /// action in it only moves its camera. A switch macro that itself said "then switch" would otherwise switch, and
+    /// run itself again, without end.
+    func runSwitchMacro(_ id: UUID) {
+        guard let m = store.show.macros.first(where: { $0.id == id }) else { return }
+        lastMacroID = id
+        if m.moment { momentID = id }
+        run(m.actions.map { a in
+            if case .cameraPreset(let c, let p, true, let after) = a { return .cameraPreset(camera: c, preset: p, thenSwitch: false, after: after) }
+            return a
+        })
     }
 
     /// Runs actions in order; `.wait` pauses the rest. Clear all and Clear to

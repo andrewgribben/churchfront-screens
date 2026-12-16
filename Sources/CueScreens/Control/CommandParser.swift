@@ -10,6 +10,8 @@ import Foundation
 ///     logo
 ///     bible <reference>                      (KJV slides, first one shown)
 ///     camera [name] | ndi [source]           (a live source on the video input layer; add "on media" for the media layer)
+///     preset <name|number> on <camera> [then switch [after N]]   (a PTZ camera to a preset; CameraCueWords)
+///     ptz stop [<camera>]                    (stop one PTZ camera moving, or every one)
 ///     window <app>                           (another app's window on the media layer; add "on input" for the video input layer)
 ///     clear input                            (the video input layer; also "clear video input", "clear camera")
 ///     look <name>      (also looks, and mode, the old word)
@@ -72,6 +74,9 @@ enum CommandParser {
 
         // The operator window's switches: view <part> [on|off|toggle], customize show, screens identify|reopen, key <command>.
         if let a = ViewCommands.parse(head: head, rest: lower) { return a }
+        // A PTZ camera to a preset (then switch to it), or stopped: preset <name> on <camera> [then switch [after N]],
+        // ptz stop [<camera>] (CameraCueWords).
+        if let a = CameraCueWords.parse(head: head, rest: rest) { return a }
 
         switch head {
         case "next", "go":
