@@ -54,8 +54,10 @@ final class CameraCues {
             if !pending.isEmpty { live.log("Camera switch replaced by a newer camera action"); pending = [:] }
         }
         let generation = switchGeneration
+        // A stop between now and the recall's turn drops it.
+        let mark = CameraPresetActions.shared.stopMark(id)
         Task { @MainActor in
-            let r = await CameraPresetActions.shared.recall(id, slot: slot)
+            let r = await CameraPresetActions.shared.recall(id, slot: slot, mark: mark)
             let cam = Store.shared.show.camera(id)
             let name = cam?.name ?? "The camera"
             switch r {
@@ -133,7 +135,7 @@ final class CameraCues {
         if let id {
             latest[id] = nil
             pending[id] = nil
-            CameraPresetActions.shared.forgetSent(id)
+            CameraPresetActions.shared.stopped(id)
             if let link = links.link(for: id) {
                 link.stopMoving()
                 Live.shared.log("\(source): \(Store.shared.show.camera(id)?.name ?? "camera") stopped")
@@ -143,7 +145,7 @@ final class CameraCues {
         } else {
             latest = [:]
             pending = [:]
-            CameraPresetActions.shared.forgetSent(nil)
+            CameraPresetActions.shared.stopped(nil)
             for extra in alsoOnStopAll { extra() }
             links.stopAll()
             Live.shared.log("\(source): every camera stopped")

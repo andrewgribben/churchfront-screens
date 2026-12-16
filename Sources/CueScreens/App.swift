@@ -569,7 +569,7 @@ struct CamerasMenuItems: View {
         if store.show.cameraSettings.enabled {
             Button("Cameras Tab") { KeyMap.openTool(.cameras) }
             Divider()
-            Button(CameraStopAll.title) { CameraStopAll.run(source: "menu") }
+            Button(CameraStopAll.title) { CameraStopAll.fromMenu() }
                 .keyboardShortcut(".", modifiers: .command)
         } else {
             Button("Turn On Camera Control…") { UIState.shared.openSettings(.cameras) }

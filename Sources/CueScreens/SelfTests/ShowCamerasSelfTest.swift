@@ -143,10 +143,66 @@ extension BugfixSelfTest {
         let o = await AssistantTools.run("camera_stop", [:], confirm: { _ in false })
         check("showCameras.claudeStopAll", !o.isError && cues.pending.isEmpty && followStopped == 3)
 
+        // A recall still being sent, and one queued behind it, when Stop all comes: the queued one is never sent, the
+        // stop is sent again once the camera has answered the first, and the tab never says it got there.
+        func ops() -> [(op: String, body: String)] { PretendONVIFCamera.with { PretendONVIFCamera.requests.map { ($0.operation, $0.body) } } }
+        func token(_ n: Int) -> String { "<tptz:PresetToken>\(n)</tptz:PresetToken>" }
+        await settled(1)
+        PretendONVIFCamera.with { PretendONVIFCamera.slow["GotoPreset"] = 0.8 }
+        let start = ops().count
+        cues.run(camera: cam1.id, preset: 2, thenSwitch: false, after: nil, source: "Show")
+        cues.run(camera: cam1.id, preset: 5, thenSwitch: false, after: nil, source: "Show")
+        _ = await presetWait(2) { ops().dropFirst(start).contains { $0.op == "GotoPreset" } }
+        CameraStopAll.run(source: "Show")
+        await settled(2.5)
+        PretendONVIFCamera.with { PretendONVIFCamera.slow = [:] }
+        let after = Array(ops().dropFirst(start))
+        let gotos = after.enumerated().filter { $0.element.op == "GotoPreset" }
+        let stopsAfterGoto = gotos.first.map { g in after.dropFirst(g.offset + 1).filter { $0.op == "Stop" }.count } ?? 0
+        check("showCameras.stopAll.queuedRecallDropped", gotos.count == 1 && gotos.first?.element.body.contains(token(2)) == true
+              && !after.contains { $0.op == "GotoPreset" && $0.body.contains(token(5)) })
+        check("showCameras.stopAll.stopResentAfterRecall", stopsAfterGoto >= 3
+              && after.lastIndex(where: { $0.op == "Stop" }) ?? -1 > gotos.last?.offset ?? Int.max)
+        check("showCameras.stopAll.neverSaysAt", actions.sentTo[cam1.id] == nil && !CameraShowWords.state(cam1).text.hasPrefix("At ")
+              && !CameraShowWords.state(cam1).text.hasPrefix("Going"))
+
+        // Letting go of a move by hand and recalling straight after: the let-go's second stop doesn't cut the recall
+        // short, and the let-go doesn't drop the recall.
+        CameraMotion.drive(cam1.id, pan: 1, tilt: 0)
+        await settled(0.3)
+        let beforeLetGo = ops().count
+        CameraMotion.letGo(cam1.id)
+        cues.run(camera: cam1.id, preset: 2, thenSwitch: false, after: nil, source: "Show")
+        await settled(1.5)
+        let tail = Array(ops().dropFirst(beforeLetGo))
+        let lastGoto = tail.lastIndex { $0.op == "GotoPreset" }
+        check("showCameras.letGoThenRecall", lastGoto != nil && !tail.dropFirst((lastGoto ?? 0) + 1).contains { $0.op == "Stop" }
+              && actions.sentTo[cam1.id]?.slot == 2)
+
+        // The words stop redrawing once they settle.
+        let sentAt = actions.sentTo[cam1.id]?.at ?? Date()
+        let settlesAt = CameraShowWords.settles(cam1, now: sentAt)
+        check("showCameras.words.settle", settlesAt.map { CameraShowWords.redraws(until: $0, now: sentAt).last! > $0 } == true
+              && CameraShowWords.settles(cam1) == nil
+              && CameraShowWords.settles(cam1, now: Date().addingTimeInterval(120)) == nil)
+
+        // Command-period while Ask Claude works stops Claude and the cameras; from the menu by key it also cancels a
+        // text box being edited, and a click doesn't.
+        final class Typing: NSTextView { var cancelled = 0; override func cancelOperation(_ sender: Any?) { cancelled += 1 } }
+        let box = Typing(frame: .zero)
+        let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil,
+                                   characters: ".", charactersIgnoringModifiers: ".", isARepeat: false, keyCode: 47)
+        let stopsBeforeKey = followStopped
+        CameraStopAll.fromMenu(event: key, responder: box)
+        CameraStopAll.fromMenu(event: nil, responder: box)
+        check("showCameras.key.cancelsTyping", box.cancelled == 1 && followStopped == stopsBeforeKey + 2)
+        CameraStopAll.withClaude()
+        check("showCameras.key.withClaude", followStopped == stopsBeforeKey + 3 && AskClaude.shared.question == nil)
+
         // Camera control off: Stop all does nothing and says nothing.
         store.editShow { $0.cameraSettings.enabled = false }
         CameraStopAll.run(source: "Show")
-        check("showCameras.stopAll.offDoesNothing", followStopped == 3)
+        check("showCameras.stopAll.offDoesNothing", followStopped == stopsBeforeKey + 3)
 
         // MARK: Command-period
 
@@ -164,7 +220,7 @@ extension BugfixSelfTest {
         _ = await presetWait(3) { cues.pending[cam1.id] != nil }
         if let item, let menu = item.menu, let i = menu.items.firstIndex(of: item) { menu.performActionForItem(at: i) }
         await settled()
-        check("showCameras.menu.stops", cues.pending.isEmpty && followStopped == 4)
+        check("showCameras.menu.stops", cues.pending.isEmpty && followStopped == stopsBeforeKey + 4)
     }
 }
 #endif

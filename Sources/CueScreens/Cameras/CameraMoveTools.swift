@@ -136,7 +136,7 @@ enum CameraMoveTools {
                 if d != (0, 0) { CameraMotion.drive(id, pan: d.pan, tilt: d.tilt, speed: speed) }
                 if z != 0 { CameraMotion.zoom(id, z, speed: speed) }
                 try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-                CameraMotion.stop(id)
+                CameraMotion.letGo(id)
             }
         case "camera_focus":
             switch (input["mode"] as? String)?.lowercased() {

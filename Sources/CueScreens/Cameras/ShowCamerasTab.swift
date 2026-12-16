@@ -19,10 +19,26 @@ enum CameraStopAll {
         CameraCues.shared.stop(nil, source: source)
     }
 
+    /// Cameras > Stop All Camera Movement, by its key or a click. Command-period has always cancelled typing in a
+    /// text box, and the menu now takes the key first, so a text box being edited is cancelled too: the cameras
+    /// stop either way.
+    static func fromMenu(event: NSEvent? = NSApp.currentEvent, responder: NSResponder? = NSApp.keyWindow?.firstResponder) {
+        let byKey = event?.type == .keyDown
+        run(source: byKey ? "key" : "menu")
+        if byKey, let editing = responder as? NSTextView { editing.cancelOperation(nil) }
+    }
+
+    /// Command-period while Ask Claude is working: its panel has the key before the Cameras menu could, so the one
+    /// key stops Claude and, with camera control on, every camera (Claude may be the one moving it).
+    static func withClaude() {
+        AskClaude.shared.stop()
+        run(source: "key")
+    }
+
     /// Help's row for the key, while camera control is on.
     static var helpRows: [(String, String)] {
         Store.shared.show.cameraSettings.enabled
-            ? [(keys, "Stop all camera movement: every camera, a preset on its way, and a switch waiting for one")] : []
+            ? [(keys, "Stop all camera movement: every camera, a preset on its way, and a switch waiting for one. It also cancels typing in a text box, and stops Claude while Ask Claude is working")] : []
     }
 }
 
@@ -58,11 +74,27 @@ enum CameraShowWords {
         return ("Ready", .calm)
     }
 
-    /// True while the words change by themselves (a countdown, a preset on its way): the line redraws twice a second.
-    static func ticking(_ c: Camera, now: Date = Date()) -> Bool {
-        if CameraCues.shared.pending[c.id] != nil { return true }
-        guard let s = CameraPresetActions.shared.sentTo[c.id] else { return false }
-        return now.timeIntervalSince(s.at) < CameraCues.wait(c, s.slot, after: nil)
+    /// When the words stop changing by themselves (a countdown ends, a preset's travel time is up), or nil when they
+    /// aren't changing now. The line redraws twice a second until then, and once more at that time.
+    static func settles(_ c: Camera, now: Date = Date()) -> Date? {
+        var end: Date?
+        if let p = CameraCues.shared.pending[c.id] { end = p.switchAt }
+        if let s = CameraPresetActions.shared.sentTo[c.id] {
+            let arrive = s.at.addingTimeInterval(CameraCues.wait(c, s.slot, after: nil))
+            end = max(end ?? arrive, arrive)
+        }
+        guard let end, end > now else { return nil }
+        return end
+    }
+
+    /// True while the words change by themselves.
+    static func ticking(_ c: Camera, now: Date = Date()) -> Bool { settles(c, now: now) != nil }
+
+    /// The times the line is drawn again: every half second from now, then the moment it settles. A finite list, so
+    /// the line stops redrawing once nothing changes.
+    static func redraws(until end: Date, now: Date = Date()) -> [Date] {
+        let n = Int((end.timeIntervalSince(now) / 0.5).rounded(.down))
+        return (0...max(0, min(n, 240))).map { now.addingTimeInterval(Double($0) * 0.5) } + [end.addingTimeInterval(0.05)]
     }
 }
 
@@ -149,8 +181,8 @@ private struct ShowCameraCard: View {
     }
 
     @ViewBuilder private var stateLine: some View {
-        if CameraShowWords.ticking(camera) {
-            TimelineView(.periodic(from: .now, by: 0.5)) { t in words(CameraShowWords.state(camera, now: t.date)) }
+        if let end = CameraShowWords.settles(camera) {
+            TimelineView(.explicit(CameraShowWords.redraws(until: end))) { t in words(CameraShowWords.state(camera, now: t.date)) }
         } else {
             words(CameraShowWords.state(camera))
         }

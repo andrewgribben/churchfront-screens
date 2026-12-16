@@ -100,7 +100,7 @@ final class CameraKeyHold {
     func letGo() {
         guard !held.isEmpty else { return }
         held = []
-        CameraMotion.stop(cameraID)
+        CameraMotion.letGo(cameraID)
     }
 
     /// Drives the camera from the keys held now; none held stops it.

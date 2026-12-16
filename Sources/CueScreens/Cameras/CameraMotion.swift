@@ -45,10 +45,16 @@ enum CameraMotion {
         link(id)?.home()
     }
 
-    /// Stops every movement of the camera now (pan, tilt, zoom and focus). A preset on its way stops short, so the
-    /// camera is no longer said to be at it.
+    /// Stops every movement of the camera now (pan, tilt, zoom and focus): a stop someone asked for. A preset on its
+    /// way stops short, a recall still waiting its turn is dropped, and the camera is no longer said to be at it.
     static func stop(_ id: UUID) {
-        CameraPresetActions.shared.forgetSent(id)
+        CameraPresetActions.shared.stopped(id)
+        link(id)?.stopMoving()
+    }
+
+    /// The end of a move by hand (a key let go, the end of Claude's timed move): stops that move, and leaves a recall
+    /// asked for meanwhile alone.
+    static func letGo(_ id: UUID) {
         link(id)?.stopMoving()
     }
 }
