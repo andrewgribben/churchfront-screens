@@ -1,13 +1,14 @@
 import SwiftUI
 
-/// Edit's Ask Claude button in the top bar, with its panel hanging from it. Edit only: in Show it keeps its place
-/// hidden, so the bar never moves between modes. Command K (KeyMap.askClaude) opens it too.
+/// The Ask Claude button in the top bar, with its panel hanging from it, in Edit and in Show at the same place, so the
+/// bar never moves between modes and GO LIVE stays at the right end. Command K (KeyMap.askClaude) opens it too.
+/// Hidden (keeping its place) only while Show's layout is being customised.
 struct AskClaudeButton: View {
     @Bindable var ask = AskClaude.shared
     var ui = UIState.shared
 
     var body: some View {
-        let edit = ui.mode == .program && !ui.customizingShow
+        let shown = !ui.customizingShow
         Button { ask.toggle() } label: {
             HStack(spacing: 6) {
                 if ask.busy {
@@ -25,13 +26,13 @@ struct AskClaudeButton: View {
         .buttonStyle(.plain)
         .help("Ask Claude to change this library (\(KeyMap.shortcut(.askClaude).keys))")
         .accessibilityLabel(ask.busy ? "Ask Claude, working" : "Ask Claude")
-        .popover(isPresented: Binding(get: { ask.isOpen && edit }, set: { if !$0 { ask.closed() } }), arrowEdge: .bottom) {
+        .popover(isPresented: Binding(get: { ask.isOpen && shown }, set: { if !$0 { ask.closed() } }), arrowEdge: .bottom) {
             AskClaudePanel()
         }
-        .opacity(edit ? 1 : 0)
-        .allowsHitTesting(edit)
-        .accessibilityHidden(!edit)
-        .onChange(of: ui.mode) { if ui.mode != .program { ask.closed() } }
+        .opacity(shown ? 1 : 0)
+        .allowsHitTesting(shown)
+        .accessibilityHidden(!shown)
+        .onChange(of: ui.customizingShow) { if ui.customizingShow { ask.closed() } }
     }
 }
 
@@ -82,7 +83,7 @@ struct AskClaudePanel: View {
             }
             field(placeholder: "Add a slide with the Christmas Day details", minHeight: 64)
             Text("Return sends. Shift Return starts a new line.").font(Signal.sans(11)).foregroundStyle(Self.meta)
-            Text("Claude works only in this library. Deleting, going live, streaming and sending to other devices ask you first.")
+            Text("Claude works only in this library. Changing what is on air, deleting, going live, streaming and sending to other devices ask you first.")
                 .font(Signal.sans(11)).foregroundStyle(Self.meta).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -253,6 +254,18 @@ struct QuestionBox: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if question.stage == 1 {
+                if let live = question.live {
+                    // What is on air now, from the app's own state: red, the app's on-air colour, used only here.
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("ON AIR").font(Signal.sans(10, .semibold)).tracking(0.6)
+                            .foregroundStyle(Signal.onProgram)
+                            .padding(.horizontal, 5).padding(.vertical, 1)
+                            .background(RoundedRectangle(cornerRadius: Signal.rXS).fill(Signal.program))
+                        Text(live).font(Signal.sans(12)).foregroundStyle(Signal.ink).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("On air: \(live)")
+                }
                 Text(question.text).font(Signal.sans(12, .semibold)).fixedSize(horizontal: false, vertical: true)
                 if question.onAir {
                     Text("This would put the church on air. Allow, then confirm once more.")

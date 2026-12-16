@@ -414,10 +414,10 @@ struct CueScreensCommands: Commands {
             Button("Bible...") { KeyMap.perform(.bible) }
                 .keyboardShortcut(.bible)
             Divider()
-            // Edit only: Show is for running the service.
+            // Edit and Show: in Show, a change to what is on air asks the operator first (AskLive).
             Button("Ask Claude...") { KeyMap.perform(.askClaude) }
                 .keyboardShortcut(.askClaude)
-                .disabled(UIState.shared.mode != .program)
+                .disabled(UIState.shared.customizingShow)
         }
         CommandGroup(after: .sidebar) {
             ShowModeMenuItem()
