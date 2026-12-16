@@ -46,6 +46,13 @@ enum TabOrder {
         return o
     }
 
+    /// One place left or right among the tabs shown, when some of `order` is hidden: past the hidden ones to the
+    /// next shown tab, so the move is never spent on a tab nobody sees. Hidden tabs keep their places otherwise.
+    static func step<T: Equatable>(_ t: T, by d: Int, in order: [T], shown: [T]) -> [T] {
+        guard let i = shown.firstIndex(of: t), shown.indices.contains(i + d) else { return order }
+        return move(t, onto: shown[i + d], in: order)
+    }
+
     /// Reads a list of tab names ("slides, macros, timers") into an order: the named ones first, the rest after.
     static func parse<T: CaseIterable & Equatable>(_ words: String, named: (String) -> T?) -> [T]? {
         let picked = words.split(whereSeparator: { $0 == "," || $0 == ";" }).compactMap { named(String($0).trimmingCharacters(in: .whitespaces)) }
@@ -171,7 +178,7 @@ struct EditWorkspaceBar: View {
             TabStrip(style: .document, tabs: UIState.EditTab.visible, selection: $ui.editTab,
                      title: \.rawValue, icon: \.icon, help: Self.help, dragKind: "edittab",
                      reorder: { m, t in ui.editTabOrder = TabOrder.move(m, onto: t, in: ui.editTabOrder) },
-                     step: { t, d in ui.editTabOrder = TabOrder.step(t, by: d, in: ui.editTabOrder) },
+                     step: { t, d in ui.editTabOrder = TabOrder.step(t, by: d, in: ui.editTabOrder, shown: UIState.EditTab.visible) },
                      reset: { ui.editTabOrder = UIState.EditTab.allCases })
             Spacer(minLength: 12)
             HStack(spacing: 10) {

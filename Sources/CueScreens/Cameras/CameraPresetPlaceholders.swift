@@ -25,7 +25,7 @@ struct CameraPresetsList: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Presets on the camera · \(presets.count)").font(Signal.sans(13, .semibold)).foregroundStyle(Signal.inkMuted)
             if presets.isEmpty {
-                EmptyNote(text: "None read from the camera yet.")
+                Text("None read from the camera yet.").font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle)
             } else {
                 Text(presets.keys.sorted().map { "\($0)" }.joined(separator: "  ·  "))
                     .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
@@ -36,14 +36,15 @@ struct CameraPresetsList: View {
     }
 }
 
-/// The filled button in the controls box that saves where the camera points as a preset.
+/// The button in the controls box that saves where the camera points as a preset. Outlined while it does nothing,
+/// since a greyed filled button reads as the main action and is hard to read.
 @MainActor
 struct CameraPresetSaveButton: View {
     var cameraID: UUID
     init(cameraID: UUID) { self.cameraID = cameraID }
     var body: some View {
         Button("Save this position as a preset…") {}
-            .buttonStyle(.signalPrimary)
+            .buttonStyle(.signalSecondary)
             .disabled(true)
             .help("Saving presets comes in the next update")
     }

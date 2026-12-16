@@ -82,7 +82,7 @@ private struct CameraPictureOffline: View {
                 Image(systemName: "exclamationmark.triangle.fill").font(.system(size: compact ? 10 : 13, weight: .bold))
                 Text("Offline").font(Signal.sans(compact ? 12 : 15, .semibold))
             }
-            .foregroundStyle(Signal.danger)
+            .foregroundStyle(Signal.warning)
             Text(why).font(Signal.sans(compact ? 10 : 12)).foregroundStyle(.white.opacity(0.85))
                 .multilineTextAlignment(.center).lineLimit(compact ? 2 : 3).minimumScaleFactor(0.8)
             if !compact {

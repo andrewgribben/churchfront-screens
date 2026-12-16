@@ -106,6 +106,8 @@ struct CamerasPage: View {
                             CameraControlsBox(camera: cam)
                                 .frame(width: 330)
                         }
+                        // The row is as tall as its tallest block, so the controls box can stretch to the picture's bottom edge.
+                        .fixedSize(horizontal: false, vertical: true)
                         CameraPresetsList(cameraID: cam.id, selection: $tab.presetSlot)
                     }
                     .padding(.horizontal, 24).padding(.bottom, 24)
@@ -116,8 +118,10 @@ struct CamerasPage: View {
                     Text("No cameras yet").font(Signal.sans(15, .semibold))
                     Text("New camera adds one. Then type its address and login on the right, and pick the video input it comes into this Mac on.")
                         .font(Signal.sans(13)).foregroundStyle(Signal.inkMuted).fixedSize(horizontal: false, vertical: true)
+                    Button { newCamera() } label: { Label("New camera", systemImage: "plus") }
+                        .buttonStyle(.signalSecondary).padding(.top, 8)
                 }
-                .padding(24).frame(maxWidth: 520, alignment: .leading)
+                .padding(.horizontal, 24).padding(.vertical, 12).frame(maxWidth: 520, alignment: .leading)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
@@ -136,6 +140,7 @@ private struct CameraList: View {
     var store = Store.shared
     var links = CameraLinks.shared
     var tab = CamerasTabState.shared
+    @State private var hovered: UUID?
 
     var body: some View {
         let showing = CameraOnAir.showingPaths()
@@ -161,7 +166,6 @@ private struct CameraList: View {
                     }
                     .frame(width: 88, height: 50)
                     .clipShape(RoundedRectangle(cornerRadius: Signal.rSM))
-                    .overlay(RoundedRectangle(cornerRadius: Signal.rSM).stroke(onAir ? Signal.program : .clear, lineWidth: 2))
                     .allowsHitTesting(false)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(c.name).font(Signal.sans(14, .semibold)).foregroundStyle(Signal.ink).lineLimit(1)
@@ -176,11 +180,12 @@ private struct CameraList: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Signal.rMD).fill(on ? Signal.accentSoft : Signal.surface))
+            .background(RoundedRectangle(cornerRadius: Signal.rMD).fill(on ? Signal.accentSoft : (hovered == c.id ? Signal.surfaceRaised : Signal.surface)))
             .overlay(RoundedRectangle(cornerRadius: Signal.rMD).stroke(on ? Signal.accent : Signal.line, lineWidth: on ? 1.5 : 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { inside in hovered = inside ? c.id : (hovered == c.id ? nil : hovered) }
         .accessibilityLabel("\(c.name), \(onAir ? "on air, " : "")\(state.text)")
         .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -188,8 +193,8 @@ private struct CameraList: View {
     private func dot(_ t: CameraWords.Tone) -> Color {
         switch t {
         case .good: Signal.success
-        case .waiting: Signal.warning
-        case .bad: Signal.danger
+        case .waiting: Signal.inkSubtle
+        case .bad: Signal.warning
         case .none: Signal.inkSubtle
         }
     }
@@ -212,11 +217,12 @@ struct OnAirTag: View {
 // MARK: - The picture
 
 /// The picked camera's live picture. Clicked, it takes the arrow keys (move) and + and − (zoom) until Escape or a
-/// click elsewhere; a key let go stops the camera.
+/// click anywhere else; a key let go stops the camera. `CameraKeyHold` keeps the held keys and lets them go when
+/// their key-up can't arrive.
 private struct CameraLivePicture: View {
     var camera: Camera
     @FocusState private var focused: Bool
-    @State private var held: Set<KeyEquivalent> = []
+    @State private var hold: CameraKeyHold?
 
     var body: some View {
         let onAir = CameraOnAir.state(camera) == .onAir
@@ -238,6 +244,7 @@ private struct CameraLivePicture: View {
                 .padding(10)
             }
             .clipShape(RoundedRectangle(cornerRadius: Signal.rMD))
+            .background(CameraKeyHoldAnchor(hold: hold))
             .overlay(RoundedRectangle(cornerRadius: Signal.rMD)
                 .stroke(focused ? Signal.accent : (onAir ? Signal.program : Signal.line), lineWidth: focused ? 2.5 : (onAir ? 2 : 1)))
             .contentShape(Rectangle())
@@ -245,14 +252,19 @@ private struct CameraLivePicture: View {
             .focusEffectDisabled()
             .focused($focused)
             .onTapGesture { focused = true }
-            .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, "+", "=", "-"], phases: [.down, .repeat, .up]) { press in
-                key(press)
+            .onKeyPress(keys: CameraKeyHold.characters, phases: [.down, .repeat, .up]) { press in
+                hold?.press(press.key, up: press.phase == .up, modifiers: press.modifiers)
                 return .handled
             }
             .onKeyPress(.escape) { focused = false; return .handled }
             .onChange(of: focused) { _, f in if !f { letGo() }; CamerasTabState.shared.focusPicture = f }
             .onChange(of: CamerasTabState.shared.focusPicture) { _, f in if f != focused { focused = f } }
-            .onDisappear { letGo() }
+            .onAppear {
+                let h = CameraKeyHold(cameraID: camera.id)
+                h.dropFocus = { CamerasTabState.shared.focusPicture = false }
+                hold = h
+            }
+            .onDisappear { hold?.end(); hold = nil }
             .accessibilityLabel("\(camera.name) picture")
             .accessibilityHint("Click, then use the arrow keys to move the camera")
             Text(focused ? "Arrow keys move \(camera.name), + and − zoom. Escape lets go."
@@ -261,25 +273,7 @@ private struct CameraLivePicture: View {
         }
     }
 
-    private func key(_ press: KeyPress) {
-        if press.phase == .up { held.remove(press.key) } else { held.insert(press.key) }
-        apply()
-    }
-
-    /// Drives the camera from the keys held now; none held stops it.
-    private func apply() {
-        let pan = (held.contains(.rightArrow) ? 1.0 : 0) - (held.contains(.leftArrow) ? 1.0 : 0)
-        let tilt = (held.contains(.upArrow) ? 1.0 : 0) - (held.contains(.downArrow) ? 1.0 : 0)
-        let zoom = (held.contains("+") || held.contains("=") ? 1.0 : 0) - (held.contains("-") ? 1.0 : 0)
-        CameraMotion.drive(camera.id, pan: pan, tilt: tilt)
-        CameraMotion.zoom(camera.id, zoom)
-    }
-
-    private func letGo() {
-        guard !held.isEmpty else { return }
-        held = []
-        CameraMotion.stop(camera.id)
-    }
+    private func letGo() { hold?.letGo() }
 }
 
 // MARK: - The controls
@@ -337,6 +331,7 @@ private struct CameraControlsBox: View {
             }
         }
         .padding(16)
+        .frame(maxHeight: .infinity, alignment: .top)
         .background(RoundedRectangle(cornerRadius: Signal.rMD).fill(Signal.surface))
         .overlay(RoundedRectangle(cornerRadius: Signal.rMD).stroke(Signal.line))
         .onAppear { readFocus() }

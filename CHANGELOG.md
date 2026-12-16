@@ -145,6 +145,15 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   short. Quitting waits for those stops, at most 1.5 seconds. The on-air watcher does nothing while camera control is
   off or there are no cameras. A typed camera port that isn't a port keeps the port it had instead of going back to
   8080.
+- Cameras: a key held on the camera picture in Edit > Cameras can no longer leave a camera moving. The held keys
+  are let go, and the camera stopped, when the window stops being key (Command-Tab, another window, an alert), the
+  app stops being active, Command, Option or Control goes down, or the mouse goes down outside the picture (which
+  also takes the keys away from it). "+" and "=" count as one key, as do "-" and "_", so a Shift change between press
+  and release still stops the zoom. A teardown waits at most a second for a move or focus request still on its way,
+  then sends the stops anyway. Move left and Move right in the Edit tab row's menu step past a hidden tab.
+- Edit > Cameras looks: red is only for On air (a camera that doesn't answer is marked amber, here and on its
+  picture), one On air mark per card, the controls box runs to the picture's bottom edge, the preset save button
+  stays readable while it does nothing, cards show a hover, and the empty tab has its own New camera button.
 - The connector's get_now (and get_show's live section) now reports a slide live on the announcements layer.
   It only read the slide layer, so an announcement showing over the media on an output looked like nothing was
   live, and an agent editing that slide couldn't tell it was on air. live.announcement now names its

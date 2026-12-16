@@ -180,7 +180,7 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
         }
         let video = mayFocus ? p.videoSource : nil
         Task {
-            for t in pending { await t.value }
+            await Self.waitAtMost(Self.inFlightWait, for: pending)
             for round in 0..<2 {
                 if mayMove {
                     if (try? await c.stop(profile: p.token)) == nil { try? await c.stop(profile: p.token) }
@@ -191,6 +191,25 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
                 if round == 0 { try? await Task.sleep(nanoseconds: 300_000_000) }
             }
             if let done { q.async { done() } }
+        }
+    }
+
+    /// How long a teardown waits for a move or focus request still on its way before it sends the stops anyway. A
+    /// camera answers in well under this; one that hangs must not hold back the stop (a focus move has no timeout).
+    static let inFlightWait: UInt64 = 1_000_000_000
+
+    /// Waits for every task, or for `ns`, whichever comes first. The tasks keep running after a timeout.
+    private static func waitAtMost(_ ns: UInt64, for tasks: [Task<Void, Never>]) async {
+        guard !tasks.isEmpty else { return }
+        final class Once: @unchecked Sendable {
+            let lock = NSLock(); var k: CheckedContinuation<Void, Never>?
+            init(_ k: CheckedContinuation<Void, Never>) { self.k = k }
+            func resume() { lock.lock(); let k = self.k; self.k = nil; lock.unlock(); k?.resume() }
+        }
+        await withCheckedContinuation { (k: CheckedContinuation<Void, Never>) in
+            let once = Once(k)
+            Task { for t in tasks { await t.value }; once.resume() }
+            Task { try? await Task.sleep(nanoseconds: ns); once.resume() }
         }
     }
 

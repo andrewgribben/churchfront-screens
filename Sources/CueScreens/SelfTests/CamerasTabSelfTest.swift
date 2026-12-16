@@ -63,6 +63,12 @@ extension BugfixSelfTest {
         check("cameraTab.editCamerasCommand", ui.mode == .program && ui.editTab == .cameras)
         check("cameraTab.draggableOrder", ui.editTabOrder.contains(.cameras)
               && TabOrder.move(.cameras, onto: .slides, in: ui.editTabOrder).first == .cameras)
+        // Move left and right step over a hidden tab to the next one shown.
+        let withHidden: [UIState.EditTab] = [.slides, .cameras, .design]
+        let shown: [UIState.EditTab] = [.slides, .design]
+        let stepped = TabOrder.step(.slides, by: 1, in: withHidden, shown: shown)
+        check("cameraTab.tabs.stepSkipsHidden", stepped.filter(shown.contains) == [.design, .slides] && stepped.contains(.cameras)
+              && TabOrder.step(.design, by: 1, in: withHidden, shown: shown) == withHidden)
 
         // A link per camera with an address, once camera control is on. Changing the name keeps the connection;
         // changing the port makes a new one.
@@ -135,6 +141,56 @@ extension BugfixSelfTest {
         check("cameraTab.teardown.stillCameraLeftAlone", idleDone && PretendONVIFCamera.sent("Stop").isEmpty)
         links.restart(cam.id)
         await wait(3) { links.status[cam.id]?.online == true }
+
+        // A focus pull that hangs doesn't hold back the teardown's stops for longer than the in-flight wait.
+        let hung = links.link(for: cam.id) as? ONVIFLink
+        await pause(1)
+        PretendONVIFCamera.with { PretendONVIFCamera.requests = []; PretendONVIFCamera.slow["Move"] = 6 }
+        CameraMotion.focus(cam.id, 0.5)
+        await wait(2) { !PretendONVIFCamera.sent("Move").isEmpty }
+        let tornAt = Date()
+        var hungDone = false
+        hung?.stop(then: { hungDone = true })
+        await wait(3) { hungDone }
+        check("cameraTab.teardown.hungFocusCapped", hung != nil && hungDone && Date().timeIntervalSince(tornAt) < 2.5
+              && PretendONVIFCamera.sent("Stop").count >= 2)
+        PretendONVIFCamera.with { PretendONVIFCamera.slow = [:] }
+        links.restart(cam.id)
+        await wait(3) { links.status[cam.id]?.online == true }
+        await pause(1)
+
+        // Keys held on the picture: let go when their key-up can't arrive, and "+" and "=" (or "-" and "_") are one key.
+        func heldStops(_ name: String, _ press: (CameraKeyHold) -> Void, _ release: (CameraKeyHold) -> Void) async {
+            let h = CameraKeyHold(cameraID: cam.id)
+            PretendONVIFCamera.with { PretendONVIFCamera.requests = [] }
+            press(h)
+            await wait(1) { !PretendONVIFCamera.sent("ContinuousMove").isEmpty }
+            let moved = !PretendONVIFCamera.sent("ContinuousMove").isEmpty && !h.held.isEmpty
+            release(h)
+            await wait(1.5) { PretendONVIFCamera.sent("Stop").count >= 2 }
+            check(name, moved && h.held.isEmpty && PretendONVIFCamera.sent("Stop").count >= 2)
+            h.end()
+            await pause(0.3)
+        }
+        await heldStops("cameraTab.keys.resignKeyStops", { $0.press(.rightArrow, up: false) },
+                        { _ in NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: nil) })
+        await heldStops("cameraTab.keys.resignActiveStops", { $0.press(.downArrow, up: false) },
+                        { _ in NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: nil) })
+        await heldStops("cameraTab.keys.commandStops", { $0.press(.leftArrow, up: false) }, { $0.modifiersChanged([.command]) })
+        await heldStops("cameraTab.keys.plusUpAsEquals", { $0.press("+", up: false, modifiers: [.shift]) }, { $0.press("=", up: true) })
+        await heldStops("cameraTab.keys.minusUpAsUnderscore", { $0.press("-", up: false) }, { $0.press("_", up: true, modifiers: [.shift]) })
+        await heldStops("cameraTab.keys.clickOutsideStops", { $0.press(.upArrow, up: false) }, { $0.clicked(inside: false) })
+        let keys = CameraKeyHold(cameraID: cam.id)
+        var dropped = 0
+        keys.dropFocus = { dropped += 1 }
+        keys.clicked(inside: true)
+        let keptInside = dropped == 0
+        keys.clicked(inside: false)
+        keys.press(.rightArrow, up: false, modifiers: [.command])
+        keys.modifiersChanged([.shift])
+        check("cameraTab.keys.clickOutsideDropsFocus", keptInside && dropped == 1)
+        check("cameraTab.keys.commandKeyNotAMove", keys.held.isEmpty)
+        keys.end()
 
         // Removing a camera leaves it still and drops its link; turning camera control off drops them all.
         store.editShow { s in s.addCamera(host: "localhost") }

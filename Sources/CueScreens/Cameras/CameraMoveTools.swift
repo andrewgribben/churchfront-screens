@@ -12,7 +12,7 @@ enum CameraMoveTools {
     /// These change nothing in the library, so they make no undo step.
     nonisolated static let changeNothingInLibrary: Set<String> = Set(names)
 
-    private static let cameraProperty: [String: Any] = ["type": "string", "description": "The camera's name (\"Camera 1\") or id, from get_cameras. May be left out when there is only one camera."]
+    nonisolated(unsafe) private static let cameraProperty: [String: Any] = ["type": "string", "description": "The camera's name (\"Camera 1\") or id, from get_cameras. May be left out when there is only one camera."]
 
     nonisolated(unsafe) static let definitions: [[String: Any]] = [
         ["name": "camera_move",
