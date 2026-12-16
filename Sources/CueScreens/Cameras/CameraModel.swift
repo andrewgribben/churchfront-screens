@@ -32,7 +32,7 @@ struct Camera: Codable, Hashable, Identifiable {
     static let defaultPort = 8080
     static let defaultTravel = 1.0
     static let defaultSpeed = 0.4
-    static let travelRange = 0.0...30.0
+    static let travelRange = 0.0...10.0
     static let speedRange = 0.05...1.0
 
     init(id: UUID = UUID(), name: String = "Camera", host: String = "", port: Int = Camera.defaultPort, inputID: String? = nil,

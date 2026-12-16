@@ -21,19 +21,30 @@ enum CameraLogin {
 
     /// The saved login, or nil. Only the camera engine calls this; nothing reports what it returns.
     static func load(_ camera: UUID) -> Credential? {
-        guard let s = Keychain.get(account(camera)), let nl = s.firstIndex(of: "\n") else { return nil }
-        let user = String(s[..<nl])
-        guard !user.isEmpty else { return nil }
-        return Credential(user: user, password: String(s[s.index(after: nl)...]))
+        guard let s = Keychain.get(account(camera)),
+              let d = try? JSONDecoder().decode([String: String].self, from: Data(s.utf8)),
+              let user = d["user"], let password = d["password"],
+              !user.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !password.isEmpty else { return nil }
+        return Credential(user: user, password: password)
     }
 
-    /// Saves (or replaces) the login. A blank user name clears it.
-    static func save(_ camera: UUID, user: String, password: String) {
-        let u = user.trimmingCharacters(in: .whitespacesAndNewlines)
-        // The user name can't hold a line break: it ends where the password starts.
-        guard !u.isEmpty, !u.contains("\n") else { clear(camera); return }
-        Keychain.set(account(camera), "\(u)\n\(password)")
+    /// Why a login can't be saved, in the operator's words; nil when it can.
+    static func problem(user: String, password: String) -> String? {
+        if user.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Type the camera's user name." }
+        if password.isEmpty { return "Type the camera's password. If the camera has none, set one in the camera's own web page first." }
+        return nil
+    }
+
+    /// Saves (or replaces) the login exactly as typed, spaces included. Returns why it wasn't saved, or nil.
+    /// Kept as JSON, so the Keychain's tidying of the ends of what it stores never changes a user name or password.
+    @discardableResult
+    static func save(_ camera: UUID, user: String, password: String) -> String? {
+        if let why = problem(user: user, password: password) { return why }
+        guard let data = try? JSONEncoder().encode(["user": user, "password": password]),
+              let text = String(data: data, encoding: .utf8) else { return "The login couldn't be saved." }
+        Keychain.set(account(camera), text)
         NotificationCenter.default.post(name: changed, object: camera)
+        return nil
     }
 
     static func clear(_ camera: UUID) {

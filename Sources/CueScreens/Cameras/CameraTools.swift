@@ -9,7 +9,7 @@ enum CameraTools {
 
     nonisolated(unsafe) static let definitions: [[String: Any]] = [
         ["name": "get_cameras",
-         "description": "The PTZ cameras Screens can move (Settings, Video inputs, Camera control): whether camera control is on, and for each camera its name, id, address, the video input that shows it, the macro that puts it on air, its travel time and speed, whether its login is saved, and whether it is on air now (its video input showing on an audience screen or the stream, fading included; a camera with no video input picked can't be told and counts as on air). Reads only: moves nothing. Change a camera's name, video input (inputID: a video input source's path, as in get_show's media section, e.g. camera:<id>), switch macro, travel time or speed with set_object kind camera. Turning camera control on, adding a camera, its address and its login are the operator's, in Settings.",
+         "description": "The PTZ cameras Screens can move (Settings, Video inputs, Camera control): whether camera control is on, and for each camera its name, id, address, the video input that shows it, the macro that puts it on air, its travel time and speed, whether its login is saved, and whether it is on air now (its video input showing on an audience screen or the stream, fading included; a camera with no video input picked can't be told and counts as on air). Reads only: moves nothing. Change a camera's name, travel time or speed with set_object kind camera. Turning camera control on, adding or removing a camera, its address, its video input, its switch macro and its login are the operator's, in Settings, Video inputs.",
          "input_schema": ["type": "object", "properties": [String: Any](), "required": [String]()]],
     ]
 
@@ -48,9 +48,28 @@ enum CameraTools {
 
     // MARK: set_object kind camera
 
-    /// Fields only the operator sets, in Settings: the camera's address (a prompt-injected document must not be able
-    /// to point Screens at another device) and its picture stream's address.
-    nonisolated static let operatorOnlyFields = ["host", "port", "pictureStream"]
+    /// Fields only the operator sets, in Settings: the camera's address and its picture stream's address (a
+    /// prompt-injected document must not be able to point Screens at another device), the video input that tells
+    /// when it is on air (relinking it could make the camera on air read as free), and the macro that puts it on air
+    /// (a camera action runs it, so it must not become any other macro).
+    nonisolated static let operatorOnlyFields = ["host", "port", "pictureStream", "inputID", "switchMacroID"]
+
+    /// Copies the operator's fields of `from` onto `c`.
+    static func keepOperatorFields(_ c: inout Camera, from old: Camera) {
+        c.host = old.host; c.port = old.port; c.pictureStream = old.pictureStream
+        c.inputID = old.inputID; c.switchMacroID = old.switchMacroID
+    }
+
+    /// The cameras after a change from the connector: the same cameras as before, in the same places, each with the
+    /// operator's fields as before. Only a camera's name, travel time and speed come from `new`.
+    static func keepOperatorCameras(_ new: [Camera], was: [Camera]) -> [Camera] {
+        let changed = Dictionary(new.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        return was.map { old in
+            guard var c = changed[old.id] else { return old }
+            keepOperatorFields(&c, from: old)
+            return c
+        }
+    }
 
     /// Checks a set_object or delete_object of kind camera from the connector before it is applied.
     static func checkObjectChange(adding: Bool, _ obj: [String: Any]) throws {
@@ -59,7 +78,7 @@ enum CameraTools {
         }
         let blocked = operatorOnlyFields.filter { obj[$0] != nil }
         if !blocked.isEmpty {
-            throw AssistantTools.ToolError(message: "Not saved: a camera's address (\(blocked.joined(separator: ", "))) is set by the operator in Settings, Video inputs.")
+            throw AssistantTools.ToolError(message: "Not saved: \(blocked.joined(separator: ", ")) is the operator's to set, in Settings, Video inputs (a camera's address, video input and switch macro).")
         }
     }
 }

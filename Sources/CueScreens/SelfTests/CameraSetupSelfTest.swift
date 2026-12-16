@@ -59,6 +59,15 @@ extension BugfixSelfTest {
         let loaded = CameraLogin.load(cams[0].id)
         check("cameras.loginSaved", CameraLogin.isSaved(cams[0].id) && loaded?.user == "ptzadmin" && loaded?.password == secret
               && !CameraLogin.isSaved(cams[1].id))
+        // Kept exactly as typed: spaces at either end of the password or user name stay; an empty password is refused
+        // with a plain reason and nothing is saved.
+        let spaced = CameraLogin.save(cams[1].id, user: " cam user", password: "pass word ")
+        let spacedBack = CameraLogin.load(cams[1].id)
+        check("cameras.loginExact", spaced == nil && spacedBack?.user == " cam user" && spacedBack?.password == "pass word ")
+        CameraLogin.clear(cams[1].id)
+        let empty = CameraLogin.save(cams[1].id, user: "admin", password: "")
+        check("cameras.loginEmptyPasswordRefused", empty?.contains("password") == true && !CameraLogin.isSaved(cams[1].id)
+              && CameraLogin.load(cams[1].id) == nil && CameraLogin.save(cams[1].id, user: "  ", password: "x") != nil)
         let file = String(data: (try? JSONEncoder().encode(store.show)) ?? Data(), encoding: .utf8) ?? ""
         check("cameras.loginNotInShow", !file.isEmpty && !file.contains(secret) && !file.contains("ptzadmin"))
 
@@ -86,7 +95,7 @@ extension BugfixSelfTest {
         store.editShow { s in
             s.screens.append(screen)
             if let li = s.looks.firstIndex(where: { $0.id == s.lookID }) {
-                s.looks[li].screens[screen.id] = ScreenLook(layers: [.videoInput, .media, .slide, .props])
+                s.looks[li].screens[screen.id] = ScreenLook(layers: [.videoInput, .media, .slide, .announcements, .props])
             }
             s.cameras.append(Camera(name: "Camera 3", host: "192.0.2.22"))     // no video input picked
         }
@@ -102,7 +111,7 @@ extension BugfixSelfTest {
         // Cutting to Camera 2: Camera 1 stays on air while it fades out, then is free.
         live.playVideoInput(MediaRef(path: in2, kind: .camera, loop: true, muted: true))
         check("cameras.onAir.fading", CameraOnAir.state(cams[0]) == .onAir && CameraOnAir.state(cams[1]) == .onAir)
-        try? await Task.sleep(nanoseconds: UInt64((live.mediaOverlap + 0.6) * 1_000_000_000))
+        try? await Task.sleep(nanoseconds: UInt64((CameraOnAir.fadeSeconds + 0.5) * 1_000_000_000))
         check("cameras.onAir.faded", CameraOnAir.state(cams[0]) == .free && CameraOnAir.state(cams[1]) == .onAir)
 
         // On the media layer too, and in a prop that is up.
@@ -110,13 +119,79 @@ extension BugfixSelfTest {
         live.playMedia(MediaRef(path: in1, kind: .camera, loop: true, muted: true))
         check("cameras.onAir.media", CameraOnAir.state(cams[0]) == .onAir)
         live.stopMedia()
-        try? await Task.sleep(nanoseconds: UInt64((live.mediaOverlap + 0.6) * 1_000_000_000))
+        try? await Task.sleep(nanoseconds: UInt64((CameraOnAir.fadeSeconds + 0.5) * 1_000_000_000))
         check("cameras.onAir.allFree", CameraOnAir.state(cams[0]) == .free && CameraOnAir.state(cams[1]) == .free)
         let pip = MediaProps.prop(from: MediaRef(path: in2, kind: .camera, loop: true, muted: true), size: nil, name: "Cameras Selftest PiP")
         store.editShow { $0.props.append(pip) }
         live.props.insert(pip.id)
         check("cameras.onAir.prop", CameraOnAir.state(cams[1]) == .onAir)
+        // A prop taken down keeps showing while it fades out.
         live.props.remove(pip.id)
+        check("cameras.onAir.propFading", CameraOnAir.state(cams[1]) == .onAir)
+        try? await Task.sleep(nanoseconds: UInt64((CameraOnAir.fadeSeconds + 0.5) * 1_000_000_000))
+        check("cameras.onAir.propGone", CameraOnAir.state(cams[1]) == .free)
+
+        // Inside the slide layer: a picture-in-picture box, a shape filled with the camera, the theme's background.
+        let cam1 = MediaRef(path: in1, kind: .camera, loop: true, muted: true), cam2 = MediaRef(path: in2, kind: .camera, loop: true, muted: true)
+        var box = MediaProps.prop(from: cam1, size: nil).elements[0]
+        box.id = UUID()
+        var shape = box
+        shape.id = UUID(); shape.kind = .shape; shape.media = nil; shape.source = .media(cam2)
+        var words = Slide.text("Welcome")
+        words.elements.append(box)
+        var shaped = Slide.text("Notices")
+        shaped.elements.append(shape)
+        let camTheme = Theme(name: "Cameras Selftest Theme", media: cam1)
+        let pres = Presentation(name: "Cameras Selftest Slides", kind: .song,
+                                groups: [SlideGroup(name: "Verse 1", color: .white, slides: [words, shaped, .text("Plain")])])
+        var themed = Presentation(name: "Cameras Selftest Themed", kind: .song, groups: [SlideGroup(name: "Verse 1", color: .white, slides: [.text("Themed")])])
+        themed.themeID = camTheme.id
+        store.editShow { $0.themes.append(camTheme) }
+        store.update(pres); store.update(themed)
+        func waitFade() async { try? await Task.sleep(nanoseconds: UInt64((CameraOnAir.fadeSeconds + 0.5) * 1_000_000_000)) }
+        live.slide = Live.Cue(presentationID: pres.id, index: 0)
+        check("cameras.onAir.slideElement", CameraOnAir.state(cams[0]) == .onAir && CameraOnAir.state(cams[1]) == .free)
+        live.slide = Live.Cue(presentationID: pres.id, index: 1)
+        check("cameras.onAir.slideShape", CameraOnAir.state(cams[1]) == .onAir)
+        live.slide = Live.Cue(presentationID: pres.id, index: 2)
+        await waitFade()
+        check("cameras.onAir.slideGone", CameraOnAir.state(cams[0]) == .free && CameraOnAir.state(cams[1]) == .free)
+        live.slide = Live.Cue(presentationID: themed.id, index: 0)
+        check("cameras.onAir.theme", CameraOnAir.state(cams[0]) == .onAir)
+        live.slide = nil
+        await waitFade()
+        // The announcement layer and a prop's filled shape.
+        let notices = Presentation(name: "Cameras Selftest Notices", kind: .announcement, groups: [SlideGroup(name: "Notices", color: .white, slides: [words])])
+        store.update(notices)
+        live.announcement = Live.Cue(presentationID: notices.id, index: 0)
+        check("cameras.onAir.announcement", CameraOnAir.state(cams[0]) == .onAir)
+        live.announcement = nil
+        let fillProp = Prop(name: "Cameras Selftest Fill", elements: [shape])
+        store.editShow { $0.props.append(fillProp) }
+        live.props.insert(fillProp.id)
+        check("cameras.onAir.propShape", CameraOnAir.state(cams[1]) == .onAir)
+        live.props.remove(fillProp.id)
+        await waitFade()
+
+        // A look change that stops showing the video input: on air while it fades, then free.
+        let noInput = Look(name: "Cameras Selftest Words Only")
+        let wasLook = store.show.lookID
+        store.editShow { s in
+            s.looks.append(noInput)
+            if let i = s.looks.firstIndex(where: { $0.id == noInput.id }) {
+                for sc in s.screens where sc.role == .audience { s.looks[i].screens[sc.id] = ScreenLook(layers: [.slide]) }
+            }
+        }
+        live.playVideoInput(cam1)
+        check("cameras.onAir.beforeLook", CameraOnAir.state(cams[0]) == .onAir)
+        live.perform(.setLook(noInput.id), source: "test")
+        check("cameras.onAir.lookFading", CameraOnAir.state(cams[0]) == .onAir)
+        await waitFade()
+        check("cameras.onAir.lookGone", CameraOnAir.state(cams[0]) == .free)
+        if let wasLook { live.perform(.setLook(wasLook), source: "test") }
+        live.stopVideoInput()
+        await waitFade()
+
         // A screen that is off shows nothing: with every audience screen off, nothing is on air.
         store.editShow { s in for i in s.screens.indices where s.screens[i].role == .audience { s.screens[i].enabled = false } }
         live.playVideoInput(MediaRef(path: in1, kind: .camera, loop: true, muted: true))
@@ -144,8 +219,24 @@ extension BugfixSelfTest {
         check("cameras.undoKeepsOff", !undone.isError && !store.show.cameraSettings.enabled)
         let read = await run("get_object", ["kind": "setting", "id": "cameraSettings"])
         check("cameras.switchReadable", !read.isError && read.text.contains("enabled"))
+        // The video input and the switch macro are the operator's, like the address.
         let relink = await run("set_object", ["kind": "camera", "id": "Camera 3", "object": ["inputID": "ndi:SELFTEST (Cam 3)"]])
-        check("cameras.object.relink", !relink.isError && store.show.camera(cams[2].id)?.inputID == "ndi:SELFTEST (Cam 3)")
+        let remacro = await run("set_object", ["kind": "camera", "id": "Camera 1", "object": ["switchMacroID": NSNull()]])
+        check("cameras.object.relinkRefused", relink.isError && store.show.camera(cams[2].id)?.inputID == nil
+              && remacro.isError && store.show.camera(cams[0].id)?.switchMacroID == m1.id)
+
+        // Undo and take-back from the connector leave the operator's camera setup alone: an address typed by the
+        // operator, a camera the operator removed or added.
+        store.editShow { s in if let i = s.cameras.firstIndex(where: { $0.id == cams[0].id }) { s.cameras[i].host = "192.0.2.30" } }
+        _ = await run("undo", [:])
+        check("cameras.undo.keepsAddress", store.show.camera(cams[0].id)?.host == "192.0.2.30")
+        let removedOne = store.show.camera(cams[2].id)
+        store.editShow { s in s.cameras.removeAll { $0.id == cams[2].id } }
+        _ = await run("undo", [:])
+        check("cameras.undo.noComeBack", removedOne != nil && store.show.camera(cams[2].id) == nil)
+        store.editShow { s in s.cameras.append(removedOne!) }
+        _ = await run("undo", ["change": 1])
+        check("cameras.undo.keepsAdded", store.show.camera(cams[2].id) != nil)
 
         // Removing one asks the operator; no keeps it.
         let kept = await run("delete_object", ["kind": "camera", "id": "Camera 3"], yes: false)

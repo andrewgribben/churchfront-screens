@@ -29,7 +29,7 @@ enum ObjectTools {
         ("media_collection", "mediaCollections", "groups of media bin items (ids from media)"),
         ("media_folder", "mediaFolders", "folders on this Mac shown in the media and audio browser: path and name"),
         ("playlist_folder", "playlistFolders", "folders in the playlist bin: name and playlist ids in order"),
-        ("camera", "cameras", "PTZ cameras Screens can move (Settings, Video inputs, Camera control; get_cameras says which is on air): name, inputID (the video input that shows it: a video input source's path, e.g. camera:<device id> or ndi:<source>; null for none), switchMacroID (the macro that puts it on air; null: its video input goes on the video input layer), travelSeconds (time given to a preset recall before switching, 0 to 30, default 1), speed (0.05 to 1). host, port and pictureStream (its address) are the operator's, read only here; cameras are added by the operator, and the login is never here"),
+        ("camera", "cameras", "PTZ cameras Screens can move (Settings, Video inputs, Camera control; get_cameras says which is on air): name, travelSeconds (time given to a preset recall before switching, 0 to 10, default 1), speed (0.05 to 1). Read only here (the operator's, in Settings): host, port and pictureStream (its address), inputID (the video input that shows it, how Screens tells it is on air), switchMacroID (the macro that puts it on air). Cameras are added by the operator; removing one asks the operator; the login is never here"),
     ]
     /// Single settings in show.json.
     nonisolated static let settings: [(key: String, what: String)] = [
@@ -195,12 +195,19 @@ enum ObjectTools {
         return .init(text: text(RemoteCommands.json()), summary: on ? "Let remotes go live" : "Remotes can't go live")
     }
 
-    /// Undo from the connector never turns camera control on: taking back the operator turning it off would be Claude
-    /// turning it on. Anything else the undo puts back stays put back.
+    /// Undo and take-back from the connector leave the operator's camera setup as it is: camera control is never
+    /// turned on (taking back the operator turning it off would be Claude turning it on), no camera is brought back
+    /// or taken away, and no camera's address, video input or switch macro changes. Anything else the undo puts back
+    /// (a camera's name, travel time and speed included) stays put back.
     static func keepCamerasOff(_ body: () -> Void) {
-        let wasOn = Store.shared.show.cameraSettings.enabled
+        let store = Store.shared
+        let wasOn = store.show.cameraSettings.enabled, was = store.show.cameras
         body()
-        if !wasOn, Store.shared.show.cameraSettings.enabled { Store.shared.editShow { $0.cameraSettings.enabled = false } }
+        let cameras = CameraTools.keepOperatorCameras(store.show.cameras, was: was)
+        let on = wasOn ? store.show.cameraSettings.enabled : false
+        if cameras != store.show.cameras || on != store.show.cameraSettings.enabled {
+            store.withoutUndo { store.editShow { $0.cameras = cameras; $0.cameraSettings.enabled = on } }
+        }
     }
 
     /// The remote password stays out of everything the connector reads or writes.
@@ -480,7 +487,7 @@ enum ObjectTools {
 
     /// Decodes the edited show and saves it the way the UI does. The decoders are lenient (a bad entry is
     /// left out), so a change that would drop anything is refused instead of saved.
-    static func commit(_ show: [String: Any], check: (key: String, id: String)?, patch: [String: Any]? = nil) throws {
+    static func commit(_ show: [String: Any], check: (key: String, id: String)?, patch: [String: Any]? = nil, removingCamera: UUID? = nil) throws {
         let store = Store.shared
         let new: ShowConfig
         do { new = try decode(ShowConfig.self, show) } catch { throw AssistantTools.ToolError(message: "That doesn't fit: \(describe(error))") }
@@ -512,17 +519,13 @@ enum ObjectTools {
             n.control.proPresenterAPIEnabled = s.control.proPresenterAPIEnabled
             n.control.proPresenterAPIPort = s.control.proPresenterAPIPort
             n.control.directorAddress = s.control.directorAddress
-            // Camera control's switch, which cameras there are and their addresses are the operator's: a change from
-            // here can rename or relink a camera, or remove one, but never add one, point one elsewhere or turn
-            // camera control on.
+            // Camera control's switch, which cameras there are, and each camera's address, video input and switch
+            // macro are the operator's: a change from here can rename a camera or change its travel time and speed,
+            // never add one, point one elsewhere, relink it or turn camera control on. Removing one is
+            // `delete(kind: camera)`, after the operator says yes.
             n.cameraSettings = s.cameraSettings
-            let had = Dictionary(s.cameras.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-            n.cameras = n.cameras.compactMap { c in
-                guard let old = had[c.id] else { return nil }
-                var c = c
-                c.host = old.host; c.port = old.port; c.pictureStream = old.pictureStream
-                return c
-            }
+            let kept = removingCamera.map { id in s.cameras.filter { $0.id != id } } ?? s.cameras
+            n.cameras = CameraTools.keepOperatorCameras(n.cameras, was: kept)
             s = n
         }
     }
@@ -628,7 +631,7 @@ enum ObjectTools {
                 }
             }
         }
-        try commit(show, check: nil)
+        try commit(show, check: nil, removingCamera: kind == "camera" ? UUID(uuidString: id) : nil)
         return .init(text: "Deleted.", summary: "Deleted \(kind) \(name)")
     }
 }

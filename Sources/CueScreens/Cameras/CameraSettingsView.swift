@@ -94,8 +94,12 @@ struct CameraControlSection: View {
                     CommitField(placeholder: "192.168.1.20", text: c.host) { v in edit(c.id) { $0.host = v; $0.tidyTyped() } }
                         .frame(width: 160)
                     Text("Port").foregroundStyle(Signal.inkSubtle)
-                    TextField("", value: Binding(get: { c.port }, set: { p in edit(c.id) { $0.port = p } }), format: .number.grouping(.never))
-                        .textFieldStyle(.roundedBorder).frame(width: 70)
+                    // Saved when typing ends, so a number on its way to the port is never taken (and reset) early.
+                    CommitField(placeholder: "\(Camera.defaultPort)", text: "\(c.port)") { v in
+                        let p = Int(v.trimmingCharacters(in: .whitespaces)) ?? 0
+                        edit(c.id) { $0.port = (1...65535).contains(p) ? p : Camera.defaultPort }
+                    }
+                    .frame(width: 70)
                 }
             }
             FieldRow("Login") {
@@ -132,7 +136,7 @@ struct CameraControlSection: View {
             FieldRow("Travel time") {
                 HStack(spacing: 8) {
                     Slider(value: Binding(get: { c.travelSeconds }, set: { v in edit(c.id) { $0.travelSeconds = (v * 2).rounded() / 2 } }),
-                           in: 0...10).frame(width: 160)
+                           in: Camera.travelRange).frame(width: 160)
                     Text(String(format: "%.1f s", c.travelSeconds)).monospacedDigit().foregroundStyle(Signal.inkSubtle)
                 }
                 .help("How long a preset is given to get there before switching to this camera")
@@ -190,6 +194,7 @@ struct CameraLoginSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var user = ""
     @State private var password = ""
+    @State private var problem: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -198,16 +203,17 @@ struct CameraLoginSheet: View {
                 .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
             FieldRow("User name") { TextField("admin", text: $user).textFieldStyle(.roundedBorder) }
             FieldRow("Password") { SecureField("", text: $password).textFieldStyle(.roundedBorder) }
+            if let problem {
+                Text(problem).font(Signal.sans(12)).foregroundStyle(Signal.warning).fixedSize(horizontal: false, vertical: true)
+            }
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Save") {
-                    CameraLogin.save(camera.id, user: user, password: password)
-                    saved()
-                    dismiss()
+                    problem = CameraLogin.save(camera.id, user: user, password: password)
+                    if problem == nil { saved(); dismiss() }
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(user.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
         .padding(20)
