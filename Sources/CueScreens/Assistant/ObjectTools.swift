@@ -48,7 +48,7 @@ enum ObjectTools {
         ("goLiveSchedule", "the stream going live by the clock, as {value: {warningMinutes (1 to 15, default 2: how long before each the operator window counts down with Cancel and Go live now), entries: [{weekday 1 Sunday to 7, hour, minute, enabled, noEnd (true: runs until the operator ends it, the usual way; an entry with no minutes and no endsAtTime has no end), endsAtTime (false: ends after minutes; true: at endHour:endMinute), minutes, endHour, endMinute, macroID (optional: a macro's id, run just before the schedule starts the stream)}]}}. At the time it goes live to the saved destination; the recording follows through record when streaming. A stream already live is left alone, and only a stream the schedule started is ended, at its end if it has one. Adding or changing a go-live time asks the operator first; the broadcast tool's status gives the next go-live"),
         ("remote", "remotes (Companion, Stream Deck): state (off, waiting, connected), who is connected, the last remote commands, whether remotes may go live (allowRemoteGoLive, Settings, Control, Network: the one field set_object takes here; true asks the operator first), how to connect, and every remote command and Presentation API request the app answers"),
         ("shortcuts", "this Mac's menu keys (Settings, Shortcuts; not in the show file): each command with its key, its default (ProPresenter 7's where it has the same command) and whether it was changed. Set {value: {<command>: \"Control Shift K\"}} to give a command a key (Command or Control with a letter, number or punctuation key; a key another command or the Mac uses is refused), {value: {<command>: \"default\"}} to put one back, or {value: {reset_all: true}} for every default. Also the song sections' single keys (verse1 to verse6, chorus1 to chorus3, bridge1 to bridge3, prechorus, tag, intro, ending, outro; ProPresenter's layout by default): {value: {sections: {verse2: \"Q\", tag: \"default\"}}}, one letter or punctuation key with no modifier"),
-        ("cameraSettings", "camera control (Settings, Video inputs): {enabled}. Read only here: only the operator turns camera control on or off"),
+        ("cameraSettings", "camera control (Settings, Video inputs): {enabled, practice}. practice: nothing is sent to any camera, each camera command is logged as what would have been sent (Edit > Cameras). Read only here: only the operator turns camera control or practice on or off"),
         ("recording", "this Mac's recording options (not in the show file): {value: {recordWithStream (start a recording when a stream starts, stop it when the stream ends), quality (High 1080p 20 Mbps, Standard 1080p 12 Mbps, Small 720p 5 Mbps; the stream's quality is separate), folder (read only here; the broadcast tool's recordings_folder changes it)}}"),
     ]
     nonisolated static let names = ["get_object", "set_object", "delete_object", "undo"]
@@ -202,11 +202,14 @@ enum ObjectTools {
     static func keepCamerasOff(_ body: () -> Void) {
         let store = Store.shared
         let wasOn = store.show.cameraSettings.enabled, was = store.show.cameras
+        let wasPractice = store.show.cameraSettings.practice
         body()
         let cameras = CameraTools.keepOperatorCameras(store.show.cameras, was: was)
         let on = wasOn ? store.show.cameraSettings.enabled : false
-        if cameras != store.show.cameras || on != store.show.cameraSettings.enabled {
-            store.withoutUndo { store.editShow { $0.cameras = cameras; $0.cameraSettings.enabled = on } }
+        // Practice stays as the operator left it: an undo from here must neither turn it off (cameras would move
+        // in a rehearsal) nor on.
+        if cameras != store.show.cameras || on != store.show.cameraSettings.enabled || wasPractice != store.show.cameraSettings.practice {
+            store.withoutUndo { store.editShow { $0.cameras = cameras; $0.cameraSettings.enabled = on; $0.cameraSettings.practice = wasPractice } }
         }
     }
 
@@ -385,7 +388,7 @@ enum ObjectTools {
                 return .init(text: text(recording()), summary: "Changed the recording options")
             }
             if ref == "cameraSettings" {
-                throw AssistantTools.ToolError(message: "Camera control is turned on or off by the operator in Settings, Video inputs.")
+                throw AssistantTools.ToolError(message: "Camera control (Settings, Video inputs) and camera practice (Edit > Cameras) are turned on or off by the operator only.")
             }
             if ref == "control", var c = patch as? [String: Any] { for k in operatorOnlyControlKeys { c.removeValue(forKey: k) }; patch = c }
             show[ref] = replace || !(show[ref] is [String: Any]) ? patch : merge(show[ref]!, patch)

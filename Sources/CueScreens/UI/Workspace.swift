@@ -32,6 +32,8 @@ struct MainView: View {
             GoLiveWarning()
             // Outputs off (Command 1 or the Outputs switch) blanks every screen: say so across the window.
             OutputsOffBanner()
+            // Camera practice: nothing goes to the cameras. Across the window in every mode, so it can't be forgotten.
+            CameraPracticeBanner()
             // Once per Mac: the clear keys moved to ProPresenter 7's layout, so F5 and F6 do new things.
             ClearKeysNotice()
             // What runs by itself, in reach in every mode.

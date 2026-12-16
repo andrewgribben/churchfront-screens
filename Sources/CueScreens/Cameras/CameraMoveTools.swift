@@ -55,15 +55,16 @@ enum CameraMoveTools {
         guard show.cameraSettings.enabled else {
             throw ToolError(message: "Camera control is off. The operator turns it on in Settings, Video inputs.")
         }
+        let practice = CameraPractice.isOn ? " Practice is on (Edit > Cameras), so nothing was sent to the camera: the activity log says what would have been." : ""
         if name == "camera_stop" {
             if let ref = input["camera"] as? String, !ref.trimmingCharacters(in: .whitespaces).isEmpty {
                 let c = try camera(ref)
                 CameraMotion.stop(c.id)
-                return Outcome(text: "Stopped \(c.name).", summary: "Stopped \(c.name)")
+                return Outcome(text: "Stopped \(c.name)." + practice, summary: "Stopped \(c.name)")
             }
             // As Show's Stop all camera movement: a preset on its way and a switch waiting for it are dropped too.
             CameraCues.shared.stop(nil, source: "Claude")
-            return Outcome(text: "Stopped every camera, and dropped any switch waiting for one.", summary: "Stopped every camera")
+            return Outcome(text: "Stopped every camera, and dropped any switch waiting for one." + practice, summary: "Stopped every camera")
         }
         let c = try camera(input["camera"] as? String)
         if name == "camera_snapshot" {
@@ -87,7 +88,7 @@ enum CameraMoveTools {
         }
         await what.run()
         Live.shared.log("Claude: \(what.done) \(c.name)")
-        return Outcome(text: "\(what.done.prefix(1).uppercased() + what.done.dropFirst()) \(c.name)." + (onAir(c) ? " It is on air." : ""),
+        return Outcome(text: "\(what.done.prefix(1).uppercased() + what.done.dropFirst()) \(c.name)." + (onAir(c) ? " It is on air." : "") + practice,
                        summary: "\(what.done.prefix(1).uppercased() + what.done.dropFirst()) \(c.name)")
     }
 

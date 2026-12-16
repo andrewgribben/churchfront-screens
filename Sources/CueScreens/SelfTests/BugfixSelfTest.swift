@@ -77,6 +77,7 @@ enum BugfixSelfTest {
             await cameraPresets(check)
             await cameraCues(check)
             await showCameras(check)
+            await cameraPractice(check)
             showModeOverlays(check)
             await operatorPanelAndDesign(check)
             visualSystem(check)

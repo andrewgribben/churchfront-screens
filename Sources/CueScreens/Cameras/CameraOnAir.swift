@@ -122,6 +122,7 @@ enum CameraOnAir {
         var d: [String: Any] = ["on_air": show.cameras.filter { state($0, showing: showing) == .onAir }.map(\.name)]
         let unknown = show.cameras.filter { state($0, showing: showing) == .noInput }.map(\.name)
         if !unknown.isEmpty { d["not_known"] = unknown; d["not_known_why"] = "no video input picked in Settings, Video inputs; counted as on air" }
+        if show.cameraSettings.practice { d["practice"] = "on: nothing is sent to the cameras (the operator's switch in Edit > Cameras)" }
         return d
     }
 }
