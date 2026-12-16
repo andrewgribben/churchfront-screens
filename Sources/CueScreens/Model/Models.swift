@@ -1697,6 +1697,8 @@ struct ShowConfig: Codable {
     /// Looks in this show know the video input layer. A show saved before it existed has none; on loading, each
     /// of its looks shows video input wherever it showed media (where a camera used to play), and this turns true.
     var videoInputLooks = true
+    var cameras: [Camera] = []                    // PTZ cameras Screens moves (Settings, Video inputs); their logins are in the Keychain
+    var cameraSettings = CameraSettings()         // camera control on or off (operator only)
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -1747,7 +1749,10 @@ struct ShowConfig: Codable {
         goLiveSchedule = (try? c.decode(GoLiveSchedule.self, forKey: .goLiveSchedule)) ?? GoLiveSchedule()
         if (try? c.decode(Bool.self, forKey: .videoInputLooks)) != true { Self.addVideoInput(to: &looks) }
         videoInputLooks = true
+        cameras = c.decodeLossy([Camera].self, forKey: .cameras) ?? []
+        cameraSettings = (try? c.decode(CameraSettings.self, forKey: .cameraSettings)) ?? CameraSettings()
         settleMessageStyles()
+        settleCameras()
     }
 
     /// Two macros never share a key (an imported or copied macro brings its own): the first in the list keeps it.

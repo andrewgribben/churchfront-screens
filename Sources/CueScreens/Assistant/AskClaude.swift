@@ -352,6 +352,7 @@ final class AskClaude {
         let words: (String, String) = {
             switch name {
             case "get_now": return ("Looking at what is open", "Looked at what is open")
+            case "get_cameras": return ("Looking at the cameras", "Looked at the cameras")
             case "get_show", "get_object": return ("Reading the show", "Read the show")
             case "get_presentation": return ("Reading \(p ?? "a presentation")", "Read \(p ?? "a presentation")")
             case "search_library": return ("Searching the library", "Searched the library")

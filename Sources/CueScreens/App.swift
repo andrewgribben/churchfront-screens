@@ -91,6 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             Watchdog.shared.start()
             GoLiveScheduler.shared.start()           // going live by the clock, from this library's own schedule
+            CameraOnAir.startWatching()              // which camera is on air, fades included
             if !ProcessInfo.processInfo.environment.keys.contains(where: { $0.hasPrefix("CUESCREENS_") && $0.hasSuffix("TEST") }) {
                 Backups.shared.start()               // slides and settings, daily
                 let gone = MediaCheck.missing().count
@@ -120,6 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             BundleSelfTest.runIfAsked()
             VisualShots.runIfAsked()
             AuditShots.runIfAsked()
+            CameraSetupShots.runIfAsked()
             EditTabsShots.runIfAsked()
             MessageStylesShots.runIfAsked()
             AskClaudeShots.runIfAsked()

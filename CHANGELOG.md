@@ -38,6 +38,21 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   Not on any screen yet: the Cameras tabs use it. Debug builds add a pretend camera stream (H.264 or H.265 on
   127.0.0.1, with an optional Digest login), the CAMERAPICTURES self-test suite, and a probe that watches one camera's picture
   (CUESCREENS_CAMERAPICTUREPROBETEST with CUESCREENS_CAMERAPICTUREPROBE_URL).
+- Camera control setup, in Settings, Video inputs: a Control PTZ cameras from Screens switch (off in a new library,
+  and only a person turns it on), Add camera, and for each camera its name, address and port, its login, the video
+  input it comes into the Mac on, the macro that puts it on air (a camera added as Camera 1 links to the Camera 1
+  macro when there is one), its picture stream (empty for the usual rtsp://<address>:554/live/av1), how long a
+  preset is given to get there before switching (1 second to start with, up to 10) and its speed, and Remove (Edit,
+  Undo puts it back). Each camera has its own video input. The port is saved when typing ends. The login is typed in
+  a sheet and kept in this Mac's Keychain exactly as typed (spaces included), never in show.json, a backup or anything
+  Claude reads; the page shows only whether one is saved, and an empty password is refused with a plain reason. This sends nothing to
+  any camera yet: moving them comes with the Cameras tab. Camera control is ONVIF, a public standard; the camera
+  settings and login follow our own Churchfront Video fork's.
+- Which camera is on air: a camera is on air while its video input shows on an enabled audience screen (the video
+  input layer, the media layer or a canvas, the live slide or announcement: a picture-in-picture box, a shape filled
+  with it or its theme's background; or a prop that is up), is the stream's input while the stream is live, or is
+  fading out of one of those (a cut, a prop taken down, a slide or look change). A camera with no video input picked can't be told and counts as on air. It is shown
+  as a red On air mark on the camera's card. It is information only: it never stops a slide or macro moving a camera.
 - YouTube tab, Audio only: a tick box beside the link field. Ticked, a link goes to MeTube as an audio download
   (m4a, which plays here; Opus doesn't), and a YouTube playlist link brings every video in it. The tracks go into a
   music playlist in the Audio tab named after the YouTube playlist (shuffle and loop on, 3 second crossfade, like the
@@ -72,6 +87,14 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   go through without asking; going live and streaming keep their own two steps; Undo all still takes the whole
   request back. The connector's own calls from Claude Desktop and Claude Code are unchanged.
 ### Connector
+- get_cameras lists the PTZ cameras: whether camera control is on, each camera's address, video input, switch macro,
+  travel time and speed, whether its login is saved (never the login), and whether it is on air. It moves nothing.
+  get_now adds which cameras are on air when camera control is on. get_object and set_object take kind camera:
+  Claude can rename a camera and change its travel time and speed, and remove one after the operator says yes;
+  adding a camera, its address and picture stream, its video input and switch macro, and the setting cameraSettings
+  (camera control on or off) are the operator's, read only from the connector. undo and take-back from the connector
+  leave all of that as the operator set it: they never turn camera control on, bring back or take away a camera, or
+  change a camera's address, video input or switch macro.
 - metube download takes audio_only: a video's or a whole YouTube playlist's sound into a music playlist, as the
   YouTube tab's Audio only tick box does. Anything still downloading after nine minutes is picked up by asking again.
 - The connector reaches the YouTube tab's videos as the tab's menu does: metube list numbers them, and play (on the

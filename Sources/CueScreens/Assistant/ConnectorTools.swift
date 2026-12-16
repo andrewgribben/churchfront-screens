@@ -23,7 +23,7 @@ enum ConnectorTools {
             ["name": name, "description": description, "input_schema": ["type": "object", "properties": props, "required": required]]
         }
         return [
-            tool("get_now", "What the operator has open and what's on the screens right now: the open presentation and selected slide (\"this slide\", with canvas_n in Edit), the playlist and item, what is live (the slide and the announcement, each with its presentation, slide and playlist item; media; props; message; the video input layer), on_screens (each screen's layers showing something now), music, look and timers. selected_slide.on_air names the layers it is live on. Small; use it before get_show for anything about \"this\" or \"now\".", [:]),
+            tool("get_now", "What the operator has open and what's on the screens right now: the open presentation and selected slide (\"this slide\", with canvas_n in Edit), the playlist and item, what is live (the slide and the announcement, each with its presentation, slide and playlist item; media; props; message; the video input layer), on_screens (each screen's layers showing something now), music, look and timers, and with camera control on, which cameras are on air. selected_slide.on_air names the layers it is live on. Small; use it before get_show for anything about \"this\" or \"now\".", [:]),
             tool("batch", "Run several tool calls in one, in order, as one undo step: {calls: [{tool, input}, ...]}. Stops at the first error unless keep_going. Use it for a run of edits, and to run setup tools (setup_tools lists them).",
                  ["calls": ["type": "array", "items": ["type": "object", "properties": [
                     "tool": ["type": "string"], "input": ["type": "object"]], "required": ["tool"]]],
@@ -99,6 +99,8 @@ enum ConnectorTools {
             d["playlist"] = p
         }
         d["recent"] = Array(Live.shared.activity.suffix(5))
+        // The PTZ cameras on air, when camera control is on (get_cameras has the rest).
+        if let cams = CameraOnAir.report() { d["cameras"] = cams }
         // The vocal follower, when it is on.
         if store.show.control.vocalEnabled {
             let v = VocalFollow.shared

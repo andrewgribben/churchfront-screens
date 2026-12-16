@@ -349,6 +349,7 @@ final class Store {
         // A new message gets a style, and a style's change reaches its messages' own look fields.
         show.settleMessageStyles()
         show.settleMacroKeys()
+        show.settleCameras()
         if show.softLoops != lastShow.softLoops { SoftLoop.shared.setEnabled(show.softLoops) }
         let before = lastShow
         let ndiSizeChanged = show.screens.contains { screen in
