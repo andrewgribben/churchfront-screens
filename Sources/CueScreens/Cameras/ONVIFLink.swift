@@ -88,6 +88,9 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
     private var focusSending = false
     private var focusStopTries = 0
     private var focusStopEchoed = true
+    /// Asked when the link connects: true holds back every command it would send then (practice mode, set by
+    /// `CameraLinks`), so connecting never sends anything.
+    var holdsCommands: (() -> Bool)?
     /// The move and focus requests on their way, so a teardown's stops go out after them.
     private var moveTask: Task<Void, Never>?
     private var focusTask: Task<Void, Never>?
@@ -126,7 +129,12 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
         let c = ONVIFClient(host: host, port: port, credential: login(), configuration: Self.sessionConfiguration?())
         client = c
         profile = nil
-        sent = nil; sending = false
+        // Connecting sends a stop only when Screens itself had a move on its way or a stop not yet through before
+        // this (re)connect. A plain connect (a new link, Check camera, a saved login, camera control turned on, the
+        // camera coming back) sends nothing, so it never cuts off a move someone is making on the joystick.
+        let owesStop = sending || !stopEchoed || (sent.map { !$0.isStop } ?? false)
+        sent = owesStop ? nil : Motion(); sending = false
+        if !owesStop { stopEchoed = true }
         Task { [weak self] in
             do {
                 let info = try await c.connect()
@@ -144,8 +152,10 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
                     self.onModel?([info.manufacturer, info.model].filter { !$0.isEmpty }.joined(separator: " "))
                     self.readPresets(nil)
                     self.watch(gen)
-                    self.pump()
-                    self.focusPump()
+                    if self.holdsCommands?() != true {
+                        self.pump()
+                        self.focusPump()
+                    }
                 }
             } catch {
                 self?.queue.async {

@@ -69,6 +69,27 @@ extension BugfixSelfTest {
         func commands() -> Int {
             PretendONVIFCamera.with { PretendONVIFCamera.requests.filter { !$0.operation.hasPrefix("Get") }.count }
         }
+        func backOnline(_ id: UUID) async -> Bool { await wait(5) { links.status[id]?.online == true && actions.onCamera(id)?.isEmpty == false } }
+
+        // Connecting sends nothing (a stop then would cut off a move someone is making on the joystick): not a new
+        // link, not Check camera, not the link reconnecting by itself.
+        check("practice.connectSendsNothing", commands() == 0)
+        links.restart(cam1.id)
+        let checked = await backOnline(cam1.id)
+        (links.realLink(for: cam2.id) as? ONVIFLink)?.start()
+        let reconnected = await backOnline(cam2.id)
+        try? await Task.sleep(nanoseconds: 600_000_000)
+        check("practice.reconnectSendsNothing", checked && reconnected && commands() == 0)
+        // A stop Screens owed when the link went (its own move just stopped) is still sent on reconnecting.
+        CameraMotion.drive(cam2.id, pan: 1, tilt: 0)
+        _ = await wait(2) { PretendONVIFCamera.sent("ContinuousMove").count > 0 }
+        _ = await wait(2) { links.realLink(for: cam2.id)?.isOnline == true }
+        let owedBefore = PretendONVIFCamera.sent("Stop").count
+        CameraMotion.stop(cam2.id)
+        (links.realLink(for: cam2.id) as? ONVIFLink)?.start()
+        _ = await backOnline(cam2.id)
+        check("practice.owedStopSent", await wait(3) { PretendONVIFCamera.sent("Stop").count >= owedBefore + 2 })
+        try? await Task.sleep(nanoseconds: 800_000_000)
         func logged(_ s: String) -> Bool { live.activity.contains { $0.contains("Practice: \(s)") } }
 
         // The gate is what every route gets.
@@ -152,6 +173,25 @@ extension BugfixSelfTest {
         check("practice.tools.written", logged("would have moved Camera 1 up") && logged("would have focused Camera 1 further") && logged("would have sent Camera 2 home"))
         try? await Task.sleep(nanoseconds: 600_000_000)
 
+        // Reconnecting while practising sends nothing either (not even a stop it may owe).
+        links.restart(cam1.id)
+        let practisingBack = await backOnline(cam1.id)
+        (links.realLink(for: cam2.id) as? ONVIFLink)?.start()
+        _ = await backOnline(cam2.id)
+        try? await Task.sleep(nanoseconds: 600_000_000)
+        check("practice.reconnectWhilePractising", practisingBack && commands() == before)
+
+        // Turning practice off and on again writes a move still held afresh.
+        CameraMotion.drive(cam2.id, pan: 1, tilt: 0)
+        store.editShow { $0.cameraSettings.practice = false }
+        _ = await wait(2) { live.activity.last?.contains("Camera practice is off") == true }
+        store.editShow { $0.cameraSettings.practice = true }
+        _ = await wait(2) { live.activity.last?.contains("Camera practice is on") == true }
+        CameraMotion.drive(cam2.id, pan: 1, tilt: 0)
+        check("practice.toggleForgetsMoves", practice.entries.filter { $0.text == "would have moved Camera 2 right" }.count == 2)
+        CameraMotion.stop(cam2.id)
+        try? await Task.sleep(nanoseconds: 300_000_000)
+
         // Not one command reached either camera, from any of it; reading went on.
         check("practice.nothingSent", commands() == before)
         check("practice.stillReads", links.link(for: cam1.id)?.isOnline == true && actions.onCamera(cam1.id)?.isEmpty == false)
@@ -159,10 +199,16 @@ extension BugfixSelfTest {
         // Only the operator turns it on or off.
         let off = await run("set_object", ["kind": "setting", "id": "cameraSettings", "object": ["value": ["enabled": true, "practice": false]]])
         check("practice.operatorOnly", off.isError && store.show.cameraSettings.practice)
-        store.editShow { $0.cameraSettings.practice = false }
+        // The operator turns practice off; Claude's undo leaves it off, says nothing was undone, and the operator's
+        // step stays on their own undo list.
+        try? await Task.sleep(nanoseconds: 1_000_000_000)        // its own undo step, not part of an earlier burst
+        Store.withTestActing { store.editShow { $0.cameraSettings.practice = false } }
+        let undo = await run("undo", [:])
+        check("practice.undoKeepsOperators", !store.show.cameraSettings.practice)
+        check("practice.undoSaysNothing", !undo.isError && undo.text.contains("Nothing was undone") && store.nextUndoIsOperators)
+        store.undo()
+        check("practice.operatorUndoKept", store.show.cameraSettings.practice)
         store.editShow { $0.cameraSettings.practice = true }
-        _ = await run("undo", [:])
-        check("practice.undoKeepsOn", store.show.cameraSettings.practice)
         let read = await run("get_object", ["kind": "setting", "id": "cameraSettings"])
         check("practice.readable", !read.isError && read.text.contains("practice"))
 

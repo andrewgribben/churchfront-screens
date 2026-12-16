@@ -57,6 +57,9 @@ final class CameraPractice {
     /// The camera has been told to stop: the next move is new again.
     func forgetMoves(_ camera: UUID) { lastSaid[camera] = nil }
 
+    /// Practice turned on or off: every move is new again, so one still held is written down afresh.
+    func forgetAllMoves() { lastSaid = [:] }
+
     /// The newest thing that would have been sent, for the banner.
     var latest: Entry? { entries.last }
 

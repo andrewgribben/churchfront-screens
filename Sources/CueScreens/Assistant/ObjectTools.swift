@@ -83,8 +83,21 @@ enum ObjectTools {
         switch name {
         case "undo":
             if input["list"] as? Bool == true || input["change"] != nil { return try await changes(input, confirm: confirm) }
-            guard let what = Store.shared.nextUndoName else { return .init(text: "Nothing to undo.") }
-            keepCamerasOff { Store.shared.undo() }
+            let store = Store.shared
+            guard let what = store.nextUndoName else { return .init(text: "Nothing to undo.") }
+            let operatorsStep = store.nextUndoIsOperators
+            let was = store.show, presentationsBefore = store.presentations
+            store.undo()
+            let kept = keptCameras(store.show, was: was)
+            // The step was only the operator's camera setup (camera control or practice turned on or off), which
+            // Claude must leave as it is: nothing would change, so the step is redone straight away (it stays on the
+            // operator's undo list as it was) and Claude says so instead of "Undone".
+            if operatorsStep, showJSON(kept) == showJSON(was), store.presentations == presentationsBefore, store.undoManager.canRedo {
+                store.undoManager.redo()
+                return .init(text: "Nothing was undone: the last change was the operator's camera setup (camera control or camera practice), which only the operator changes.",
+                             summary: "Nothing undone")
+            }
+            applyKeptCameras(kept)
             return .init(text: "Undone.", summary: what.isEmpty ? "Undid the last change" : "Undid \(what)")
         case "get_object": return try get(kind, ref)
         case "set_object":
@@ -200,17 +213,33 @@ enum ObjectTools {
     /// or taken away, and no camera's address, video input or switch macro changes. Anything else the undo puts back
     /// (a camera's name, travel time and speed included) stays put back.
     static func keepCamerasOff(_ body: () -> Void) {
-        let store = Store.shared
-        let wasOn = store.show.cameraSettings.enabled, was = store.show.cameras
-        let wasPractice = store.show.cameraSettings.practice
+        let was = Store.shared.show
         body()
-        let cameras = CameraTools.keepOperatorCameras(store.show.cameras, was: was)
-        let on = wasOn ? store.show.cameraSettings.enabled : false
-        // Practice stays as the operator left it: an undo from here must neither turn it off (cameras would move
-        // in a rehearsal) nor on.
-        if cameras != store.show.cameras || on != store.show.cameraSettings.enabled || wasPractice != store.show.cameraSettings.practice {
-            store.withoutUndo { store.editShow { $0.cameras = cameras; $0.cameraSettings.enabled = on; $0.cameraSettings.practice = wasPractice } }
-        }
+        applyKeptCameras(keptCameras(Store.shared.show, was: was))
+    }
+
+    /// `now` with the operator's camera setup as it was in `was`. Practice stays as the operator left it: an undo
+    /// from here must neither turn it off (cameras would move in a rehearsal) nor on.
+    static func keptCameras(_ now: ShowConfig, was: ShowConfig) -> ShowConfig {
+        var s = now
+        s.cameras = CameraTools.keepOperatorCameras(now.cameras, was: was.cameras)
+        s.cameraSettings.enabled = was.cameraSettings.enabled ? now.cameraSettings.enabled : false
+        s.cameraSettings.practice = was.cameraSettings.practice
+        return s
+    }
+
+    /// Puts the kept camera setup in place, outside undo, when it differs from the show now.
+    static func applyKeptCameras(_ kept: ShowConfig) {
+        let store = Store.shared
+        guard kept.cameras != store.show.cameras || kept.cameraSettings != store.show.cameraSettings else { return }
+        store.withoutUndo { store.editShow { $0.cameras = kept.cameras; $0.cameraSettings = kept.cameraSettings } }
+    }
+
+    /// The show as sorted JSON, to tell whether a change changed anything.
+    static func showJSON(_ s: ShowConfig) -> Data? {
+        let e = JSONEncoder()
+        e.outputFormatting = .sortedKeys
+        return try? e.encode(s)
     }
 
     /// The remote password stays out of everything the connector reads or writes.

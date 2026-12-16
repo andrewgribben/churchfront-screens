@@ -83,6 +83,7 @@ final class CameraLinks {
     func practiceChanged(_ on: Bool) {
         defer { practicing = on }
         guard on != practicing else { return }
+        CameraPractice.shared.forgetAllMoves()
         if on {
             for (_, e) in links { e.link.stopMoving() }
             Live.shared.log("Camera practice is on: nothing will be sent to the cameras")
@@ -118,6 +119,8 @@ final class CameraLinks {
             CameraLogin.load(cam.id).map { ONVIFCredential(user: $0.user, password: $0.password) }
         })
         let id = cam.id
+        // While practising, a link that (re)connects sends nothing, not even the stop it may owe.
+        (link as? ONVIFLink)?.holdsCommands = { MainActor.assumeIsolated { CameraPractice.isOn } }
         status[id] = Status(since: Date())
         link.onState = { [weak self] online in self?.update(id) { $0.online = online; if online { $0.problem = nil } } }
         link.onProblem = { [weak self] p in self?.update(id) { $0.problem = p?.description } }
