@@ -15,12 +15,14 @@ enum CameraMotion {
     /// Pans and tilts until called again with 0, 0 (or `stop`). `speed` overrides the camera's own.
     static func drive(_ id: UUID, pan: Double, tilt: Double, speed s: Double? = nil) {
         let k = s ?? speed(id)
+        if pan != 0 || tilt != 0 { CameraPresetActions.shared.forgetSent(id) }
         link(id)?.drive(pan: pan * k, tilt: tilt * k)
     }
 
     /// Zooms in (positive) or out (negative) until called with 0.
     static func zoom(_ id: UUID, _ direction: Double, speed s: Double? = nil) {
         let k = s ?? speed(id)
+        if direction != 0 { CameraPresetActions.shared.forgetSent(id) }
         // Zoom takes the speed as it is (no curve), so a slow camera still zooms visibly.
         link(id)?.zoom(direction == 0 ? 0 : direction * max(0.2, k))
     }
@@ -38,8 +40,15 @@ enum CameraMotion {
     }
 
     static func focusOnce(_ id: UUID) { link(id)?.focusOnce() }
-    static func home(_ id: UUID) { link(id)?.home() }
+    static func home(_ id: UUID) {
+        CameraPresetActions.shared.forgetSent(id)
+        link(id)?.home()
+    }
 
-    /// Stops every movement of the camera now (pan, tilt, zoom and focus).
-    static func stop(_ id: UUID) { link(id)?.stopMoving() }
+    /// Stops every movement of the camera now (pan, tilt, zoom and focus). A preset on its way stops short, so the
+    /// camera is no longer said to be at it.
+    static func stop(_ id: UUID) {
+        CameraPresetActions.shared.forgetSent(id)
+        link(id)?.stopMoving()
+    }
 }

@@ -302,6 +302,7 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
     func recall(_ slot: PresetSlot, _ done: ((CameraProblem?) -> Void)?) {
         guard slot >= 0 else { done?(CameraProblem("There is no preset \(slot).")); return }
         let t = token(slot)
+        mayBeMoving()
         run({ c, p in try await c.gotoPreset(profile: p.token, token: t) }) { err in
             done?(err.map { CameraProblem("\($0)") })
         }
@@ -439,7 +440,16 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
         }
     }
 
-    func home() { run { c, p in try await c.gotoHome(profile: p.token) } }
+    func home() {
+        mayBeMoving()
+        run { c, p in try await c.gotoHome(profile: p.token) }
+    }
+
+    /// A preset recall or home sets the camera moving on its own: the next stop must be sent even though the last
+    /// move this link sent was a stop, or Stop all camera movement would leave a preset on its way.
+    private func mayBeMoving() {
+        if want.isStop { sent = nil }
+    }
 
     // MARK: Focus
 

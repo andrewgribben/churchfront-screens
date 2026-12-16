@@ -122,12 +122,18 @@ final class CameraCues {
         Live.shared.log("\(why): the switch to \(names.joined(separator: " and ")) was cancelled")
     }
 
-    /// Stops one camera (or every one) moving, and drops its waiting switch.
+    /// What else "stop every camera" ends besides the cameras' own movement. Follow a person adds its own stop here,
+    /// so the Show tab's button, Command-period, `ptz stop` and Claude's camera_stop all end it too.
+    @ObservationIgnored var alsoOnStopAll: [@MainActor () -> Void] = []
+
+    /// Stops one camera (or every one) moving, and drops its waiting switch. Every camera: Show's Stop all camera
+    /// movement button, Command-period, `ptz stop` and Claude's camera_stop with no camera all come here.
     func stop(_ id: UUID?, source: String) {
         let links = CameraLinks.shared
         if let id {
             latest[id] = nil
             pending[id] = nil
+            CameraPresetActions.shared.forgetSent(id)
             if let link = links.link(for: id) {
                 link.stopMoving()
                 Live.shared.log("\(source): \(Store.shared.show.camera(id)?.name ?? "camera") stopped")
@@ -137,6 +143,8 @@ final class CameraCues {
         } else {
             latest = [:]
             pending = [:]
+            CameraPresetActions.shared.forgetSent(nil)
+            for extra in alsoOnStopAll { extra() }
             links.stopAll()
             Live.shared.log("\(source): every camera stopped")
         }

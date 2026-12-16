@@ -26,6 +26,21 @@ final class CameraPresetActions {
         var at = Date()
     }
 
+    /// The preset each camera was last sent to by Screens, and when: Show's Cameras tab says "Going to Piano" for the
+    /// travel time, then "At Piano". Forgotten when Screens moves the camera any other way (the joystick can't be
+    /// seen, so after a joystick move the words may be out of date until the next recall).
+    private(set) var sentTo: [UUID: Sent] = [:]
+
+    struct Sent: Equatable {
+        var slot: PresetSlot
+        var at = Date()
+    }
+
+    /// The camera was moved by hand or sent home from Screens: it is no longer where its last preset put it.
+    func forgetSent(_ id: UUID?) {
+        if let id { sentTo[id] = nil } else { sentTo = [:] }
+    }
+
     /// How a still for a preset's picture is taken (tests give their own). A picture that can't be taken never stops
     /// a save: the preset is kept without one.
     @ObservationIgnored var takeStill: (Camera) async -> Result<Data, CameraProblem> = { await CameraStill.takeJPEG($0, width: 320) }
@@ -124,6 +139,7 @@ final class CameraPresetActions {
             link.recall(slot) { k.resume(returning: $0) }
         }
         if let problem { return finish(id, .failure(problem)) }
+        sentTo[id] = Sent(slot: slot)
         return finish(id, .success("\(c.name) is going to \(Self.label(row, slot))."))
     }
 
@@ -243,7 +259,7 @@ final class CameraPresetActions {
 
     /// For tests: forgets what happened and puts the picture taker back.
     func resetForTests() {
-        busy = [:]; note = [:]; tails = [:]
+        busy = [:]; note = [:]; tails = [:]; sentTo = [:]
         takeStill = { await CameraStill.takeJPEG($0, width: 320) }
     }
 }
