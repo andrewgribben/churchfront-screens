@@ -23,8 +23,8 @@ enum CameraTrackingShots {
             PretendONVIFCamera.reset()
             CameraLinks.shared.factory = { cam in ONVIFLink(host: cam.host, port: UInt16(clamping: cam.port), login: { PretendONVIFCamera.login }) }
             let script = BugfixSelfTest.ScriptedPeople()
-            CameraTracking.detectorForTests = { script.people($0) }
-            CameraTracking.onSendForTests = { script.turning(pan: $0, tilt: $1) }
+            CameraTracking.detectorForTests = { _ in script.people() }
+            CameraTracking.onSendForTests = { script.turning(pan: $0, tilt: $1, zoom: $2) }
             let pic1 = PretendRTSPCamera(codec: .h264, width: 1280, height: 720), pic2 = PretendRTSPCamera(codec: .h264, width: 1280, height: 720)
             _ = await pic1.start(); _ = await pic2.start()
             let size = NSSize(width: 1800, height: 1060)

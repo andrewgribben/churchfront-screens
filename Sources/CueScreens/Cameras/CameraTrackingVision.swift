@@ -6,6 +6,7 @@
 import Foundation
 import Vision
 import CoreGraphics
+import CoreVideo
 
 /// The three shots Follow a person frames, as a broadcast camera operator would:
 /// - Eyes on or near the upper third line, with modest headroom (more above the head on wide shots, less on close).
@@ -92,11 +93,23 @@ extension CGRect {
 /// Finding people in a camera's picture with Apple's Vision framework, on this Mac.
 enum PeopleFinder {
     /// People in a picture, with their landmarks where Vision can see them. Safe off the main thread.
-    static func detect(_ img: CGImage) -> [TrackedPerson] {
+    static func detect(_ img: CGImage, looks: Bool = true) -> [TrackedPerson] {
+        detect(width: img.width, height: img.height, looks: looks) { VNImageRequestHandler(cgImage: img) }
+    }
+
+    /// The same, straight from a decoded camera picture: no conversion to a CGImage on the way.
+    static func detect(_ pb: CVPixelBuffer, looks: Bool = true) -> [TrackedPerson] {
+        detect(width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb), looks: looks) { VNImageRequestHandler(cvPixelBuffer: pb) }
+    }
+
+    /// `looks`: also work out what the biggest few people look like (the costliest part, so the tracker asks for it
+    /// only every few pictures).
+    static func detect(width: Int, height: Int, looks: Bool, handler: () -> VNImageRequestHandler) -> [TrackedPerson] {
         let pose = VNDetectHumanBodyPoseRequest()
         let rects = VNDetectHumanRectanglesRequest()
         rects.upperBodyOnly = true
-        do { try VNImageRequestHandler(cgImage: img).perform([pose, rects]) } catch { return [] }
+        let h = handler()   // one handler for the picture: Vision keeps what it has worked out between requests
+        do { try h.perform([pose, rects]) } catch { return [] }
 
         var found: [TrackedPerson] = []
         for o in pose.results ?? [] {
@@ -166,8 +179,9 @@ enum PeopleFinder {
             found.append(TrackedPerson(box: box, core: box, eye: CGPoint(x: box.midX, y: box.minY + box.height * 0.12), scale: nil, outline: true))
         }
         // What each person looks like (the biggest few in the shot), to tell them apart.
+        guard looks else { return found }
         let biggest = found.indices.sorted { found[$0].box.width * found[$0].box.height > found[$1].box.width * found[$1].box.height }
-        for i in biggest.prefix(6) { found[i].appearance = Appearance.of(img, box: found[i].box) }
+        for i in biggest.prefix(4) { found[i].appearance = Appearance.of(found[i].box, width: width, height: height, handler: { h }) }
         return found
     }
 }
@@ -192,17 +206,17 @@ struct Appearance {
     /// The closest this look comes to any of several pictures of one person.
     func distance(to gallery: [Appearance]) -> Double? { gallery.compactMap { distance(to: $0) }.min() }
 
-    /// The look of whoever is inside `box` (0 to 1, origin top left). Nil when they're too small to tell.
-    static func of(_ img: CGImage, box: CGRect) -> Appearance? {
-        let w = CGFloat(img.width), h = CGFloat(img.height)
+    /// The look of whoever is inside `box` (0 to 1, origin top left) in a picture `width` × `height` pixels. Nil when
+    /// they're too small to tell.
+    static func of(_ box: CGRect, width: Int, height: Int, handler: () -> VNImageRequestHandler) -> Appearance? {
         // The middle of the box: arms held out reach into the background on both sides.
-        let core = box.insetBy(dx: box.width * 0.1, dy: 0)
-        let r = CGRect(x: core.minX * w, y: core.minY * h, width: core.width * w, height: core.height * h)
-            .integral.intersection(CGRect(x: 0, y: 0, width: w, height: h))
-        guard r.width >= 20, r.height >= 24, let crop = img.cropping(to: r) else { return nil }
+        let core = box.insetBy(dx: box.width * 0.1, dy: 0).intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+        guard !core.isNull, core.width * CGFloat(width) >= 20, core.height * CGFloat(height) >= 24 else { return nil }
         let req = VNGenerateImageFeaturePrintRequest()
         req.revision = VNGenerateImageFeaturePrintRequestRevision2  // distances only compare within one revision
-        do { try VNImageRequestHandler(cgImage: crop).perform([req]) } catch { return nil }
+        // Vision's region is 0 to 1 with the origin bottom left.
+        req.regionOfInterest = CGRect(x: core.minX, y: 1 - core.maxY, width: core.width, height: core.height)
+        do { try handler().perform([req]) } catch { return nil }
         return (req.results?.first as? VNFeaturePrintObservation).map(Appearance.init)
     }
 }

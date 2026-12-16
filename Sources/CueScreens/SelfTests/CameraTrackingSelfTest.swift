@@ -28,76 +28,93 @@ extension BugfixSelfTest {
         }
     }
 
-    /// Scripted people for the tracker, in a small pretend world: the person stands at a place on the stage (in frame
-    /// widths, as seen when following started), and the camera turns at the speeds the tracker sends, so the person
-    /// slides across the picture as a real one would. Each picture moves them a hair, as a real picture's noise does,
-    /// unless `frozen` (then the picture shows exactly the same thing, whatever the camera does).
+    /// Scripted people for the tracker, in a small pretend world measured in degrees: the person stands at an angle
+    /// on the stage, the camera turns at the speeds the tracker sends and zooms as it is told, so the person slides
+    /// across the picture, and grows or shrinks, as a real one would. The camera's real angle of view (`view`) is
+    /// the test's to set; the tracker has to work it out. Each picture moves the person a hair, as a real picture's
+    /// noise does, unless `frozen` (then the picture shows exactly the same thing, whatever the camera does).
     final class ScriptedPeople: @unchecked Sendable {
         private let lock = NSLock()
-        private var place: CGPoint? = CGPoint(x: 0.5, y: 0.29)
+        /// Where the person is (degrees right and up), and where the camera points.
+        private var person: (x: Double, y: Double)?
+        private var camX = 0.0, camY = 0.0
+        private var panSpeed = 0.0, tiltSpeed = 0.0, zoomSpeed = 0.0   // degrees a second; zoom -1 to 1
+        /// The camera's real angle of view across, in degrees; it narrows by half in about 1.4 s at full zoom in.
+        private(set) var view: Double
+        /// The person's eyes-to-shoulders drop as a share of the picture's height at a 40° view.
+        private let size40: Double
+        private var goal: (x: Double, y: Double)?
+        private var walkSpeed = 0.0                 // degrees a second
         private var frozen = false
-        /// What a frozen picture shows.
-        private var still: CGPoint?
+        private var still: [TrackedPerson] = []
         private var n = 0
         private var pictures = 0
-        /// Where the camera points (frame widths and heights from where it started), and how fast it is turning.
-        private var camX = 0.0, camY = 0.0
-        private var panSpeed = 0.0, tiltSpeed = 0.0
         private var at = Date()
-        private var goal: CGPoint?
-        private var walkSpeed = 0.4
 
-        /// Puts the person where they'd be seen at `p` in the picture now.
+        init(view: Double = 40, size40: Double = 0.21) { self.view = view; self.size40 = size40 }
+
+        var seen: Int { lock.lock(); defer { lock.unlock() }; return pictures }
+        var realView: Double { lock.lock(); defer { lock.unlock() }; return view }
+
+        /// Puts the person where they'd be seen at `p` in the picture now (nil: no one there).
         func place(_ p: CGPoint?, frozen f: Bool = false) {
             lock.lock(); defer { lock.unlock() }
             advance()
-            place = p.map { CGPoint(x: $0.x + camX, y: $0.y - camY) }
+            person = p.map(world)
             goal = nil
+            frozen = false
+            still = f ? seenNow() : []
             frozen = f
-            still = p
         }
 
-        /// The person walks across the stage, at `speed` frame widths a second, to where `p` in the picture is now.
+        /// The person walks to where `p` in the picture is now, at `speed` frame widths a second (of the view now).
         func walk(to p: CGPoint, speed: Double = 0.4) {
             lock.lock(); defer { lock.unlock() }
             advance()
-            goal = CGPoint(x: p.x + camX, y: p.y - camY)
-            walkSpeed = speed
+            goal = world(p)
+            walkSpeed = speed * view
             frozen = false
         }
-        var seen: Int { lock.lock(); defer { lock.unlock() }; return pictures }
 
-        /// The tracker sent a speed (hundredths of a degree a second; a 40° view is a frame width).
-        func turning(pan: Double, tilt: Double) {
+        /// The tracker sent a speed (pan and tilt in hundredths of a degree a second, zoom -1 to 1).
+        func turning(pan: Double, tilt: Double, zoom: Double) {
             lock.lock(); defer { lock.unlock() }
             advance()
-            panSpeed = pan / 100 / CameraTracking.fov
-            tiltSpeed = tilt / 100 / (CameraTracking.fov * 9 / 16)
+            panSpeed = pan / 100; tiltSpeed = tilt / 100; zoomSpeed = zoom
+        }
+
+        private func world(_ p: CGPoint) -> (x: Double, y: Double) {
+            (camX + (Double(p.x) - 0.5) * view, camY - (Double(p.y) - 0.5) * view * 9 / 16)
         }
 
         private func advance() {
             let now = Date(), dt = now.timeIntervalSince(at)
             at = now
             camX += panSpeed * dt; camY += tiltSpeed * dt
-            if let g = goal, let p = place {
+            view = max(3, min(65, view * exp(-zoomSpeed * 0.5 * dt)))
+            if let g = goal, let p = person {
                 let step = walkSpeed * dt, dx = g.x - p.x
-                place = abs(dx) <= step ? g : CGPoint(x: p.x + (dx > 0 ? step : -step), y: p.y)
+                person = abs(dx) <= step ? g : (p.x + (dx > 0 ? step : -step), p.y)
             }
         }
 
-        func people(_ img: CGImage) -> [TrackedPerson] {
-            lock.lock(); defer { lock.unlock() }
-            pictures += 1
-            guard let w = place else { return [] }
-            advance()
+        private func seenNow() -> [TrackedPerson] {
+            guard let w = person else { return [] }
             n += 1
             let wobble = CGFloat(n % 3) * 0.0005
-            let eye = frozen ? still ?? w : CGPoint(x: w.x - camX + wobble, y: w.y + camY)
-            // A waist-up shot: eyes to shoulders 0.21 of the frame height, hips in shot.
-            let core = CGRect(x: eye.x - 0.08, y: eye.y - 0.12, width: 0.16, height: 0.6)
-            var p = TrackedPerson(box: core.insetBy(dx: -0.04, dy: 0), core: core, eye: eye, scale: 0.21)
+            let eye = CGPoint(x: 0.5 + (w.x - camX) / view + wobble, y: 0.5 - (w.y - camY) / (view * 9 / 16))
+            let scale = size40 * 40 / view
+            let core = CGRect(x: eye.x - scale * 0.4, y: eye.y - scale * 0.6, width: scale * 0.8, height: scale * 3)
+            var p = TrackedPerson(box: core.insetBy(dx: -scale * 0.2, dy: 0), core: core, eye: eye, scale: scale)
             p.hipsInShot = true
             return [p]
+        }
+
+        func people() -> [TrackedPerson] {
+            lock.lock(); defer { lock.unlock() }
+            pictures += 1
+            advance()
+            return frozen ? still : seenNow()
         }
     }
 
@@ -135,7 +152,10 @@ extension BugfixSelfTest {
 
         check("tracking.speed.settledTwitch", CameraTracking.cameraSpeed(raw: 12, correcting: false) == 0)
         check("tracking.speed.correctingSlowest", CameraTracking.cameraSpeed(raw: 5, correcting: true) == 20 && CameraTracking.cameraSpeed(raw: -5, correcting: true) == -20)
-        check("tracking.speed.rounded", CameraTracking.cameraSpeed(raw: 1234, correcting: true) == 1230 && CameraTracking.cameraSpeed(raw: 50000, correcting: true) == 10000)
+        check("tracking.ramp", CameraTracking.ramp(from: 0, to: 2500, dt: 0.07) == 140 && CameraTracking.ramp(from: 1000, to: 2500, dt: 0.1) == 1200
+              && CameraTracking.ramp(from: 1000, to: 300, dt: 0.1) == 300 && CameraTracking.ramp(from: 1000, to: 0, dt: 0.1) == 0
+              && CameraTracking.ramp(from: 1000, to: -2000, dt: 0.1) == -200)
+        check("tracking.speed.rounded", CameraTracking.cameraSpeed(raw: 1234, correcting: true) == 1230 && CameraTracking.cameraSpeed(raw: 50000, correcting: true) == 2500)
         var w = 0.0
         for _ in 0..<10 { w = CameraTracking.walkWeight(w, moving: 1, dt: 0.05, rise: 0.5) }
         check("tracking.walk.builds", abs(w - 1) < 0.001)
@@ -174,8 +194,8 @@ extension BugfixSelfTest {
         ONVIFLink.sessionConfiguration = { PretendONVIFCamera.configuration() }
         links.resetForTests(); actions.resetForTests(); cues.resetForTests(); tracking.resetForTests()
         links.factory = { c in ONVIFLink(host: c.host, port: UInt16(clamping: c.port), login: { PretendONVIFCamera.login }) }
-        CameraTracking.detectorForTests = { script.people($0) }
-        CameraTracking.onSendForTests = { script.turning(pan: $0, tilt: $1) }
+        CameraTracking.detectorForTests = { _ in script.people() }
+        CameraTracking.onSendForTests = { script.turning(pan: $0, tilt: $1, zoom: $2) }
         seenForNote = { script.seen }
         CameraTracking.endAfterNoPicture = 2
         CameraTracking.endIfNoOneAfter = 1.5
@@ -301,7 +321,7 @@ extension BugfixSelfTest {
         // The picture freezes while the camera turns.
         if await follow() {
             script.place(CGPoint(x: 0.85, y: 0.29), frozen: true)
-            check("tracking.frozen.ends", await wait(5) { !tracking.isFollowing(cam.id) } && tracking.ended[cam.id]?.text == "its picture stopped changing while it turned")
+            check("tracking.frozen.ends", await wait(5) { !tracking.isFollowing(cam.id) } && tracking.ended[cam.id]?.text == "its picture stopped changing while it moved")
         } else { check("tracking.frozen.ends", false) }
         // Standing still on the mark, the camera rests: identical pictures then are no problem.
         script.place(CGPoint(x: 0.5, y: 0.29), frozen: true)
@@ -310,11 +330,165 @@ extension BugfixSelfTest {
         try? await Task.sleep(nanoseconds: 2_500_000_000)
         check("tracking.stillOnMarkCarriesOn", tracking.isFollowing(cam.id))
         tracking.stop(cam.id, why: "the operator stopped it")
+
+        /// Follows with a pretend world of its own (its own angle of view and person).
+        func use(_ sc: ScriptedPeople) {
+            CameraTracking.detectorForTests = { _ in sc.people() }
+            CameraTracking.onSendForTests = { sc.turning(pan: $0, tilt: $1, zoom: $2) }
+            seenForNote = { sc.seen }
+        }
+
+        // MARK: A frozen picture while only the zoom moves
+
+        // On the mark at a waist-up size, then Close: only the zoom moves. The picture freezes mid-zoom: following
+        // ends rather than zooming on to the end of the lens.
+        let zoomWorld = ScriptedPeople(view: 40)
+        use(zoomWorld)
+        zoomWorld.place(CGPoint(x: 0.5, y: 0.29))
+        tracking.sentForTests = []
+        tracking.start(cam.id, size: .close, by: .forTests)
+        let zooming = await wait(6) { tracking.sentForTests.contains { $0.zoom > 0 } }
+        check("tracking.zoom.holdsSize", zooming && !tracking.sentForTests.contains { $0.pan != 0 })
+        zoomWorld.place(CGPoint(x: 0.5, y: 0.29), frozen: true)
+        check("tracking.frozen.zoomEnds", await wait(5) { !tracking.isFollowing(cam.id) } && tracking.ended[cam.id]?.text == "its picture stopped changing while it moved")
+        let stopsAfter = PretendONVIFCamera.sent("Stop").count
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        check("tracking.frozen.zoomStopped", PretendONVIFCamera.sent("Stop").count >= stopsAfter && !tracking.isFollowing(cam.id))
+
+        // MARK: Speed: capped and ramped, even for someone running across
+
+        let runWorld = ScriptedPeople(view: 40)
+        use(runWorld)
+        runWorld.place(CGPoint(x: 0.5, y: 0.29))
+        tracking.start(cam.id, size: .waist, by: .forTests)
+        _ = await wait(4) { tracking.states[cam.id]?.phase == .following }
+        tracking.sentForTests = []
+        runWorld.walk(to: CGPoint(x: 6, y: 0.29), speed: 1.2)   // 48°/s: far faster than anyone walks
+        try? await Task.sleep(nanoseconds: 3_500_000_000)
+        let pans = tracking.sentForTests.filter { $0.camera == cam.id }.map(\.pan)
+        let steps = zip(pans, pans.dropFirst()).map { $1 - $0 }
+        note("run maxPan \(pans.map(abs).max() ?? 0) maxStep \(steps.max() ?? 0)")
+        check("tracking.speed.capped", !pans.isEmpty && pans.allSatisfy { abs($0) <= CameraTracking.maxSpeed })
+        check("tracking.speed.ramped", steps.allSatisfy { $0 <= CameraTracking.maxRamp * 0.3 + 10 })
+        tracking.stop(cam.id, why: "the operator stopped it")
+
+        // MARK: The angle of view, worked out from the picture
+
+        // Zoomed in tight (10°): the start guess of 20° is too wide, which would overshoot; it learns the view and
+        // brings them to the middle without hunting.
+        for (name, view) in [("tele", 10.0), ("wide", 55.0)] {
+            // Sized to need no zoom at Waist, so only the turning teaches the view.
+            let w = ScriptedPeople(view: view, size40: 0.21 * view / 40)
+            use(w)
+            w.place(CGPoint(x: 0.5, y: 0.29))
+            tracking.start(cam.id, size: .waist, by: .forTests)
+            _ = await wait(4) { tracking.states[cam.id]?.phase == .following }
+            tracking.sentForTests = []
+            w.place(CGPoint(x: 0.75, y: 0.29))
+            var lowest = 1.0, flips = 0, lastSign = 0
+            var xs: [Double] = []
+            for _ in 0..<32 {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                if let o = tracking.states[cam.id]?.outline { let x = Double(o.midX); xs.append(x); lowest = min(lowest, x) }
+                let p = tracking.sentForTests.last?.pan ?? 0
+                let sign = p > 0 ? 1 : (p < 0 ? -1 : 0)
+                if sign != 0, lastSign != 0, sign != lastSign { flips += 1 }
+                if sign != 0 { lastSign = sign }
+            }
+            let settled = xs.suffix(4).allSatisfy { abs($0 - 0.5) < 0.1 }
+            let learned = tracking.viewForTests(cam.id) ?? 0
+            note("view \(name) real \(view) now \(String(format: "%.1f", w.realView)) learned \(String(format: "%.1f", learned)) lowest \(String(format: "%.2f", lowest)) flips \(flips) last \(xs.suffix(3).map { String(format: "%.2f", $0) })")
+            check("tracking.view.\(name).settles", settled)
+            check("tracking.view.\(name).noOvershoot", lowest > 0.4 && flips <= 2)
+            // One short move teaches only part of the view: it has to move the right way from the start guess, and land
+            // within a factor of two.
+            let rightWay = view < CameraTracking.startView ? learned < CameraTracking.startView - 1 : learned > CameraTracking.startView + 1
+            check("tracking.view.\(name).learned", rightWay && learned > w.realView / 2 && learned < w.realView * 2)
+            tracking.stop(cam.id, why: "the operator stopped it")
+        }
+
+        // MARK: Leaving Show ends it
+
+        let showWorld = ScriptedPeople(view: 40)
+        use(showWorld)
+        showWorld.place(CGPoint(x: 0.5, y: 0.29))
+        tracking.start(cam.id, size: .waist, by: .forTests)
+        _ = await wait(4) { tracking.states[cam.id]?.phase == .following }
+        ui.mode = .program
+        check("tracking.leavingShowEnds", await wait(2) { !tracking.isFollowing(cam.id) } && tracking.ended[cam.id]?.text == "Show mode was left")
+        ui.mode = .operate
     }
 
     @MainActor static func menuItem(_ title: String) -> NSMenuItem? {
         func items(_ menu: NSMenu?) -> [NSMenuItem] { (menu?.items ?? []).flatMap { [$0] + items($0.submenu) } }
         return items(NSApp.mainMenu).first { $0.title == title }
+    }
+}
+#endif
+
+#if DEBUG
+import Vision
+
+/// CUESCREENS_TRACKINGCPUTEST=<report.json>: what following costs this Mac, with real Vision on a pretend camera's
+/// 1280×720, 15-a-second picture (the size of the cameras' small stream). It measures the app's own processor time
+/// over 20 s with the picture open and nothing following, then 20 s with the camera following, and times one picture's
+/// Vision work and one look print. The pretend picture has no one in it, so the looks are timed on their own.
+extension BugfixSelfTest {
+    @MainActor static func trackingCPURunIfAsked() {
+        guard let out = ProcessInfo.processInfo.environment["CUESCREENS_TRACKINGCPUTEST"] else { return }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            var r: [String: Any] = [:]
+            let store = Store.shared, ui = UIState.shared, links = CameraLinks.shared, tracking = CameraTracking.shared
+            store.editShow { s in for i in s.screens.indices { s.screens[i].output = .none } }
+            PretendONVIFCamera.reset()
+            ONVIFLink.sessionConfiguration = { PretendONVIFCamera.configuration() }
+            links.factory = { c in ONVIFLink(host: c.host, port: UInt16(clamping: c.port), login: { PretendONVIFCamera.login }) }
+            let rtsp = PretendRTSPCamera(codec: .h264, width: 1280, height: 720, fps: 15)
+            guard await rtsp.start() else { r["error"] = "no pretend picture"; write(r, out); return }
+            let cam = Camera(name: "Camera 1", host: "127.0.0.1", port: 8080, pictureStream: rtsp.url)
+            store.editShow { s in s.cameras = [cam]; s.cameraSettings.enabled = true }
+            links.sync()
+            _ = await presetWait(5) { links.status[cam.id]?.online == true }
+            ui.mode = .operate
+            func cpu() -> Double {
+                var u = rusage(); getrusage(RUSAGE_SELF, &u)
+                return Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6
+            }
+            func measure(_ seconds: Double) async -> Double {
+                let c0 = cpu(), t0 = Date()
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1e9))
+                return (cpu() - c0) / Date().timeIntervalSince(t0) * 100
+            }
+            // The picture open, as Show's card has it, and nothing following.
+            RTSPFeedHub.shared.retain(rtsp.url)
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            r["cpuPercentPictureOnly"] = await measure(20)
+            // Following (no one is in the picture, so it is kept from giving up).
+            CameraTracking.endIfNoOneAfter = 1000
+            tracking.start(cam.id, size: .waist, by: .forTests)
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            r["cpuPercentFollowing"] = await measure(20)
+            r["following"] = tracking.isFollowing(cam.id)
+            tracking.stop(cam.id, why: "test")
+            // One picture's Vision work, and one look print, timed on a decoded picture.
+            if let (pb, _) = RTSPFeedHub.shared.feed(rtsp.url).latest(after: .max) {
+                var t = Date()
+                for _ in 0..<30 { _ = PeopleFinder.detect(pb, looks: false) }
+                r["visionMsPerPicture"] = Date().timeIntervalSince(t) / 30 * 1000
+                t = Date()
+                for _ in 0..<30 { _ = Appearance.of(CGRect(x: 0.4, y: 0.2, width: 0.2, height: 0.6), width: 1280, height: 720) { VNImageRequestHandler(cvPixelBuffer: pb) } }
+                r["lookPrintMs"] = Date().timeIntervalSince(t) / 30 * 1000
+            }
+            RTSPFeedHub.shared.release(rtsp.url)
+            rtsp.stop()
+            write(r, out)
+        }
+    }
+
+    private static func write(_ r: [String: Any], _ out: String) {
+        if let d = try? JSONSerialization.data(withJSONObject: r, options: [.prettyPrinted, .sortedKeys]) { try? d.write(to: URL(fileURLWithPath: out)) }
+        exit(0)   // a measuring run only: nothing to save
     }
 }
 #endif

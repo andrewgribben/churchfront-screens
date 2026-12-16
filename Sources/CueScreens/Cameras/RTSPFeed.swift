@@ -159,7 +159,7 @@ final class RTSPFeed: ObservableObject, @unchecked Sendable {
         return Self.image(pb)
     }
 
-    /// New pictures as CGImages, about 15 a second, on the main thread: what tracking will watch.
+    /// New pictures as CGImages, about 15 a second, converted on the main thread.
     var images: AnyPublisher<CGImage, Never> {
         var last: UInt64 = 0
         return Timer.publish(every: 1.0 / 15, on: .main, in: .common).autoconnect()
@@ -167,6 +167,19 @@ final class RTSPFeed: ObservableObject, @unchecked Sendable {
                 guard let self, self.live, let (pb, n) = self.latest(after: last) else { return nil }
                 last = n
                 return Self.image(pb)
+            }
+            .eraseToAnyPublisher()
+    }
+
+    /// New decoded pictures as they are, about 15 a second, handed over on the main thread without converting them:
+    /// tracking reads them on its own queue.
+    var pixelBuffers: AnyPublisher<CVPixelBuffer, Never> {
+        var last: UInt64 = 0
+        return Timer.publish(every: 1.0 / 15, on: .main, in: .common).autoconnect()
+            .compactMap { [weak self] _ -> CVPixelBuffer? in
+                guard let self, self.live, let (pb, n) = self.latest(after: last) else { return nil }
+                last = n
+                return pb
             }
             .eraseToAnyPublisher()
     }

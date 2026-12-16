@@ -9,6 +9,7 @@ import Foundation
 import Observation
 import Combine
 import CoreGraphics
+import CoreVideo
 
 /// Follow a person: a camera follows one person around the stage from its own small picture, framing them as a Close,
 /// Waist or Full shot the way a broadcast operator would (`ShotSize`).
@@ -71,8 +72,20 @@ final class CameraTracking {
         var panning = false, tilting = false, zooming = false
         /// Pan and tilt last sent, in hundredths of a degree a second (right and up), and zoom (-1 to 1).
         var sentPan = 0.0, sentTilt = 0.0, sentZoom = 0.0
-        /// When the camera was last told to start turning (nil while still).
-        var turningSince: Date?
+        /// Since when the camera has been told to pan, tilt or zoom (nil while still).
+        var movingSince: Date?
+        /// The angle of view, in degrees across, as worked out so far (`learnView`). It starts narrow on purpose: a
+        /// view thought narrower than it is only makes the camera slow to follow, one thought wider makes it overshoot.
+        var fov = CameraTracking.startView
+        var lastRawScale: Double?
+        /// How many pictures have measured the view so far: until there are enough, the camera's own turning is only
+        /// partly allowed for when telling whether they walk (a wrong view would read the camera's turn as walking).
+        var viewSamples = 0
+        /// When the pan last changed direction, for spotting the camera hunting back and forth.
+        var flips: [Date] = []
+        var lastPanSign = 0
+        /// Pictures looked at, so the costlier look of each person is worked out only every few.
+        var pictures = 0
         var sentLog: [(at: Date, pan: Double, tilt: Double)] = []
         var lastEye: (p: CGPoint, at: Date)?
         var imgVX = 0.0, imgVY = 0.0         // the person's motion in the picture, frames a second
@@ -94,9 +107,25 @@ final class CameraTracking {
         var movedOffPreset = false
     }
 
-    /// The camera's angle of view. ONVIF cameras don't report zoom, so tracking takes them as 40° wide, the view the
-    /// speed curve was measured against (ONVIFLink.fullSpeedDegrees).
-    static let fov = 40.0
+    /// The angle of view to start from, in degrees across. These cameras can't say how far they are zoomed, so the
+    /// view is worked out while following (`learnView`): from how the picture moves when the camera turns, and from how
+    /// much bigger or smaller the person gets when tracking zooms. The cameras go from about 60° wide to about 3°.
+    static let startView = 20.0
+    /// Pictures that have measured the view before the camera's own turning is fully allowed for.
+    static let viewSamplesToTrust = 15.0
+    static let viewRange = 3.0...65.0
+    /// The fastest tracking ever turns a camera, in hundredths of a degree a second: 25°/s, about three times a
+    /// brisk walk across the stage from the back of the room, and a fifth of the camera's full speed. The joystick
+    /// keeps the full range.
+    static let maxSpeed = 2500.0
+    /// How fast tracking may speed a camera up, in hundredths of a degree a second, each second: from still to 25°/s
+    /// takes 1.25 s. Slowing down is never held back.
+    static let maxRamp = 2000.0
+    /// The fastest a person can seem to move across the picture between two pictures, in frame widths a second. A
+    /// jump faster than this (a moment's wrong person, a guessed outline) is taken at this speed.
+    static let maxPictureSpeed = 1.5
+    /// Out of sight this long, the camera is held still rather than coasting on at its last speed.
+    static let coastFor = 0.3
     /// The picture and Vision run about this far behind the camera.
     static let latency = 0.45
     /// How hard the camera pulls toward the framing mark.
@@ -114,14 +143,15 @@ final class CameraTracking {
     @ObservationIgnored private var attached = false
     /// Concurrent, so two cameras following at once each get their pictures looked at; `busy` keeps one picture per
     /// camera in flight and skips the rest.
-    @ObservationIgnored private let vision = DispatchQueue(label: "cuescreens.tracking", qos: .userInitiated, attributes: .concurrent)
+    /// Below the screens' own work in priority.
+    @ObservationIgnored private let vision = DispatchQueue(label: "cuescreens.tracking", qos: .utility, attributes: .concurrent)
 
     /// For tests: who is in a picture, instead of Vision. Nil: Vision.
-    @ObservationIgnored nonisolated(unsafe) static var detectorForTests: ((CGImage) -> [TrackedPerson])?
+    @ObservationIgnored nonisolated(unsafe) static var detectorForTests: ((CVPixelBuffer) -> [TrackedPerson])?
     /// For tests: what the tracker sent each camera (pan, tilt in hundredths of a degree a second; zoom -1 to 1).
     @ObservationIgnored var sentForTests: [(camera: UUID, pan: Double, tilt: Double, zoom: Double)] = []
     /// For tests: told each pan and tilt speed sent, as it is sent.
-    @ObservationIgnored nonisolated(unsafe) static var onSendForTests: ((Double, Double) -> Void)?
+    @ObservationIgnored nonisolated(unsafe) static var onSendForTests: ((Double, Double, Double) -> Void)?
 
     private init() {}
 
@@ -173,7 +203,7 @@ final class CameraTracking {
         let hub = RTSPFeedHub.shared
         hub.retain(picture.url, login: picture.login)
         let feed = hub.feed(picture.url, login: picture.login)
-        let sub = feed.images.sink { [weak self] img in self?.frame(img, id) }
+        let sub = feed.pixelBuffers.sink { [weak self] pb in self?.frame(pb, id) }
         feeds[id] = (picture.url, sub)
         if timer == nil {
             timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in
@@ -207,7 +237,7 @@ final class CameraTracking {
         busy.remove(id)
         if let f = feeds.removeValue(forKey: id) { f.sub.cancel(); RTSPFeedHub.shared.release(f.url) }
         if leaveStill { CameraLinks.shared.link(for: id)?.stopMoving() }
-        Self.onSendForTests?(0, 0)
+        Self.onSendForTests?(0, 0, 0)
         let name = Store.shared.show.camera(id)?.name ?? "The camera"
         ended[id] = (why, Date(), problem)
         Live.shared.log("\(name) stopped following: \(why)")
@@ -224,12 +254,16 @@ final class CameraTracking {
 
     // MARK: Pictures
 
-    private func frame(_ img: CGImage, _ id: UUID) {
+    /// A new picture: looked at on the tracking queue, straight from the decoder's buffer (no conversion on the main
+    /// thread). The look of each person, the costliest part, is worked out every third picture.
+    private func frame(_ pb: CVPixelBuffer, _ id: UUID) {
         guard sessions[id] != nil, !busy.contains(id) else { return }  // still on the last picture: skip this one
         busy.insert(id)
+        sessions[id]?.pictures += 1
+        let looks = (sessions[id]?.pictures ?? 0) % 3 == 1
         let detector = Self.detectorForTests
         vision.async {
-            let people = detector?(img) ?? PeopleFinder.detect(img)
+            let people = detector?(pb) ?? PeopleFinder.detect(pb, looks: looks)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     let t = CameraTracking.shared
@@ -294,7 +328,7 @@ final class CameraTracking {
             if let n = next.scale { s.scale = s.scale.map { $0 + (n - $0) * 0.08 } ?? n }
             steer(&s, next, now: now)
         } else {
-            if gone > 0.6 { hold(&s) }
+            if gone > Self.coastFor { hold(&s) }
             s.phase = gone > 5 ? .lost : .searching
         }
         sessions[id] = s
@@ -343,7 +377,7 @@ final class CameraTracking {
         guard let eye = s.eye else { return }
         let size = s.size
         let ey = size.eyeLine - eye.y          // eyes above the line: tilt up
-        let fovX = Self.fov, fovY = Self.fov * 9 / 16
+        let fovX = s.fov, fovY = s.fov * 9 / 16
 
         // How fast they're really moving: their motion in the picture plus the camera's own motion when that picture
         // was taken (from the speeds sent, since the camera can't say). In frames a second, right and up.
@@ -351,7 +385,8 @@ final class CameraTracking {
         if let last = s.lastEye {
             let dt = now.timeIntervalSince(last.at)
             if dt > 0.02, dt < 0.6 {
-                let vx = (person.eye.x - last.p.x) / dt, vy = (person.eye.y - last.p.y) / dt
+                let m = Self.maxPictureSpeed
+                let vx = max(-m, min(m, (person.eye.x - last.p.x) / dt)), vy = max(-m, min(m, (person.eye.y - last.p.y) / dt))
                 s.imgVX += (vx - s.imgVX) * 0.35
                 s.imgVY += (vy - s.imgVY) * 0.35
             } else { s.imgVX = 0; s.imgVY = 0 }
@@ -361,7 +396,9 @@ final class CameraTracking {
         // its speed when the picture was taken is the average sent over the 0.3 s before then.
         let ta = now.addingTimeInterval(-Self.latency + 0.05)
         let v = Self.sentSpeed(s.sentLog, from: ta.addingTimeInterval(-0.4), to: ta.addingTimeInterval(-0.1))
-        let camRX = v.pan / 100 / fovX, camRY = v.tilt / 100 / fovY
+        learnView(&s, person, cameraDegrees: v.pan / 100, now: now)
+        let sure = min(1, Double(s.viewSamples) / Self.viewSamplesToTrust)
+        let camRX = sure * v.pan / 100 / fovX, camRY = sure * v.tilt / 100 / fovY
         s.moveX += ((s.imgVX + camRX) - s.moveX) * 0.2
         s.moveY += ((camRY - s.imgVY) - s.moveY) * 0.2
         // Which way their whole body is turned: shoulders narrower than usual for them and the head the same way, held
@@ -408,8 +445,9 @@ final class CameraTracking {
         }
         let rx = rate(ex, walkVX, s.panning, s.sentPan / 100 / fovX)
         let ry = rate(ey, walkVY, s.tilting, s.sentTilt / 100 / fovY)
-        let pan = Self.cameraSpeed(raw: rx * fovX * 100, correcting: s.panning)
-        let tilt = Self.cameraSpeed(raw: ry * fovY * 100, correcting: s.tilting)
+        let pan = Self.ramp(from: s.sentPan, to: Self.cameraSpeed(raw: rx * fovX * 100, correcting: s.panning), dt: dtFrame)
+        let tilt = Self.ramp(from: s.sentTilt, to: Self.cameraSpeed(raw: ry * fovY * 100, correcting: s.tilting), dt: dtFrame)
+        noteHunting(&s, pan, now: now)
 
         // Hold the shot size as they come nearer or move away, calmly: only when it has been clearly wrong for a
         // moment, slowly, with a rest after each zoom and no reversing soon after, so a nod never sets it hunting.
@@ -445,14 +483,12 @@ final class CameraTracking {
     private func send(_ s: inout Session, _ pan: Double, _ tilt: Double, _ zoom: Double) {
         let link = CameraLinks.shared.link(for: s.camera)
         let now = Date()
+        let wasStill = s.sentPan == 0 && s.sentTilt == 0 && s.sentZoom == 0
         if pan != s.sentPan || tilt != s.sentTilt {
-            if s.sentPan == 0, s.sentTilt == 0 { s.turningSince = now }
-            if pan == 0, tilt == 0 { s.turningSince = nil }
             s.sentPan = pan; s.sentTilt = tilt
             s.sentLog.append((now, pan, tilt))
             if s.sentLog.count > 40 { s.sentLog.removeFirst(s.sentLog.count - 40) }
             link?.driveRaw(pan: Int(pan), tilt: Int(tilt))
-            Self.onSendForTests?(pan, tilt)
             sentForTests.append((s.camera, pan, tilt, s.sentZoom))
         }
         if zoom != s.sentZoom {
@@ -460,12 +496,51 @@ final class CameraTracking {
             link?.zoom(max(-1, min(1, zoom)))
             sentForTests.append((s.camera, s.sentPan, s.sentTilt, zoom))
         }
+        if s.sentPan != 0 || s.sentTilt != 0 || s.sentZoom != 0 || !wasStill { Self.onSendForTests?(s.sentPan, s.sentTilt, s.sentZoom) }
+        // Pan, tilt and zoom all count as moving, for the frozen-picture check: a zoom on a frozen picture would
+        // otherwise run on to the end of the lens.
+        if s.sentPan == 0, s.sentTilt == 0, s.sentZoom == 0 { s.movingSince = nil }
+        else if wasStill || s.movingSince == nil { s.movingSince = now }
         if sentForTests.count > 400 { sentForTests.removeFirst(sentForTests.count - 400) }
         // Once tracking has turned it, the camera is no longer at the preset it was sent to.
         if !s.movedOffPreset, pan != 0 || tilt != 0 || zoom != 0 {
             s.movedOffPreset = true
             CameraPresetActions.shared.forgetSent(s.camera)
         }
+    }
+
+    // MARK: The angle of view
+
+    /// Works out the camera's angle of view while following, since these cameras can't report their zoom:
+    /// - When tracking zooms, the person grows or shrinks in the picture by just as much as the view narrows or widens.
+    /// - When the camera turns and they stand still, they slide across the picture the other way, at the turning speed
+    ///   over the view. Each picture nudges the view part of the way toward what it shows.
+    private func learnView(_ s: inout Session, _ person: TrackedPerson, cameraDegrees deg: Double, now: Date) {
+        let zoomedLately = s.sentZoom != 0 || now.timeIntervalSince(s.zoomEnded) < Self.latency + 0.3
+        if zoomedLately, let prev = s.lastRawScale, let sc = person.scale, sc > 0.005 {
+            s.fov *= max(0.9, min(1.1, prev / sc))
+        } else if abs(deg) > 0.25, abs(s.imgVX) > 0.02, deg * s.imgVX < 0 {
+            let seen = max(Self.viewRange.lowerBound, min(Self.viewRange.upperBound, -deg / s.imgVX))
+            s.fov = exp(log(s.fov) + 0.12 * (log(seen) - log(s.fov)))
+            s.viewSamples += 1
+        }
+        s.lastRawScale = person.scale
+        s.fov = max(Self.viewRange.lowerBound, min(Self.viewRange.upperBound, s.fov))
+    }
+
+    /// The pan changing direction three times in four seconds is the camera hunting: the view is narrower than
+    /// thought, so take it as narrower, which calms every move after.
+    private func noteHunting(_ s: inout Session, _ pan: Double, now: Date) {
+        let sign = pan > 0 ? 1 : (pan < 0 ? -1 : 0)
+        guard sign != 0 else { return }
+        if s.lastPanSign != 0, sign != s.lastPanSign {
+            s.flips = s.flips.filter { now.timeIntervalSince($0) < 4 } + [now]
+            if s.flips.count >= 3 {
+                s.fov = max(Self.viewRange.lowerBound, s.fov * 0.7)
+                s.flips = []
+            }
+        }
+        s.lastPanSign = sign
     }
 
     // MARK: The dead-man check
@@ -479,6 +554,8 @@ final class CameraTracking {
             guard var s = sessions[id] else { continue }
             let name = show.camera(id)?.name ?? "The camera"
             if !show.cameraSettings.enabled { stop(id, why: "camera control was turned off"); continue }
+            // Its Stop following button and the words saying what it does are in Show: leaving Show ends it.
+            if UIState.shared.mode != .operate { stop(id, why: "Show mode was left"); continue }
             if let why = Self.practiceRefusal() { stop(id, why: why); continue }
             if show.camera(id) == nil { movedElsewhere(id, how: "it was removed from the library"); continue }
             if CameraLinks.shared.link(for: id) == nil || CameraLinks.shared.status[id]?.online != true {
@@ -490,10 +567,10 @@ final class CameraTracking {
                 hold(&s)
                 s.phase = .searching
             }
-            if let same = s.sameSince, let turning = s.turningSince,
-               now.timeIntervalSince(max(same, turning.addingTimeInterval(Self.latency))) > Self.endAfterFrozen {
+            if let same = s.sameSince, let moving = s.movingSince,
+               now.timeIntervalSince(max(same, moving.addingTimeInterval(Self.latency))) > Self.endAfterFrozen {
                 sessions[id] = s
-                stop(id, why: "its picture stopped changing while it turned", leaveStill: true, problem: true); continue
+                stop(id, why: "its picture stopped changing while it moved", leaveStill: true, problem: true); continue
             }
             if s.target == nil, now.timeIntervalSince(s.started) > Self.endIfNoOneAfter {
                 sessions[id] = s
@@ -559,12 +636,23 @@ final class CameraTracking {
         return prev + max(-step, min(step, want - prev))
     }
 
-    /// A speed for the camera in hundredths of a degree a second (20 is its slowest). Settled, anything under 15 is no
+    /// A speed for the camera in hundredths of a degree a second (20 is its slowest, `maxSpeed` the most tracking asks). Settled, anything under 15 is no
     /// move, so it doesn't twitch; correcting, anything that isn't nothing is at least the slowest speed, or a small
     /// correction zoomed in tight would round to nothing and never be made.
     static func cameraSpeed(raw: Double, correcting: Bool) -> Double {
         if abs(raw) < (correcting ? 1 : 15) { return 0 }
-        return (min(10000, max(20, abs(raw))) / 10).rounded() * 10 * (raw < 0 ? -1 : 1)
+        return (min(maxSpeed, max(20, abs(raw))) / 10).rounded() * 10 * (raw < 0 ? -1 : 1)
+    }
+
+    /// The speed to send next on the way from `from` to `to` (both in hundredths of a degree a second): slowing down
+    /// or stopping at once; speeding up, or turning the other way (from still), by at most `maxRamp` a second.
+    static func ramp(from: Double, to: Double, dt: Double) -> Double {
+        let sameWay = from != 0 && (to > 0) == (from > 0)
+        if to == 0 || (sameWay && abs(to) <= abs(from)) { return to }
+        let base = sameWay ? from : 0
+        let step = maxRamp * min(0.3, max(0.03, dt))
+        let next = to > base ? min(to, base + step) : max(to, base - step)
+        return (next / 10).rounded() * 10
     }
 
     /// Seconds of steady movement before it counts as a walk: sooner the way they're turned.
@@ -585,11 +673,14 @@ final class CameraTracking {
     /// For tests: a session's inner state in words.
     func describeForTests(_ id: UUID) -> String {
         guard let s = sessions[id] else { return "no session" }
-        return String(format: "frameAge %.2f eye %.3f,%.3f target %.3f sent %.0f,%.0f,%.2f panning %d walkW %.2f moveX %.2f imgVX %.2f lead %.3f busy %d",
-                      Date().timeIntervalSince(s.lastFrame ?? s.started), s.eye?.x ?? -1, s.eye?.y ?? -1, s.target?.eye.x ?? -1,
+        return String(format: "fov %.1f frameAge %.2f eye %.3f,%.3f target %.3f sent %.0f,%.0f,%.2f panning %d walkW %.2f moveX %.2f imgVX %.2f lead %.3f busy %d",
+                      s.fov, Date().timeIntervalSince(s.lastFrame ?? s.started), s.eye?.x ?? -1, s.eye?.y ?? -1, s.target?.eye.x ?? -1,
                       s.sentPan, s.sentTilt, s.sentZoom, s.panning ? 1 : 0, s.walkW, s.moveX, s.imgVX, s.lead, busy.contains(id) ? 1 : 0)
     }
     #endif
+
+    /// For tests: the angle of view worked out so far.
+    func viewForTests(_ id: UUID) -> Double? { sessions[id]?.fov }
 
     /// For tests: ends every session without sending anything and forgets why each ended.
     func resetForTests() {
