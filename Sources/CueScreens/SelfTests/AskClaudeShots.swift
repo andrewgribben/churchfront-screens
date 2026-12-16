@@ -5,8 +5,8 @@ import SwiftUI
 
 /// CUESCREENS_ASKCLAUDESHOTSTEST=<dir> on a throwaway library: opens Edit with the first presentation, opens the
 /// Ask Claude panel in each of its states (sample states, no request is sent) and writes the window with the panel
-/// over it as a PNG. Every screen's output is set to none first; nothing goes live (the on-air question is asked
-/// and answered no).
+/// over it as a PNG, then the same in Show with the live-change question. Every screen's output is set to none first;
+/// nothing goes live (the on-air questions are asked and answered no).
 @MainActor
 enum AskClaudeShots {
     static func runIfAsked() {
@@ -52,6 +52,29 @@ enum AskClaudeShots {
             await shot(dir, "07-error")
             ask.seedForShots(phase: .noKey)
             await shot(dir, "08-no-key")
+            // Show: the same button at the same place, its panel, and the live-change question. What is on air is
+            // given to the check directly (AskLive.OnAir), so nothing is put on the screens.
+            ask.seedForShots(phase: .idle); ask.isOpen = false
+            ui.mode = .operate
+            await shot(dir, "09-show-closed")
+            ask.draft = "Fix the typo on the second line of this slide"; ask.isOpen = true
+            await shot(dir, "10-show-typing")
+            ask.draft = ""
+            if let p = store.presentation(ui.presentationID) ?? store.presentations.first,
+               let live = AskLive.check("edit_slides", ["presentation": p.id.uuidString, "edits": []],
+                                        AskLive.OnAir(slide: Live.Cue(presentationID: p.id, index: 0))) {
+                ask.seedForShots(phase: .working, request: "Fix the typo on the second line of this slide",
+                                 steps: [S(text: "Looked at what is open", state: .done), S(text: "Read \(p.name)", state: .done)])
+                let lq = Task { await ask.confirmLive(live) }
+                await shot(dir, "11-show-live-confirm")
+                ask.answer(false)
+                _ = await lq.value
+                ask.seedForShots(phase: .done, request: "Fix the typo on the second line of this slide",
+                                 steps: [S(text: live.skipped, state: .refused)],
+                                 reply: "I left \(p.name) as it is, since it is on air. Ask again once it is off screen.")
+                await shot(dir, "12-show-declined")
+            }
+            ui.mode = .program
             ask.seedForShots(phase: .idle); ask.isOpen = false
             UserDefaults.standard.set(noticeSeen, forKey: ClearKeysNotice.seenKey)
             exit(0)

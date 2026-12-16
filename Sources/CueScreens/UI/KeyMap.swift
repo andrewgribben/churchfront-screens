@@ -86,7 +86,7 @@ enum KeyMap {
         .init(command: .service, key: "s", modifiers: [.command, .option], menu: "Service", does: "Show or hide the service strip", proPresenter: false),
         .init(command: .playlists, key: "0", modifiers: [.command, .option], menu: "Playlists", does: "Show or hide the playlists", proPresenter: false),
         .init(command: .monitors, key: "p", modifiers: [.command, .option], menu: "Program and Next", does: "Show or hide the Program and Next monitors", proPresenter: false),
-        .init(command: .askClaude, key: "k", modifiers: .command, menu: "Ask Claude", does: "Ask Claude to change this library (Edit)", proPresenter: false),
+        .init(command: .askClaude, key: "k", modifiers: .command, menu: "Ask Claude", does: "Ask Claude to change this library (Edit and Show)", proPresenter: false),
     ]
 
     /// An older key that still does its command.

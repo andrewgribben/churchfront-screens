@@ -11,7 +11,7 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   works it with the church's Claude API key (the one Slides from audio uses), shows each step, then says what it
   changed, with Open beside each change, Undo all, and a follow-up field that keeps the conversation until Done.
   Each request is one undo step. Its model is its own setting in Settings, Connections, Claude Sonnet 5.5 by
-  default; the app's other uses of Claude are unchanged. Edit only: in Show the button keeps its place hidden.
+  default; the app's other uses of Claude are unchanged.
 - Ask Claude's scope is enforced in code: Claude is offered only the connector's own tools, without the ones that
   read files outside the library (read_document, import_library, import_propresenter, attach_chord_chart, and the
   bible tool's ProPresenter import), plus Anthropic's web search and web fetch for outside information. Every call
@@ -19,6 +19,17 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   turned down. Calls run through the same entry point and confirm gate as the connector, so deleting, going live,
   streaming and new sends to other devices ask first, in the panel. Going live or starting the stream asks twice:
   Allow, then Go live now, which can be pressed a moment after it appears; Esc or Cancel keeps it off air.
+- Ask Claude in Show too: the same button, panel, conversation, model and key, at the same place in the top bar as in
+  Edit (GO LIVE stays at the right end), with Command K and File > Ask Claude... working in both modes. Hidden only
+  while Show's layout is being customised.
+- Ask Claude asks before changing what is on air, in Show and in Edit. Before a call (each call of a batch too) that
+  would change the presentation or slide on screen, the live playlist item, the announcements running, the look in
+  use, props or a message on screen (or its style), or that sends a live command (next, clear, trigger, look, macro
+  and the rest), the panel pauses with a red ON AIR line naming what is live and what would change, and Allow or
+  Don't allow. Don't allow skips that call, tells Claude it was declined, and the request carries on; Esc is a no.
+  What is live comes from the app's own state (what get_now reports), never from Claude. Changes to things not on air
+  go through without asking; going live and streaming keep their own two steps; Undo all still takes the whole
+  request back. The connector's own calls from Claude Desktop and Claude Code are unchanged.
 ### Connector
 - The connector reaches the YouTube tab's videos as the tab's menu does: metube list numbers them, and play (on the
   media layer now), add (to the end of a service, as a slide) and remove (out of the tab, its file to the Trash, after

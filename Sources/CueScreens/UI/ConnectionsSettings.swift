@@ -44,7 +44,7 @@ struct ConnectionsSettings: View {
                 } else {
                     ClaudeKeyCard { claudeKey = true }
                 }
-                Text("Optional. Ask Claude (Command K in Edit) uses it to make changes you type. When Churchfront Tracks plays a song \(AppIdentity.name) doesn't have, \(AppIdentity.name) can also write its slides from the song's audio. Both are billed to the church's Anthropic account.")
+                Text("Optional. Ask Claude (Command K, in Edit and Show) uses it to make changes you type. When Churchfront Tracks plays a song \(AppIdentity.name) doesn't have, \(AppIdentity.name) can also write its slides from the song's audio. Both are billed to the church's Anthropic account.")
                     .font(.caption).foregroundStyle(.secondary)
             } header: { Text("Ask Claude and slides from audio") }
 
@@ -60,7 +60,7 @@ struct ConnectionsSettings: View {
                         if askSaved { Text("Saved").foregroundStyle(.secondary) }
                     }
                 }
-                Text("Ask Claude works only in this library, with the same tools as the connector, and looks things up on the web when a request needs it. Deleting, going live, streaming and sending to other devices ask you first; going live asks twice.")
+                Text("Ask Claude works only in this library, with the same tools as the connector, and looks things up on the web when a request needs it. Changing what is on air, deleting, going live, streaming and sending to other devices ask you first; going live asks twice.")
                     .font(.caption).foregroundStyle(.secondary)
             } header: { Text("Ask Claude") }
 

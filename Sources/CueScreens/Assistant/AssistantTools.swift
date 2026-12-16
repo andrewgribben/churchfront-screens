@@ -166,6 +166,7 @@ enum AssistantTools {
         var text: String
         var isError = false
         var summary: String? = nil        // one line for the transcript
+        var declined = false              // Ask Claude: the operator said no to changing what is on air
     }
 
     /// Every tool call goes through here. Security: text Claude reads (an imported document, song
@@ -173,6 +174,8 @@ enum AssistantTools {
     /// operator saying yes: a stream start or a new stream address, and any change that adds a new place macros or
     /// slide actions send to (HTTP, TCP, UDP or OSC). A no puts the library back as it was.
     static func run(_ name: String, _ input: [String: Any], confirm: (String) async -> Bool) async -> Outcome {
+        // Ask Claude: a call that would change what is on air waits for the operator (AskLive); a no skips it.
+        if let gate = AskLiveGate.current, let skipped = await gate.check(name, input) { return skipped }
         if name == "broadcast" {
             let b = Broadcast.shared
             let server = (input["server"] as? String)?.trimmingCharacters(in: .whitespaces)
