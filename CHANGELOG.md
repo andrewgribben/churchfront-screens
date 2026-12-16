@@ -6,6 +6,13 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- YouTube tab, Audio only: a tick box beside the link field. Ticked, a link goes to MeTube as an audio download
+  (m4a, which plays here; Opus doesn't), and a YouTube playlist link brings every video in it. The tracks go into a
+  music playlist in the Audio tab named after the YouTube playlist (shuffle and loop on, 3 second crossfade, like the
+  starter music playlists), their files in Media/Music/<playlist title>, each named by its video's title; a single
+  video goes into YouTube Audio. Downloading the same playlist again adds only its new videos (a track whose file is
+  gone comes back). The tile shows progress as video downloads do, then what was added with Show in Audio; a track
+  that fails is listed without stopping the rest. Unticked, nothing changes.
 - Ask Claude, in Edit: a button in the top bar (Command K, and Ask Claude... in the File menu) opens a panel to type a
   request ("add a slide with the Christmas Day details", "make the countdown background Christmas-Scene1"). Claude
   works it with the church's Claude API key (the one Slides from audio uses), shows each step, then says what it
@@ -31,6 +38,8 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   go through without asking; going live and streaming keep their own two steps; Undo all still takes the whole
   request back. The connector's own calls from Claude Desktop and Claude Code are unchanged.
 ### Connector
+- metube download takes audio_only: a video's or a whole YouTube playlist's sound into a music playlist, as the
+  YouTube tab's Audio only tick box does. Anything still downloading after nine minutes is picked up by asking again.
 - The connector reaches the YouTube tab's videos as the tab's menu does: metube list numbers them, and play (on the
   media layer now), add (to the end of a service, as a slide) and remove (out of the tab, its file to the Trash, after
   the operator says yes) take a video by its number, title, YouTube id or link. The live command media <name> also

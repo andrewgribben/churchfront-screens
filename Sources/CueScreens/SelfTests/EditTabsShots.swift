@@ -80,6 +80,20 @@ enum EditTabsShots {
                     for _ in 0..<40 where !YouTubeDownloads.shared.jobs.isEmpty { try? await Task.sleep(nanoseconds: 250_000_000) }
                     await shot("02-show-lower-youtube-found")
                 }
+                // Audio only: a playlist's audio downloading, then what was added (one track fails on the stand-in
+                // server), then the music playlist it made, in the Audio tab.
+                YouTubeDownloads.shared.audioOnly = true
+                YouTubeDownloads.shared.start("https://www.youtube.com/playlist?list=PLtest", audio: true)
+                await shot("02-show-lower-youtube-audio-downloading")
+                for _ in 0..<80 where YouTubeDownloads.shared.jobs.contains(where: { $0.audio && $0.failed == nil && $0.finished == nil }) {
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                }
+                await shot("02-show-lower-youtube-audio-done")
+                if let pid = YouTubeDownloads.shared.jobs.first(where: { $0.audio })?.playlistID {
+                    YouTubeDownloads.shared.showInAudio(pid)
+                    await shot("02-show-lower-audio-youtube-playlist")
+                }
+                YouTubeDownloads.shared.audioOnly = false
                 UserDefaults.standard.set(was, forKey: MeTube.addressKey)
             }
             ui.bottom = .media; ui.browserOff = true

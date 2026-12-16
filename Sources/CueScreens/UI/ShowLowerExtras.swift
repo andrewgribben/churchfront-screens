@@ -28,17 +28,26 @@ final class YouTubeDownloads {
         var status: String
         var fraction: Double?
         var failed: String?
+        /// Audio only: the music playlist the tracks go into, and when finished what was done, with any tracks that failed.
+        var audio = false
+        var playlistID: UUID?
+        var finished: String?
+        var problems: [String] = []
     }
 
     var jobs: [Job] = []
+    /// The field's Audio only tick box: links go to MeTube as audio, into a music playlist named after the YouTube
+    /// playlist. Kept while the app runs, not saved, so it starts unticked.
+    var audioOnly = false
     /// The video picked in the grid: the one just downloaded or found, or the last one clicked.
     var selected: UUID?
 
     /// Gets a link's video, or the top YouTube match for some words, through MeTube. A video already downloaded
     /// is picked instead of downloaded again.
-    func start(_ typed: String) {
+    func start(_ typed: String, audio: Bool = false) {
         let typed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !typed.isEmpty else { return }
+        if audio { return startAudio(typed) }
         let vid = MeTube.videoID(typed)
         if let vid, jobs.contains(where: { $0.videoID == vid && $0.failed == nil }) { return }
         jobs.removeAll { $0.failed != nil && ($0.asked == typed || (vid != nil && $0.videoID == vid)) }
@@ -62,7 +71,41 @@ final class YouTubeDownloads {
         }
     }
 
+    /// Gets a link's audio (every video of a playlist) into a music playlist through MeTube. The job stays in the grid
+    /// when it finishes, saying what was added and which tracks failed, until dismissed.
+    private func startAudio(_ typed: String) {
+        if jobs.contains(where: { $0.audio && $0.asked == typed && $0.failed == nil && $0.finished == nil }) { return }
+        jobs.removeAll { $0.audio && $0.asked == typed }
+        var job = Job(asked: typed, videoID: MeTube.playlistID(typed) == nil ? MeTube.videoID(typed) : nil, status: "Starting")
+        job.audio = true
+        jobs.insert(job, at: 0)
+        let id = job.id
+        Task { @MainActor in
+            do {
+                // The panel waits as long as MeTube takes; a long playlist can run well past the connector's limit.
+                let out = try await MeTube.fetchAudio(typed, search: true, wait: 3 * 3600) { p in
+                    self.update(id) { j in j.title = p.title ?? j.title; j.status = p.status; j.fraction = p.fraction }
+                }
+                self.update(id) { j in
+                    j.title = out.playlistName; j.playlistID = out.playlistID; j.problems = out.problems
+                    j.finished = out.summary; j.fraction = 1
+                }
+                Live.shared.log("YouTube audio: \(out.summary)")
+                for p in out.problems { Live.shared.log("YouTube audio: \(p)") }
+            } catch {
+                self.update(id) { j in j.failed = error.localizedDescription }
+                Live.shared.log("YouTube audio: \(error.localizedDescription)")
+            }
+        }
+    }
+
     func dismiss(_ id: UUID) { jobs.removeAll { $0.id == id } }
+
+    /// Opens Show's Audio tab on a music playlist.
+    func showInAudio(_ playlistID: UUID) {
+        UserDefaults.standard.set("p:" + playlistID.uuidString, forKey: "audioSource")
+        UIState.shared.bottom = .audio
+    }
 
     private func update(_ id: UUID, _ change: (inout Job) -> Void) {
         if let i = jobs.firstIndex(where: { $0.id == id }) { change(&jobs[i]) }
@@ -155,7 +198,7 @@ struct YouTubePane: View {
         HStack(spacing: 10) {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(Signal.inkSubtle)
-                TextField("Search, or paste a YouTube link", text: $typed)
+                TextField(downloads.audioOnly ? "Paste a YouTube link or playlist" : "Search, or paste a YouTube link", text: $typed)
                     .textFieldStyle(.plain).font(Signal.sans(13))
                     .onSubmit { submit() }
                     .onExitCommand { typed = "" }
@@ -168,10 +211,13 @@ struct YouTubePane: View {
             .padding(.horizontal, 9).frame(height: 28).frame(maxWidth: 460)
             .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(Signal.surfaceRaised))
             .overlay(RoundedRectangle(cornerRadius: Signal.rSM).stroke(Signal.line))
+            Toggle("Audio only", isOn: Binding(get: { downloads.audioOnly }, set: { downloads.audioOnly = $0 }))
+                .toggleStyle(.checkbox).font(Signal.sans(12)).foregroundStyle(Signal.inkMuted)
+                .help("Download the sound only (a playlist link brings every video in it) into a music playlist in Audio, named after the YouTube playlist")
             if !text.isEmpty {
-                Button(isLink ? "Download" : "Download top match") { download() }
+                Button(downloadLabel) { download() }
                     .buttonStyle(.signalPrimary).disabled(!metubeReady)
-                    .help(metubeReady ? (isLink ? "Download this link" : "Download YouTube's first result for these words") : "Set up MeTube in Settings first")
+                    .help(metubeReady ? (isLink ? "Download this link" + (downloads.audioOnly ? "'s audio" : "") : "Download YouTube's first result for these words") : "Set up MeTube in Settings first")
             }
             Spacer(minLength: 8)
             if !metubeReady {
@@ -197,6 +243,11 @@ struct YouTubePane: View {
         }
         .padding(.horizontal, 12).frame(height: 40)
         .background(Signal.surfaceHeader)
+    }
+
+    private var downloadLabel: String {
+        if downloads.audioOnly { return isLink ? "Download audio" : "Download top match's audio" }
+        return isLink ? "Download" : "Download top match"
     }
 
     private var countText: String {
@@ -264,7 +315,7 @@ struct YouTubePane: View {
 
     private var emptyText: String {
         if !text.isEmpty {
-            if MeTube.videoID(text) != nil || isLink { return "Not downloaded yet. Press Return to download it." }
+            if MeTube.videoID(text) != nil || isLink { return "Not downloaded yet. Press Return to download " + (downloads.audioOnly ? "its audio." : "it.") }
             return "No downloads match \u{201C}\(text)\u{201D}. Press Return to download the top match."
         }
         if scope == .service { return "No YouTube videos in this service" }
@@ -321,7 +372,8 @@ struct YouTubePane: View {
     }
 
     private func jobTile(_ j: YouTubeDownloads.Job) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let done = j.finished != nil, failed = j.failed != nil || (done && !j.problems.isEmpty)
+        return VStack(alignment: .leading, spacing: 6) {
             Color.black.aspectRatio(16 / 9, contentMode: .fit)
                 .overlay {
                     if let vid = j.videoID, let img = thumbs.image(id: vid, link: j.asked) {
@@ -329,30 +381,48 @@ struct YouTubePane: View {
                     }
                     if j.failed != nil {
                         Image(systemName: "exclamationmark.triangle").font(.system(size: 20)).foregroundStyle(Signal.warning)
+                    } else if j.audio {
+                        Image(systemName: done ? (failed ? "exclamationmark.triangle" : "checkmark.circle") : "music.note.list")
+                            .font(.system(size: 22)).foregroundStyle(failed ? Signal.warning : Signal.inkSubtle)
                     }
                 }
                 .clipped()
             .clipShape(RoundedRectangle(cornerRadius: 4))
             .overlay(RoundedRectangle(cornerRadius: 5).stroke(Signal.line).padding(-1))
             .overlay(alignment: .bottom) {
-                if j.failed == nil {
+                if j.failed == nil && !done {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(j.status + (j.fraction.map { " \(Int($0 * 100))%" } ?? "")).font(Signal.sans(11)).foregroundStyle(.white)
+                        Text(j.status + (j.fraction.map { (j.audio ? " · " : " ") + "\(Int($0 * 100))%" } ?? "")).font(Signal.sans(11)).foregroundStyle(.white)
                         if let x = j.fraction { ProgressView(value: x).controlSize(.small) } else { ProgressView().progressViewStyle(.linear).controlSize(.small) }
                     }
                     .padding(8)
+                } else if done, let pid = j.playlistID {
+                    Button("Show in Audio") { downloads.showInAudio(pid) }.buttonStyle(.plain)
+                        .font(Signal.sans(11, .semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Capsule().fill(.white.opacity(0.18))).padding(8)
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                if j.audio {
+                    Text("Audio").font(Signal.sans(10, .semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 5).padding(.vertical, 1)
+                        .background(RoundedRectangle(cornerRadius: 3).fill(.black.opacity(0.6))).padding(6)
                 }
             }
             .overlay(alignment: .topTrailing) {
-                if j.failed != nil {
+                if j.failed != nil || done {
                     Button { downloads.dismiss(j.id) } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.white.opacity(0.8)) }
                         .buttonStyle(.plain).padding(6).help("Dismiss")
                 }
             }
-            Text(j.failed ?? j.title ?? j.asked).font(Signal.sans(12)).foregroundStyle(j.failed != nil ? Signal.warning : Signal.inkMuted)
-                .lineLimit(2, reservesSpace: true).frame(maxWidth: .infinity, alignment: .leading)
-                .help(j.failed ?? j.asked)
+            Text(j.failed ?? j.finished ?? j.title ?? j.asked).font(Signal.sans(12))
+                .foregroundStyle(failed ? Signal.warning : Signal.inkMuted)
+                .lineLimit(done ? 3 : 2, reservesSpace: true).frame(maxWidth: .infinity, alignment: .leading)
+                .help(j.failed ?? (done ? ([j.finished ?? ""] + j.problems).joined(separator: "\n") : j.asked))
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel((j.audio ? "Audio download, " : "Download, ") + (j.failed ?? j.finished ?? j.status))
     }
 
     @ViewBuilder private func menu(_ v: YouTubeVideo) -> some View {
@@ -381,7 +451,7 @@ struct YouTubePane: View {
 
     private func download() {
         guard !text.isEmpty else { return }
-        downloads.start(text)
+        downloads.start(text, audio: downloads.audioOnly)
         typed = ""
     }
 

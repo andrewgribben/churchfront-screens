@@ -22,7 +22,13 @@ cat > "$WORK/calls.json" <<'JSON'
  ["metube", {"action": "download", "url": "https://www.youtube.com/watch?v=nopresetVid"}],
  ["metube", {"action": "list"}],
  ["metube", {"action": "download", "url": "https://www.youtube.com/watch?v=fullwidthVd"}],
- ["metube", {"action": "download", "url": "https://video.example/silent"}]]
+ ["metube", {"action": "download", "url": "https://video.example/silent"}],
+ ["metube", {"action": "download", "url": "https://www.youtube.com/playlist?list=PLtest", "audio_only": true}],
+ ["metube", {"action": "download", "url": "https://www.youtube.com/watch?v=audioTrack1&list=PLtest", "audio_only": true}],
+ ["metube", {"action": "download", "url": "https://youtu.be/singleAudio", "audio_only": true}],
+ ["metube", {"action": "download", "url": "https://www.youtube.com/watch?v=singleAudio", "audio_only": true}],
+ ["metube", {"action": "download", "url": "https://youtu.be/singleAudio", "audio_only": true, "playlist": "PLAYLIST"}],
+ ["metube", {"action": "download", "url": "https://youtu.be/audioOpus01", "audio_only": true}]]
 JSON
 mkdir "$WORK/library"
 # A first run makes the starter library, so the test can name one of its playlists.
@@ -46,6 +52,11 @@ yt = show.get("youtube", [])
 ytdir = lib + "/Media/YouTube/"
 last = show["playlists"][0]["items"][-1]
 adds = json.load(urllib.request.urlopen("http://127.0.0.1:57191/adds"))["count"]
+music = lib + "/Media/Music/"
+pls = {p["name"]: p for p in show.get("audioPlaylists", [])}
+carols = pls.get("Test Carols: Public Domain", {})
+single = pls.get("YouTube Audio", {})
+def tracks(p): return [t["path"] for t in p.get("tracks", [])]
 checks = {
     "status": not out[0]["error"] and "mock" in out[0]["result"],
     "wrongPlaylistNoDownload": out[1]["error"] and "No playlist" in out[1]["result"],
@@ -79,7 +90,28 @@ checks = {
     # Taken but never listed: a full sentence, not a message that stops short.
     "silentSaysWhy": out[13]["error"] and "didn't start a download" in out[13]["result"] and out[13]["result"].endswith("."),
     # Adds sent: the first clip, the failing one, the escaping one, the archived one (with the preset) and the fullwidth one.
-    "addsOnlyWhenNeeded": adds == 5,
+    # Audio only, a playlist link: every video once, into a music playlist named after it, shuffled and looping with
+    # a 3 second crossfade, files in Media/Music/<title>; the broken track is reported without stopping the rest.
+    "audioPlaylist": not out[14]["error"] and "Added 2 tracks" in out[14]["result"] and "Broken Track" in out[14]["result"]
+                     and carols.get("shuffle") is True and carols.get("loop") is True and carols.get("crossfade") == 3,
+    # Named by the video's title, not the server's file name.
+    "audioFiles": all(os.path.exists(music + "Test Carols- Public Domain/" + t + ".m4a") for t in ["Track One", "Track Two", "Track Four"]),
+    "audioTracksAreAudio": all(t["kind"] == "audio" and t["path"].startswith(music) for p in pls.values() for t in p["tracks"]),
+    # The same playlist again (from a video in it): only the new video is added, nothing twice.
+    "audioRerunOnlyNew": not out[15]["error"] and "Added 1 track to" in out[15]["result"] and "2 already" in out[15]["result"]
+                         and len(tracks(carols)) == 3 and len(set(tracks(carols))) == 3
+                         and set(carols.get("youtubeTracks", {})) == {"audioTrack1", "audioTrack2", "audioTrack4"}
+                         and carols.get("youtubeList") == "PLtest",
+    # A single video goes into YouTube Audio, once.
+    "audioSingle": not out[16]["error"] and len(tracks(single)) == 1 and os.path.exists(music + "YouTube Audio/Single Hymn.m4a"),
+    "audioSingleAgain": not out[17]["error"] and "1 already" in out[17]["result"] and len(tracks(single)) == 1,
+    "audioNoServicePlaylist": out[18]["error"] and "playlist is for videos" in out[18]["result"],
+    "audioOpusRefused": out[19]["error"] and "isn't audio this app plays" in out[19]["result"],
+    # Not in the YouTube tab or the media bin.
+    "audioNotInYouTubeTab": not any("/Media/Music/" in v["media"]["path"] for v in yt) and not any("/Media/Music/" in p for p in media),
+    # Adds sent: the first clip, the failing one, the escaping one, the archived one (with the preset) and the fullwidth
+    # one; then audio: Track One, Track Two and Broken Track; Track Four and Broken Track again; the single; the opus one.
+    "addsOnlyWhenNeeded": adds == 12,
 }
 bad = [k for k, v in checks.items() if not v]
 print(f"METUBE: {len(checks) - len(bad)} of {len(checks)} passed" + (f"; failed: {', '.join(bad)}" if bad else ""))
