@@ -104,6 +104,80 @@ extension BugfixSelfTest {
             (["id": "other000000", "timestamp": 7], false), (["id": "other000000", "timestamp": 9], true)]
         let mine = MeTube.ours(listed, before: [5, 6, 7], videoID: "selfTest003").compactMap { $0.row["timestamp"] as? Int }
         check("youtube.ours", mine == [5, 9])
+
+        await meTubeAudio(check)
+    }
+
+    /// Audio only: a YouTube playlist into a music playlist, without going online.
+    static func meTubeAudio(_ check: (String, Bool) -> Void) async {
+        let tool = MeTubeTools.definitions.first { $0["name"] as? String == "metube" }
+        let props = (tool?["input_schema"] as? [String: Any])?["properties"] as? [String: Any]
+        check("metube.audio.toolOption", props?["audio_only"] != nil)
+
+        // The playlist in a link: a playlist page, or a video played from one; never a generated mix or another site.
+        check("metube.audio.playlistID", MeTube.playlistID("https://www.youtube.com/playlist?list=PLabc123") == "PLabc123"
+              && MeTube.playlistID("https://www.youtube.com/watch?v=fHd0hCaZJ5U&list=PLabc123&index=2") == "PLabc123"
+              && MeTube.playlistID("https://music.youtube.com/playlist?list=OLAK5uy_x") == "OLAK5uy_x"
+              && MeTube.playlistID("https://www.youtube.com/watch?v=fHd0hCaZJ5U&list=RDfHd0hCaZJ5U") == nil
+              && MeTube.playlistID("https://www.youtube.com/watch?v=fHd0hCaZJ5U") == nil
+              && MeTube.playlistID("https://example.com/playlist?list=PLabc123") == nil)
+        // A playlist title as a folder: no slashes, colons or leading dots; nothing left is the single video playlist.
+        check("metube.audio.folderName", MeTube.folderName("Carols: Old/New") == "Carols- Old-New"
+              && MeTube.folderName("..hidden") == "hidden" && MeTube.folderName("  ") == MeTube.singleAudioPlaylist
+              && MeTube.folderName(String(repeating: "a", count: 300)).count == 100)
+
+        // Into a new music playlist made like the starter ones; the same track twice is added once, and a playlist
+        // already holding a video skips it on the next run.
+        let store = Store.shared
+        let saved = store.show.audioPlaylists
+        let fm = FileManager.default
+        let dir = MeTube.musicDir("Selftest Carols")
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appendingPathComponent("Track - [selfTestA01].m4a")
+        fm.createFile(atPath: file.path, contents: Data("x".utf8))
+        let ref = MediaRef.from(url: file)!
+        let pid = MeTube.addTrack(ref, videoID: "selfTestA01", toPlaylist: "Selftest Carols", list: "PLselftest")
+        MeTube.addTrack(ref, videoID: "selfTestA01", toPlaylist: "Selftest Carols", list: "PLselftest")
+        let pl = store.show.audioPlaylists.first { $0.id == pid }
+        check("metube.audio.newPlaylist", pl?.shuffle == true && pl?.loop == true && pl?.crossfade == 3 && pl?.tracks.count == 1
+              && pl?.tracks.first?.kind == .audio && pl?.tracks.first?.loop == false && pl?.youtubeList == "PLselftest"
+              && dir.path.hasSuffix("Media/Music/Selftest Carols"))
+        // Found again by its YouTube playlist after the operator renames it.
+        store.editShow { s in if let i = s.audioPlaylists.firstIndex(where: { $0.id == pid }) { s.audioPlaylists[i].name = "Renamed" } }
+        check("metube.audio.foundByList", MeTube.audioPlaylist(named: "Selftest Carols", list: "PLselftest")?.id == pid)
+        let entries = [MeTube.AudioEntry(link: "https://youtu.be/selfTestA01", videoID: "selfTestA01", title: "A"),
+                       MeTube.AudioEntry(link: "https://youtu.be/selfTestB02", videoID: "selfTestB02", title: "B"),
+                       MeTube.AudioEntry(link: "https://youtu.be/selfTestB02", videoID: "selfTestB02", title: "B")]
+        let split = MeTube.newEntries(entries, in: store.show.audioPlaylists.first { $0.id == pid })
+        check("metube.audio.onlyNew", split.already == 1 && split.new.map(\.videoID) == ["selfTestB02"])
+        // A track whose file is gone is downloaded again.
+        try? fm.removeItem(at: file)
+        check("metube.audio.missingAgain", MeTube.newEntries(entries, in: store.show.audioPlaylists.first { $0.id == pid }).new.count == 2)
+
+        // Saved with the show; a playlist that didn't come from YouTube saves without the new fields, and older ones load.
+        let enc = try? JSONEncoder().encode(store.show)
+        let back = enc.flatMap { try? JSONDecoder().decode(ShowConfig.self, from: $0) }
+        check("metube.audio.saved", back?.audioPlaylists.first { $0.id == pid }?.youtubeTracks["selfTestA01"] == file.path)
+        let plain = (try? JSONEncoder().encode(AudioPlaylist(name: "Plain"))).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        let old = try? JSONDecoder().decode(AudioPlaylist.self, from: Data(#"{"name":"Old","shuffle":true}"#.utf8))
+        check("metube.audio.plainSaves", !plain.contains("youtube") && plain.contains("crossfade")
+              && old?.youtubeTracks.isEmpty == true && old?.youtubeList == nil && old?.shuffle == true)
+
+        // A track is named by its title; another video with the same title gets its id added, the same video keeps its name.
+        fm.createFile(atPath: file.path, contents: Data("x".utf8))
+        let named = MeTube.trackFile(title: "Silent: Night", ext: "m4a", videoID: "selfTestC03", in: dir, playlist: nil)
+        fm.createFile(atPath: named.path, contents: Data("x".utf8))
+        let other = MeTube.trackFile(title: "Silent: Night", ext: "m4a", videoID: "selfTestD04", in: dir, playlist: nil)
+        let same = MeTube.trackFile(title: "Track - [selfTestA01]", ext: "m4a", videoID: "selfTestA01", in: dir,
+                                    playlist: store.show.audioPlaylists.first { $0.id == pid })
+        check("metube.audio.trackFile", named.lastPathComponent == "Silent- Night.m4a"
+              && other.lastPathComponent == "Silent- Night [selfTestD04].m4a" && same == file)
+
+        try? fm.removeItem(at: dir)
+        store.editShow { $0.audioPlaylists = saved }
+        // Not a link, refused before anything is sent.
+        let notWeb = await AssistantTools.run("metube", ["action": "download", "url": "file:///etc/passwd", "audio_only": true], confirm: { _ in true })
+        check("metube.audio.notWebLink", notWeb.isError && notWeb.text.contains("web link"))
     }
 }
 #endif

@@ -33,7 +33,7 @@ enum MeTube {
     /// README warns that per-download overrides can run commands on the server).
     static let redownloadPreset = "redownload"
 
-    private static func request(_ path: String, post: [String: Any]? = nil) async throws -> [String: Any] {
+    static func request(_ path: String, post: [String: Any]? = nil) async throws -> [String: Any] {
         guard let base, let url = URL(string: path, relativeTo: base) else {
             throw Problem(message: "MeTube isn't set up. Add its address in Settings, General, MeTube.")
         }
@@ -58,7 +58,7 @@ enum MeTube {
     static func version() async throws -> String { try await request("version")["version"] as? String ?? "unknown" }
 
     /// Every download the server lists, with whether it has finished (it is in the done list).
-    private static func history() async throws -> [(row: [String: Any], done: Bool)] {
+    static func history() async throws -> [(row: [String: Any], done: Bool)] {
         let h = try await request("history")
         return ["queue", "pending", "done"].flatMap { k in (h[k] as? [[String: Any]] ?? []).map { ($0, k == "done") } }
     }
@@ -293,13 +293,19 @@ enum MeTubeTools {
             on the media layer now (once, holding its last frame); add puts it at the end of playlist (default the \
             current service) as a slide; remove takes it out of the tab and moves its file to the Trash (the operator \
             is asked). status says whether MeTube is set up (the operator sets its address in Settings, General, \
-            MeTube). Only for videos the church has the right to use.
+            MeTube). With audio_only, download takes the sound only (m4a) of a video, or of every video in a YouTube \
+            playlist link, into a music playlist in Show's Audio tab named after the YouTube playlist (shuffled, \
+            looping, 3 second crossfade; files in Media/Music/<playlist title>), or "YouTube Audio" for a single \
+            video, as the YouTube tab's Audio only tick box does. Downloading the same playlist again adds only new \
+            videos; tracks that fail are listed without stopping the rest; anything still downloading after nine \
+            minutes is picked up by asking again. Only for videos the church has the right to use.
             """,
         "input_schema": ["type": "object", "properties": [
             "action": ["type": "string", "enum": ["download", "list", "play", "add", "remove", "status"]],
             "url": ["type": "string", "description": "The video's link, for download"],
             "video": ["type": "string", "description": "For play, add and remove: its number in list, title, YouTube id or link"],
             "playlist": ["type": "string", "description": "Name or id of a playlist to add the video to the end of"],
+            "audio_only": ["type": "boolean", "description": "For download: the sound only, into a music playlist (a YouTube playlist link brings all its videos)"],
         ], "required": ["action"]],
     ]]
 
@@ -339,6 +345,17 @@ enum MeTubeTools {
         guard action == "download" else {
             guard MeTube.base != nil else { return Outcome(text: "MeTube isn't set up. The operator adds its address in Settings, General, MeTube.") }
             return Outcome(text: "MeTube is set up, version \(try await MeTube.version()).")
+        }
+        if input["audio_only"] as? Bool == true {
+            if input["playlist"] != nil {
+                throw AssistantTools.ToolError(message: "playlist is for videos. Audio goes into a music playlist named after the YouTube playlist (or YouTube Audio); leave playlist out.")
+            }
+            let out = try await MeTube.fetchAudio(input["url"] as? String ?? "")
+            if out.added.isEmpty && out.already == 0 && out.stillDownloading == 0 && !out.problems.isEmpty {
+                throw AssistantTools.ToolError(message: out.summary)
+            }
+            return Outcome(text: out.summary + (out.playlistID == nil ? "" : " It's in Show's Audio tab, music playlist \(out.playlistName)."),
+                           summary: "MeTube audio: \(out.playlistName)")
         }
         // Checked first, so a wrong playlist name doesn't cost a download.
         let playlist = try (input["playlist"] as? String).map { try AssistantTools.playlist($0) }

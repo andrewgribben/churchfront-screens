@@ -1627,6 +1627,10 @@ struct AudioPlaylist: Codable, Hashable, Identifiable {
     var shuffle = false
     var loop = true
     var crossfade: Double = 3            // seconds between tracks
+    /// For music brought in from YouTube through MeTube: the YouTube playlist's id (its list= in a link), and each
+    /// downloaded video's YouTube id with the path of its track, so downloading the playlist again adds only new videos.
+    var youtubeList: String? = nil
+    var youtubeTracks: [String: String] = [:]
 
     init(id: UUID = UUID(), name: String, tracks: [MediaRef] = []) { self.id = id; self.name = name; self.tracks = tracks }
     init(from decoder: Decoder) throws {
@@ -1637,6 +1641,17 @@ struct AudioPlaylist: Codable, Hashable, Identifiable {
         shuffle = (try? c.decode(Bool.self, forKey: .shuffle)) ?? false
         loop = (try? c.decode(Bool.self, forKey: .loop)) ?? true
         crossfade = (try? c.decode(Double.self, forKey: .crossfade)) ?? 3
+        youtubeList = try? c.decode(String.self, forKey: .youtubeList)
+        youtubeTracks = (try? c.decode([String: String].self, forKey: .youtubeTracks)) ?? [:]
+    }
+    private enum CodingKeys: String, CodingKey { case id, name, tracks, shuffle, loop, crossfade, youtubeList, youtubeTracks }
+    // Written only when set, so a playlist that didn't come from YouTube saves as it always has.
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id); try c.encode(name, forKey: .name); try c.encode(tracks, forKey: .tracks)
+        try c.encode(shuffle, forKey: .shuffle); try c.encode(loop, forKey: .loop); try c.encode(crossfade, forKey: .crossfade)
+        try c.encodeIfPresent(youtubeList, forKey: .youtubeList)
+        if !youtubeTracks.isEmpty { try c.encode(youtubeTracks, forKey: .youtubeTracks) }
     }
 }
 
