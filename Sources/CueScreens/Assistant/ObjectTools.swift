@@ -526,6 +526,8 @@ enum ObjectTools {
             n.cameraSettings = s.cameraSettings
             let kept = removingCamera.map { id in s.cameras.filter { $0.id != id } } ?? s.cameras
             n.cameras = CameraTools.keepOperatorCameras(n.cameras, was: kept)
+            // The cameras' presets change only through camera_preset, which talks to the camera too.
+            n.cameraPresets = s.cameraPresets
             s = n
         }
     }

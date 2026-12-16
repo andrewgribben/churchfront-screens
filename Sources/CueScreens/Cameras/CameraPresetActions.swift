@@ -1,0 +1,216 @@
+import Foundation
+import Observation
+
+/// What a person or Claude does with a camera's presets: recall, save to a number, save over, rename, set the
+/// travel time, delete. One place for the Cameras tab, the connector and (later) slide actions, so each says the
+/// same thing and keeps show.json and the camera in step.
+///
+/// The slots are the camera's own, shared with the joystick: Screens writes into a slot the camera already lists only
+/// when asked to save over it (a person agreed), reads the camera's list back after every save and delete, and keeps
+/// its name, picture and travel time for each slot in show.json. Recall moves the camera even when it is on air (the
+/// church's decision); asking first is the caller's (the tab's buttons are a person's own choice, and Claude asks in
+/// Show).
+@MainActor
+@Observable
+final class CameraPresetActions {
+    static let shared = CameraPresetActions()
+
+    /// What is happening on a camera now ("Saving preset 2…"), for the tab. Nil when nothing is.
+    private(set) var busy: [UUID: String] = [:]
+    /// The last thing that happened on each camera, for the tab: what was done, or why it wasn't.
+    private(set) var note: [UUID: Note] = [:]
+
+    struct Note: Equatable {
+        var text: String
+        var problem: Bool
+        var at = Date()
+    }
+
+    /// How a still for a preset's picture is taken (tests give their own). A picture that can't be taken never stops
+    /// a save: the preset is kept without one.
+    @ObservationIgnored var takeStill: (Camera) async -> Result<Data, CameraProblem> = { await CameraStill.takeJPEG($0, width: 320) }
+
+    private init() {}
+
+    // MARK: Reading
+
+    /// The camera's presets as last read (slot and the camera's own name for it), or nil while Screens doesn't know
+    /// them (not connected yet, or not answering).
+    func onCamera(_ id: UUID) -> [PresetSlot: String]? {
+        guard let s = CameraLinks.shared.status[id], s.online else { return nil }
+        return s.presets
+    }
+
+    func rows(_ id: UUID) -> [CameraPresetRow] {
+        Store.shared.show.cameraPresetRows(id, onCamera: onCamera(id))
+    }
+
+    /// The slot offered for a new preset: the joystick's 0 to 9 first, then the next free one. Nil while the camera's
+    /// list isn't known, or when every slot is in use.
+    func suggestedSlot(_ id: UUID) -> PresetSlot? {
+        guard let on = onCamera(id) else { return nil }
+        return CameraPresetSlots.suggested(used: Set(on.keys))
+    }
+
+    /// Reads the camera's presets again.
+    func refresh(_ id: UUID) async {
+        guard let link = CameraLinks.shared.link(for: id) else { return }
+        _ = await withCheckedContinuation { (k: CheckedContinuation<Result<[PresetSlot: String], CameraProblem>, Never>) in
+            link.readPresets { k.resume(returning: $0) }
+        }
+    }
+
+    // MARK: Doing
+
+    typealias Outcome = Result<String, CameraProblem>
+
+    /// A camera that can take a preset request now, or why not.
+    private func ready(_ id: UUID) -> Result<(Camera, PTZLink), CameraProblem> {
+        let show = Store.shared.show
+        guard show.cameraSettings.enabled else { return .failure(CameraProblem("Camera control is off. The operator turns it on in Settings, Video inputs.")) }
+        guard let c = show.camera(id) else { return .failure(CameraProblem("That camera isn't in this library.")) }
+        guard c.hasAddress else { return .failure(CameraProblem("\(c.name) has no address yet. Add it in Settings, Video inputs.")) }
+        guard let link = CameraLinks.shared.link(for: id), link.isOnline else {
+            let why = CameraLinks.shared.status[id]?.problem.map { " (\($0))" } ?? ""
+            return .failure(CameraProblem("\(c.name) isn't answering\(why), so nothing was sent to it."))
+        }
+        return .success((c, link))
+    }
+
+    private func finish(_ id: UUID, _ r: Outcome) -> Outcome {
+        busy[id] = nil
+        switch r {
+        case .success(let t): note[id] = Note(text: t, problem: false)
+        case .failure(let p): note[id] = Note(text: p.description, problem: true)
+        }
+        return r
+    }
+
+    /// Sends the camera to preset `slot`. Done once the camera has taken the request, not when it gets there (these
+    /// cameras can't say).
+    @discardableResult
+    func recall(_ id: UUID, slot: PresetSlot) async -> Outcome {
+        let c: Camera, link: PTZLink
+        switch ready(id) { case .failure(let p): return finish(id, .failure(p)); case .success(let v): (c, link) = v }
+        let row = rows(id).first { $0.slot == slot }
+        guard row?.onCamera == true else { return finish(id, .failure(CameraProblem("\(c.name) has no preset \(slot), so it wasn't moved."))) }
+        busy[id] = "Going to \(row?.name ?? "preset \(slot)")…"
+        let problem = await withCheckedContinuation { (k: CheckedContinuation<CameraProblem?, Never>) in
+            link.recall(slot) { k.resume(returning: $0) }
+        }
+        if let problem { return finish(id, .failure(problem)) }
+        return finish(id, .success("\(c.name) is going to \(Self.label(row, slot))."))
+    }
+
+    /// Saves where the camera points now as preset `slot`. A slot the camera already lists is written over only with
+    /// `replacing` (a person agreed: the old position can't be brought back). The camera's list is read back, and the
+    /// save counts only when the camera lists it; then a picture is taken and the name kept. An empty `name` keeps
+    /// the slot's name, if it had one.
+    @discardableResult
+    func save(_ id: UUID, slot: PresetSlot, name: String, replacing: Bool) async -> Outcome {
+        let c: Camera, link: PTZLink
+        switch ready(id) { case .failure(let p): return finish(id, .failure(p)); case .success(let v): (c, link) = v }
+        guard CameraPresetSlots.all.contains(slot) else {
+            return finish(id, .failure(CameraProblem("The cameras keep presets 0 to \(ONVIFLink.maxSlot) only; there is no preset \(slot).")))
+        }
+        guard let on = onCamera(id) else { return finish(id, .failure(CameraProblem("\(c.name)'s presets haven't been read yet. Try again in a moment."))) }
+        let inUse = on[slot] != nil
+        if inUse && !replacing {
+            return finish(id, .failure(CameraProblem("Preset \(slot) is already on \(c.name), so it wasn't written over. Save over it instead (it asks first), or pick a free number.")))
+        }
+        let clean = CameraPreset.cleanName(name)
+        let kept = Store.shared.show.cameraPreset(id, slot: slot)
+        let finalName = clean.isEmpty ? (kept?.name ?? "") : clean
+        busy[id] = inUse ? "Saving over preset \(slot)…" : "Saving preset \(slot)…"
+        // The picture is taken while the camera is still where it is being saved.
+        async let still = takeStill(c)
+        let saved = await withCheckedContinuation { (k: CheckedContinuation<Result<PresetSlot, CameraProblem>, Never>) in
+            link.savePreset(slot, name: finalName.isEmpty ? String(slot) : finalName, replacing: inUse) { k.resume(returning: $0) }
+        }
+        let picture = await still
+        if case .failure(let p) = saved { return finish(id, .failure(p)) }
+        var path: String?
+        if case .success(let jpeg) = picture { path = CameraPresetPictures.write(jpeg, camera: id, slot: slot) }
+        let old = kept?.picture
+        Store.shared.editShow { s in
+            s.editCameraPreset(id, slot: slot) { p in
+                p.name = finalName
+                p.savedAt = Date()
+                if let path { p.picture = path } else if inUse { p.picture = nil }
+            }
+        }
+        if path != nil || inUse, old != path { CameraPresetPictures.remove(old) }
+        var text = "\(c.name)'s position is saved as preset \(slot)" + (finalName.isEmpty ? "" : " (\(finalName))")
+            + (inUse ? ", over the one that was there." : ".")
+        if case .failure(let p) = picture { text += " No picture was kept: \(p.description)" }
+        return finish(id, .success(text))
+    }
+
+    /// Renames a preset in Screens. The camera keeps its own name for the slot (renaming on the camera would mean
+    /// saving its current position over the preset).
+    @discardableResult
+    func rename(_ id: UUID, slot: PresetSlot, to name: String) -> Outcome {
+        let show = Store.shared.show
+        guard let c = show.camera(id) else { return finish(id, .failure(CameraProblem("That camera isn't in this library."))) }
+        guard rows(id).contains(where: { $0.slot == slot }) else {
+            return finish(id, .failure(CameraProblem("\(c.name) has no preset \(slot) to rename.")))
+        }
+        let clean = CameraPreset.cleanName(name)
+        Store.shared.editShow { s in s.editCameraPreset(id, slot: slot) { $0.name = clean } }
+        return finish(id, .success(clean.isEmpty ? "Preset \(slot) on \(c.name) has no name now." : "Preset \(slot) on \(c.name) is called \(clean)."))
+    }
+
+    /// How long a recall of this preset is given before switching, in seconds; nil for the camera's own time.
+    @discardableResult
+    func setTravel(_ id: UUID, slot: PresetSlot, seconds: Double?) -> Outcome {
+        let show = Store.shared.show
+        guard let c = show.camera(id) else { return finish(id, .failure(CameraProblem("That camera isn't in this library."))) }
+        guard rows(id).contains(where: { $0.slot == slot }) else {
+            return finish(id, .failure(CameraProblem("\(c.name) has no preset \(slot).")))
+        }
+        Store.shared.editShow { s in s.editCameraPreset(id, slot: slot) { $0.travelSeconds = seconds } }
+        let t = Store.shared.show.cameraPreset(id, slot: slot)?.travelSeconds ?? c.travelSeconds
+        return finish(id, .success("Preset \(slot) on \(c.name) is given \(Self.seconds(t)) to get there."))
+    }
+
+    /// Removes preset `slot` from the camera (the joystick's button for it then does nothing) and Screens' notes on
+    /// it, after reading the camera's list back to check it went. A slot the camera no longer lists only loses
+    /// Screens' notes.
+    @discardableResult
+    func delete(_ id: UUID, slot: PresetSlot) async -> Outcome {
+        let show = Store.shared.show
+        guard let c = show.camera(id) else { return finish(id, .failure(CameraProblem("That camera isn't in this library."))) }
+        let row = rows(id).first { $0.slot == slot }
+        guard let row else { return finish(id, .failure(CameraProblem("\(c.name) has no preset \(slot)."))) }
+        if row.onCamera != false {
+            let link: PTZLink
+            switch ready(id) { case .failure(let p): return finish(id, .failure(p)); case .success(let v): link = v.1 }
+            busy[id] = "Deleting preset \(slot)…"
+            let problem = await withCheckedContinuation { (k: CheckedContinuation<CameraProblem?, Never>) in
+                link.deletePreset(slot) { k.resume(returning: $0) }
+            }
+            if let problem { return finish(id, .failure(problem)) }
+        }
+        let old = row.preset?.picture
+        Store.shared.editShow { s in s.cameraPresets.removeAll { $0.cameraID == id && $0.slot == slot } }
+        CameraPresetPictures.remove(old)
+        return finish(id, .success("Preset \(slot) (\(row.name)) is deleted from \(c.name)."))
+    }
+
+    // MARK: Words
+
+    static func label(_ row: CameraPresetRow?, _ slot: PresetSlot) -> String {
+        guard let row, row.hasOwnName else { return "preset \(slot)" }
+        return "preset \(slot) (\(row.name))"
+    }
+
+    static func seconds(_ t: Double) -> String {
+        t == t.rounded() ? "\(Int(t)) s" : String(format: "%.1f s", t)
+    }
+
+    /// For tests: forgets what happened and puts the picture taker back.
+    func resetForTests() {
+        busy = [:]; note = [:]
+        takeStill = { await CameraStill.takeJPEG($0, width: 320) }
+    }
+}

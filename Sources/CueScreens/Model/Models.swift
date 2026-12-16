@@ -1699,6 +1699,7 @@ struct ShowConfig: Codable {
     var videoInputLooks = true
     var cameras: [Camera] = []                    // PTZ cameras Screens moves (Settings, Video inputs); their logins are in the Keychain
     var cameraSettings = CameraSettings()         // camera control on or off (operator only)
+    var cameraPresets: [CameraPreset] = []        // names, pictures and travel times of the cameras' own preset slots
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -1751,6 +1752,7 @@ struct ShowConfig: Codable {
         videoInputLooks = true
         cameras = c.decodeLossy([Camera].self, forKey: .cameras) ?? []
         cameraSettings = (try? c.decode(CameraSettings.self, forKey: .cameraSettings)) ?? CameraSettings()
+        cameraPresets = c.decodeLossy([CameraPreset].self, forKey: .cameraPresets) ?? []
         settleMessageStyles()
         settleCameras()
     }
