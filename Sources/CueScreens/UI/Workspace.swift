@@ -187,6 +187,9 @@ struct Toolbar: View {
                 .layoutPriority(-1)
             Spacer(minLength: 16)
             HStack(spacing: 12) {
+                // Edit's prompt for Claude; in Show it keeps its place hidden.
+                AskClaudeButton()
+                Hairline(vertical: true).frame(height: 16).opacity(ui.mode == .program ? 1 : 0)
                 paneButtons
                 Hairline(vertical: true).frame(height: 16)
                 // Whether Companion or a Stream Deck is there, and what it last sent.

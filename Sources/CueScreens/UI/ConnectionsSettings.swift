@@ -1,15 +1,17 @@
 import SwiftUI
 import AppKit
 
-/// Settings, Connections. Claude works in CueScreens from the Claude app through the
-/// connector (there is no chat inside CueScreens any more). Two optional keys: OpenAI for
-/// generated graphics, and Claude for making slides from a song's audio.
+/// Settings, Connections. Claude works in CueScreens from the Claude app through the connector, and from Edit's
+/// Ask Claude panel with the church's Claude API key. Two optional keys: OpenAI for generated graphics, and Claude
+/// for Ask Claude and for making slides from a song's audio.
 struct ConnectionsSettings: View {
     @State private var connectorNote: String?
     @State private var claudeKey = Keychain.get(Keychain.anthropic) != nil
     @State private var advanced = false
     @State private var model = AssistantPrefs.claudeModel
     @State private var saved = false
+    @State private var askModel = AssistantPrefs.askModel
+    @State private var askSaved = false
 
     var body: some View {
         Form {
@@ -42,9 +44,25 @@ struct ConnectionsSettings: View {
                 } else {
                     ClaudeKeyCard { claudeKey = true }
                 }
-                Text("Optional. When Churchfront Tracks plays a song \(AppIdentity.name) doesn't have, \(AppIdentity.name) can write its slides from the song's audio. That uses a Claude API key, billed to the church's Anthropic account.")
+                Text("Optional. Ask Claude (Command K in Edit) uses it to make changes you type. When Churchfront Tracks plays a song \(AppIdentity.name) doesn't have, \(AppIdentity.name) can also write its slides from the song's audio. Both are billed to the church's Anthropic account.")
                     .font(.caption).foregroundStyle(.secondary)
-            } header: { Text("Slides from audio") }
+            } header: { Text("Ask Claude and slides from audio") }
+
+            Section {
+                LabeledContent("Model") {
+                    HStack {
+                        TextField("", text: $askModel, prompt: Text(AssistantPrefs.askModelDefault)).frame(width: 200)
+                        Button("Save") {
+                            AssistantPrefs.askModel = askModel.trimmingCharacters(in: .whitespaces)
+                            askModel = AssistantPrefs.askModel
+                            askSaved = true
+                        }
+                        if askSaved { Text("Saved").foregroundStyle(.secondary) }
+                    }
+                }
+                Text("Ask Claude works only in this library, with the same tools as the connector, and looks things up on the web when a request needs it. Deleting, going live, streaming and sending to other devices ask you first; going live asks twice.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } header: { Text("Ask Claude") }
 
             Section {
                 DisclosureGroup("Advanced: Claude model", isExpanded: $advanced) {

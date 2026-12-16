@@ -21,7 +21,7 @@ struct ClaudeClient {
             switch self {
             case .http(let code, let body):
                 switch code {
-                case 401: return "Claude did not accept the API key. Check it in Settings, Assistant."
+                case 401: return "Claude did not accept the API key. Check it in Settings, Connections."
                 case 429: return "Claude is rate limited right now. Try again in a moment."
                 case 529, 503: return "Claude is overloaded right now. Try again in a moment."
                 default: return "Claude returned \(code): \(body.prefix(300))"
@@ -80,7 +80,8 @@ struct ClaudeClient {
             case "content_block_start":
                 if let i = obj["index"] as? Int, let b = obj["content_block"] as? [String: Any] {
                     blocks[i] = b
-                    if b["type"] as? String == "tool_use" { partialJSON[i] = "" }
+                    // A server tool's input (web search, web fetch) streams the same way and goes back as it came.
+                    if ["tool_use", "server_tool_use"].contains(b["type"] as? String ?? "") { partialJSON[i] = "" }
                 }
             case "content_block_delta":
                 guard let i = obj["index"] as? Int, let d = obj["delta"] as? [String: Any] else { break }

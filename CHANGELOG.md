@@ -5,6 +5,20 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 
 ## Unreleased
 
+### Added
+- Ask Claude, in Edit: a button in the top bar (Command K, and Ask Claude... in the File menu) opens a panel to type a
+  request ("add a slide with the Christmas Day details", "make the countdown background Christmas-Scene1"). Claude
+  works it with the church's Claude API key (the one Slides from audio uses), shows each step, then says what it
+  changed, with Open beside each change, Undo all, and a follow-up field that keeps the conversation until Done.
+  Each request is one undo step. Its model is its own setting in Settings, Connections, Claude Sonnet 5.5 by
+  default; the app's other uses of Claude are unchanged. Edit only: in Show the button keeps its place hidden.
+- Ask Claude's scope is enforced in code: Claude is offered only the connector's own tools, without the ones that
+  read files outside the library (read_document, import_library, import_propresenter, attach_chord_chart, and the
+  bible tool's ProPresenter import), plus Anthropic's web search and web fetch for outside information. Every call
+  is checked again before it runs (a batch call by call), and a file path outside the library and its media bin is
+  turned down. Calls run through the same entry point and confirm gate as the connector, so deleting, going live,
+  streaming and new sends to other devices ask first, in the panel. Going live or starting the stream asks twice:
+  Allow, then Go live now, which can be pressed a moment after it appears; Esc or Cancel keeps it off air.
 ### Connector
 - The connector reaches the YouTube tab's videos as the tab's menu does: metube list numbers them, and play (on the
   media layer now), add (to the end of a service, as a slide) and remove (out of the tab, its file to the Trash, after

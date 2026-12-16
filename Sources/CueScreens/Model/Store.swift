@@ -468,6 +468,27 @@ final class Store {
         logChange(ChangeEntry(who: .ai, name: name, before: old))
     }
 
+    /// How many of Claude's undo steps there are now, to mark where an Ask Claude request started.
+    var connectorUndoCount: Int { connectorUndo.count }
+
+    /// Folds Claude's undo steps added since `start` (a `connectorUndoCount`) into one, named `name`, that puts the
+    /// library back as it was before the first of them: one Ask Claude request is one undo step, however many tool
+    /// calls it took.
+    func mergeConnectorUndo(since start: Int, name: String) {
+        let from = max(0, min(start, connectorUndo.count))
+        guard connectorUndo.count - from > 0 else { return }
+        let first = connectorUndo[from]
+        connectorUndo.removeSubrange(from...)
+        connectorUndo.append((first.snapshot, name, Date()))
+    }
+
+    /// Undo all for an Ask Claude request: the library as it was before the request, and the request's one undo
+    /// step (at `index`, from mergeConnectorUndo) dropped, if Undo hasn't taken it already.
+    func revertConnectorRequest(to old: Snapshot, undoAt index: Int, name: String) {
+        restore(old)
+        if connectorUndo.indices.contains(index), connectorUndo[index].name == name { connectorUndo.remove(at: index) }
+    }
+
     /// The name of what Undo would take back now.
     var nextUndoName: String? {
         if let c = connectorUndo.last, c.at >= lastOperatorStepAt || !undoManager.canUndo { return c.name }
