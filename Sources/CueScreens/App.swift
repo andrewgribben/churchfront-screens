@@ -109,6 +109,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             BugfixSelfTest.runIfAsked()
             BugfixSelfTest.recordingRunIfAsked()
             BugfixSelfTest.removedLiveRunIfAsked()
+            BugfixSelfTest.cameraPicturesRunIfAsked()
+            BugfixSelfTest.cameraProbeRunIfAsked()
             BugfixSelfTest.bibleRunIfAsked()
             BugfixSelfTest.camerasRunIfAsked()
             BugfixSelfTest.cameraProbeRunIfAsked()
