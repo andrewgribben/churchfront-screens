@@ -6,6 +6,28 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- Cameras: a camera action on slides and macros. One action sends a PTZ camera to one of its presets and, if asked,
+  waits while it gets there and switches to it: "Camera 1 to Piano, then switch after 1 s". The wait is the preset's
+  travel time (else the camera's, 1 s to start with) unless the action sets its own. It moves the camera even when it
+  is on air (the church's decision). The latest action wins: a newer action on the same camera, or any newer action
+  that switches, takes the place of a switch still waiting; Clear all and Clear to logo cancel a waiting switch and
+  leave the camera going where it was sent. The switch runs the camera's switch macro (a camera action inside that
+  macro, or inside any macro it runs, only moves its camera, so it can't set itself off again), else puts its video
+  input on the video input layer; from a remote only the switch macro switches (a remote can't put a capture input on
+  screen, as with `camera <name>`), and the camera still moves.
+  A preset the camera doesn't have, a removed camera or camera control turned off does nothing and says so in the
+  activity log; Edit shows the action in amber with why. Edit: the slide editor's and macro editor's Add action has a
+  Cameras group (each camera, then each preset, to go to and switch, or only to move; Stop), and the action's editor
+  has the camera, the preset with its picture, Switch to it or Only move it, and Switch after (mockup 03). Its chip
+  on slide thumbnails has its own colour (Cameras, set like the other kinds with actionColors). Command words for
+  slides, macros, the live tool and every remote route (TCP, UDP, OSC, HTTP, RossTalk): `preset <name|number> on
+  <camera> [then switch [after <seconds>]]` and `ptz stop [<camera>]`; none starts with `camera`, which still puts a
+  source on the video input layer. Help, Remote Commands lists them. Moving a camera the operator set up is allowed
+  from a remote, switch included. Connector: slide_actions, create_macro and live take the words, and say why when a
+  camera or preset isn't known (with the camera's presets); slide_actions keeps one camera action per camera on a
+  slide (a new one for the same camera replaces the old) and leaves lighting cues and other actions as they were;
+  live asks the operator first in Show, for a camera move or a macro that makes one (in Edit Claude may move a camera without asking); get_now shows a switch
+  still waiting. Debug builds add the CAMERACUES suite (also in BUGFIX), against the pretend camera.
 - Cameras: presets shared with the joystick. A camera's presets are its own numbered slots (0 to 127), the same ones
   the KB200 joystick saves and recalls: preset 2 in Screens is joystick button 2, so the dialpad's 0 to 9 are the main
   positions. Screens lists each camera's presets by number and name (read from the camera, again every half minute

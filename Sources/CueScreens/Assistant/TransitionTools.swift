@@ -75,7 +75,12 @@ enum TransitionTools {
                 show a prop or message, change look, play music, clear a layer, send a stage message, \
                 and anything else the live tool understands. add takes commands in the live tool's words \
                 ("timer start Countdown", "macro Walk In", "clear media"); remove takes 1 based positions, \
-                or "all". The operator does the same in the slide editor (Actions, Add action), or drops a macro \
+                or "all". A PTZ camera to a preset: "preset Piano on Camera 1" (only moves it) or "preset Piano on \
+                Camera 1 then switch" (moves it, waits the preset's travel time, then switches to it with the camera's \
+                switch macro); "then switch after 2" waits 2 seconds instead; a preset is named by its name or number \
+                (get_cameras lists them). It moves the camera even when it is on air. A slide keeps one camera action \
+                per camera: a new one for the same camera replaces the old; lighting cues and other actions stay. \
+                For a section (the chorus), put it on the section's first slide. The operator does the same in the slide editor (Actions, Add action), or drops a macro \
                 from Edit, Slides' Macros drawer onto a slide; Show's macro buttons only run macros.
                 """,
                  ["presentation": str, "slide": slide,
@@ -275,12 +280,29 @@ enum TransitionTools {
             let t = c.trimmingCharacters(in: .whitespaces)
             if t.lowercased().hasPrefix("wait "), let w = Double(t.dropFirst(5).trimmingCharacters(in: .whitespaces)) { s.actions.append(.wait(w)); continue }
             let a = CommandParser.parse(t)
-            if a.isEmpty { unknown.append(t) } else { for x in a where !s.actions.contains(x) { s.actions.append(x) } }
+            if a.isEmpty { unknown.append(t); continue }
+            for x in a where !s.actions.contains(x) {
+                // One camera action per camera on a slide: a new one for the same camera takes the old one's place
+                // (the two would fight over the camera). Every other action, lighting cues included, stays as it was.
+                if case .cameraPreset(let cam, _, _, _) = x, let at = s.actions.firstIndex(where: {
+                    if case .cameraPreset(let other, _, _, _) = $0 { return other == cam }; return false
+                }) {
+                    s.actions[at] = x
+                } else {
+                    s.actions.append(x)
+                }
+            }
         }
         p.groups[gi].slides[si] = s
         Store.shared.update(p)
         var text = "Slide \(input["slide"] ?? "") of \(p.name) " + (s.actions.isEmpty ? "fires nothing." : "fires: " + s.actions.map(\.named).joined(separator: ", ") + ".")
-        if !unknown.isEmpty { text += " Not understood: " + unknown.joined(separator: ", ") + "." }
+        if !unknown.isEmpty {
+            text += " Not understood: " + unknown.joined(separator: ", ") + "."
+            let why = unknown.compactMap(CameraCueWords.why).joined(separator: " ")
+            if !why.isEmpty { text += " " + why }
+        }
+        let problems = s.actions.compactMap(\.cameraProblem)
+        if !problems.isEmpty { text += " Warning: " + problems.joined(separator: " ") }
         return Outcome(text: text, isError: !unknown.isEmpty && (input["add"] as? [String])?.count == unknown.count, summary: "Set slide actions")
     }
 

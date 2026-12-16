@@ -258,6 +258,7 @@ final class Live {
             if let hit { trigger(Cue(presentationID: p.id, index: hit.index, playlistID: cue.playlistID, itemIndex: cue.itemIndex)) }
         case .clearAll:
             runGeneration += 1                  // macros and slide actions already running stop
+            CameraCues.shared.cancelSwitches("Clear all")   // a camera action's waiting switch too; the camera keeps moving
             mediaTransitionNow = clearFade
             // Never the video input layer: a camera stays up through Clear All, as ProPresenter operators set theirs.
             // Its own clear (clear input) takes it down.
@@ -276,6 +277,7 @@ final class Live {
             }
         case .clearToLogo:
             runGeneration += 1
+            CameraCues.shared.cancelSwitches("Clear to logo")
             mediaTransitionNow = clearFade
             clearSlide(); clearAnnouncement(); stopMedia(); props = []; message = nil; clearStageFromMessage()
             // The logo is on the media layer, over the video input: the camera keeps running under the logo
@@ -366,15 +368,33 @@ final class Live {
                 b.endStream()
                 log("Stream ended (\(source))")
             }
+        case .cameraPreset(let camera, let preset, let thenSwitch, let after):
+            CameraCues.shared.run(camera: camera, preset: preset, thenSwitch: thenSwitch, after: after, source: source)
+        case .cameraStop(let camera):
+            CameraCues.shared.stop(camera, source: source)
         case .sendMIDI, .sendTCP, .sendUDP, .sendOSC, .sendRossTalk, .http:
             Outbound.shared.send(action)
         }
     }
 
+    /// A camera action's switch: the camera's switch macro, run as a macro button runs it, except that every camera
+    /// action in it, and in any macro it runs (however deep), only moves its camera. A switch macro that reached a
+    /// "then switch", itself or through another macro, would otherwise switch, and run itself again, without end.
+    func runSwitchMacro(_ id: UUID) { runMacro(id, cameraMovesOnly: true) }
+
+    /// A macro's steps, as its button runs them. With `cameraMovesOnly`, its camera actions (and those of the macros
+    /// it runs) don't switch.
+    private func runMacro(_ id: UUID, cameraMovesOnly: Bool) {
+        guard let m = store.show.macros.first(where: { $0.id == id }) else { return }
+        lastMacroID = id
+        if m.moment { momentID = id }
+        run(m.actions, cameraMovesOnly: cameraMovesOnly)
+    }
+
     /// Runs actions in order; `.wait` pauses the rest. Clear all and Clear to
     /// logo stop every run already going (a macro still waiting would otherwise
     /// put things back up after the operator cleared the screens).
-    func run(_ actions: [Action], countdownTake: UUID? = nil) {
+    func run(_ actions: [Action], countdownTake: UUID? = nil, cameraMovesOnly: Bool = false) {
         var gen = runGeneration
         Task { @MainActor in
             // Let a countdown's entry actions begin before it can see an expired run from an earlier take.
@@ -383,6 +403,11 @@ final class Live {
                 guard gen == self.runGeneration else { return }
                 if case .wait(let s) = a {
                     try? await Task.sleep(nanoseconds: UInt64(max(0, s) * 1_000_000_000))
+                } else if cameraMovesOnly, case .macro(let id) = a {
+                    log("macro: \(a.title)")
+                    runMacro(id, cameraMovesOnly: true)
+                } else if cameraMovesOnly, case .cameraPreset(let c, let p, true, let after) = a {
+                    perform(.cameraPreset(camera: c, preset: p, thenSwitch: false, after: after), source: "macro")
                 } else {
                     perform(a, source: "macro")
                     // A run that clears goes on with the rest of its own actions.

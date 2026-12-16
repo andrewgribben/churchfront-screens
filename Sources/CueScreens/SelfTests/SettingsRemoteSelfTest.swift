@@ -159,6 +159,9 @@ extension BugfixSelfTest {
         let timer = named(\.timers, S.timer, { TimerDef(name: S.timer, kind: .countdown, duration: 300) }, \.name)
         let layout = named(\.stageLayouts, S.stageLayout, { StageLayout(name: S.stageLayout) }, \.name)
         let stage = named(\.screens, S.stageScreen, { ScreenConfig(name: S.stageScreen, role: .stage) }, \.name)
+        // The camera examples need a camera by that name (no address: nothing is sent to one).
+        let hadCameras = store.show.cameras
+        if store.show.camera(named: S.camera) == nil { store.editShow { $0.cameras.append(Camera(name: S.camera)) } }
         let playlist = Playlist(name: S.playlist, items: [PlaylistItem(kind: .presentation(song.id))])
         store.editShow { $0.playlists.append(playlist) }
         live.focusPresentationID = song.id
@@ -172,6 +175,7 @@ extension BugfixSelfTest {
         await settled()
         UserDefaults.standard.set(folds, forKey: DesignSection.foldedKey)
         check("remote.reference.everyExampleParses", unknown.isEmpty)
+        store.editShow { $0.cameras = hadCameras }
         if !unknown.isEmpty { Live.shared.log("Remote reference examples not understood: " + unknown.joined(separator: ", ")) }
         check("remote.reference.covered", RemoteCommands.text.flatMap(\.entries).count >= 35 && RemoteCommands.presentationAPI.count >= 20)
         // The button words and the older words do the same thing.

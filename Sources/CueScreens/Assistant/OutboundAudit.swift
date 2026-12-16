@@ -45,6 +45,8 @@ extension Action {
         // Going live sends the screen to the stream's destinations: Claude adding one needs the operator's yes.
         case .stream(let on): return on == false ? nil : "the live stream"
         case .record: return nil
+        // A PTZ camera the operator added in Settings, Video inputs, at the address they typed: not a new place.
+        case .cameraPreset, .cameraStop: return nil
         case .next, .previous, .nextItem, .previousItem, .triggerSlide, .triggerPlaylistItem, .triggerGroup,
              .clearAll, .clear, .clearToLogo, .setLook, .setStageLayout, .macro, .toggleProp, .showMessage,
              .hideMessage, .stageMessage, .hideStageMessage, .startTimer, .stopTimer, .resetTimer, .playMedia,

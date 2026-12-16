@@ -149,6 +149,7 @@ struct CommandChip: View {
 
     /// The chip's colour for an action: its kind's, from the show (set_object setting actionColors) or the default.
     @MainActor static func tint(for a: Action) -> Color {
+        if a.cameraProblem != nil { return Signal.warning }     // a camera action that would do nothing
         let k = a.category
         return (Store.shared.show.actionColors[k.rawValue] ?? k.defaultColor).color
     }
@@ -179,6 +180,8 @@ struct CommandChip: View {
         case .showMode: "rectangle.compress.vertical"
         case .record: "record.circle"
         case .stream: "dot.radiowaves.left.and.right"
+        case .cameraPreset: "web.camera"
+        case .cameraStop: "stop.circle"
         case .sendMIDI: "pianokeys"
         case .sendTCP, .sendUDP, .sendOSC, .sendRossTalk, .http: "network"
         }
@@ -200,6 +203,8 @@ extension Action {
         case .setStageLayout(let screen, let id):
             return "Stage " + (s.stageLayouts.first { $0.id == id }?.name ?? "layout") + (screen.flatMap { sid in s.screens.first { $0.id == sid }?.name }.map { " on \($0)" } ?? "")
         case .playAudioPlaylist(let id): return "Music " + (s.audioPlaylists.first { $0.id == id }?.name ?? "")
+        case .cameraPreset(let c, let p, let sw, let after): return CameraCues.sentence(camera: c, preset: p, thenSwitch: sw, after: after)
+        case .cameraStop(let id): return id.flatMap { s.camera($0)?.name }.map { "Stop \($0)" } ?? "Stop every camera"
         default: return title
         }
     }
@@ -322,7 +327,7 @@ struct CommandPalette: View {
 
 /// Slide actions sorted into kinds, so their chips on the thumbnails can be told apart by colour.
 enum ActionCategory: String, CaseIterable {
-    case screens, clear, media, music, timer, overlay, navigate, macro, control, broadcast
+    case screens, clear, media, music, timer, overlay, navigate, macro, control, broadcast, camera
 
     var title: String {
         switch self {
@@ -336,6 +341,7 @@ enum ActionCategory: String, CaseIterable {
         case .macro: "Macros"
         case .control: "MIDI and network"
         case .broadcast: "Record and stream"
+        case .camera: "Cameras"
         }
     }
 
@@ -351,6 +357,7 @@ enum ActionCategory: String, CaseIterable {
         case .macro: RGBA(hex: "#E6782E")!
         case .control: RGBA(hex: "#D45C9E")!
         case .broadcast: RGBA(hex: "#D93B3B")!
+        case .camera: RGBA(hex: "#5B6CF0")!
         }
     }
 }
@@ -370,6 +377,7 @@ extension Action {
         case .macro: .macro
         case .sendMIDI, .sendTCP, .sendUDP, .sendOSC, .sendRossTalk, .http: .control
         case .record, .stream: .broadcast
+        case .cameraPreset, .cameraStop: .camera
         }
     }
 }

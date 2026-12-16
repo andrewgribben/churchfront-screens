@@ -27,6 +27,7 @@ enum RemoteCommands {
         static let macro = "Walk-in", prop = "Corner Bug", look = "Service", message = "Parent Page"
         static let messageField = "Child", timer = "Service Countdown", stageLayout = "Band", stageScreen = "Stage"
         static let playlist = "Sunday", presentation = "Welcome", section = "Chorus"
+        static let camera = "Camera 1"
     }
 
     static let text: [Section] = [
@@ -69,6 +70,12 @@ enum RemoteCommands {
                   examples: ["timer start \(Sample.timer)", "timer reset \(Sample.timer)", "timers start \(Sample.timer)"]),
             Entry(command: "pause | play", does: "Pause or play the media", examples: ["pause", "play"]),
             Entry(command: "music next | music stop", does: "Skip or stop the music", examples: ["music next", "music stop"]),
+        ]),
+        Section(title: "Cameras", entries: [
+            Entry(command: "preset <name|number> on <camera> [then switch [after <seconds>]]",
+                  does: "Move a PTZ camera to a preset (even when it is on air); then switch waits its travel time and puts it on air",
+                  examples: ["preset 2 on \(Sample.camera)", "preset 2 on \(Sample.camera) then switch", "preset 2 on \(Sample.camera) then switch after 3"]),
+            Entry(command: "ptz stop [<camera>]", does: "Stop one PTZ camera moving, or every one", examples: ["ptz stop", "ptz stop \(Sample.camera)"]),
         ]),
         Section(title: "Recording and stream", entries: [
             Entry(command: "record on|off|toggle", does: "Record to disk", examples: ["record toggle", "start recording", "stop recording"]),

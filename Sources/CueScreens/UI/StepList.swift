@@ -27,6 +27,7 @@ extension Action {
         case .showMode: return "Mode"
         case .record: return "Record"
         case .stream: return "Stream"
+        case .cameraPreset, .cameraStop: return "Camera"
         case .sendMIDI: return "MIDI"
         case .sendTCP, .sendUDP, .sendOSC, .sendRossTalk, .http: return "Send"
         }
@@ -146,8 +147,12 @@ struct StepList: View {
                 .help("Drag to change the order")
             if numbered { Text("\(i + 1)").font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle).frame(width: 16, alignment: .trailing) }
             StepTag(action: a)
+            if let problem = a.cameraProblem {
+                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11)).foregroundStyle(Signal.warning)
+                    .help(problem).accessibilityLabel(problem)
+            }
             Button { editing = i } label: {
-                Text(a.sentence).font(Signal.sans(13)).foregroundStyle(Signal.ink).lineLimit(2)
+                Text(a.sentence).font(Signal.sans(13)).foregroundStyle(a.cameraProblem == nil ? Signal.ink : Signal.warning).lineLimit(2)
                     .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -212,6 +217,7 @@ struct AddStepMenu: View {
                     if !s.media.isEmpty { Menu("Every screen plays…") { ForEach(s.media) { m in Button(m.name) { add(.playMedia(m)) } } } }
                 }
             }
+            CameraStepMenu(add: add)
             if !s.stageLayouts.isEmpty { Menu("Stage") { ForEach(s.stageLayouts) { l in Button("Stage shows \(l.name)") { add(.setStageLayout(screen: nil, layout: l.id)) } } } }
             Menu("Music") {
                 ForEach(s.audioPlaylists) { p in Button("Play \(p.name)") { add(.playAudioPlaylist(p.id)) } }
