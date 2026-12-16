@@ -132,7 +132,7 @@ extension BugfixSelfTest {
         p0 = store.show.cameraPreset(cam.id, slot: 0)
         check("cameraPresets.saveOverKeepsNameNewPicture", (try? r.get()) != nil && p0?.name == "Piano" && p0?.picture != nil
               && p0?.picture.flatMap { CameraPresetPictures.url($0) } != pic0
-              && pic0.map { !FileManager.default.fileExists(atPath: $0.path) } == true)
+              && pic0.map { FileManager.default.fileExists(atPath: $0.path) } == true)   // kept for Undo until the next launch
 
         // A camera that takes a preset and then doesn't list it: the save fails and nothing is kept.
         PretendONVIFCamera.with { PretendONVIFCamera.forgetsNewPresets = true }
@@ -175,12 +175,12 @@ extension BugfixSelfTest {
         r = await actions.recall(cam.id, slot: 99)
         check("cameraPresets.recallMissing", (try? r.get()) == nil && sent("GotoPreset") == gotos + 1)
 
-        // Delete: from the camera, checked by reading back; Screens' notes and picture go too.
+        // Delete: from the camera, checked by reading back; Screens' notes go (the picture file stays for Undo).
         let pic9 = store.show.cameraPreset(cam.id, slot: 0)?.picture.flatMap { CameraPresetPictures.url($0) }
         r = await actions.delete(cam.id, slot: 0)
         check("cameraPresets.delete", (try? r.get()) != nil && !PretendONVIFCamera.presetTokens.contains("0")
               && store.show.cameraPreset(cam.id, slot: 0) == nil && actions.onCamera(cam.id)?[0] == nil
-              && pic9.map { !FileManager.default.fileExists(atPath: $0.path) } == true)
+              && pic9.map { FileManager.default.fileExists(atPath: $0.path) } == true)
 
         // A slot deleted on the joystick: its notes stay, marked, and deleting it then only forgets them.
         PretendONVIFCamera.with { PretendONVIFCamera.presets.removeAll { $0.token == "3" } }
@@ -189,6 +189,54 @@ extension BugfixSelfTest {
         let removes = sent("RemovePreset")
         r = await actions.delete(cam.id, slot: 3)
         check("cameraPresets.forgetGone", (try? r.get()) != nil && sent("RemovePreset") == removes && store.show.cameraPreset(cam.id, slot: 3) == nil)
+
+        // A new save into a slot whose preset went on the joystick starts fresh: no old name, picture or travel time.
+        actions.rename(cam.id, slot: 5, to: "Pulpit")
+        actions.setTravel(cam.id, slot: 5, seconds: 4)
+        store.editShow { s in s.editCameraPreset(cam.id, slot: 5) { $0.picture = "\(CameraPresetPictures.folder)/\(cam.id.uuidString)/5-old.jpg" } }
+        PretendONVIFCamera.with { PretendONVIFCamera.presets.removeAll { $0.token == "5" } }
+        await actions.refresh(cam.id)
+        actions.takeStill = { _ in .failure(CameraProblem("No picture.")) }
+        r = await actions.save(cam.id, slot: 5, name: "", replacing: false)
+        let fresh = store.show.cameraPreset(cam.id, slot: 5)
+        check("cameraPresets.freshSaveResets", (try? r.get()) != nil && fresh?.name == "" && fresh?.picture == nil && fresh?.travelSeconds == nil)
+        actions.takeStill = { _ in stills += 1; return .success(testJPEG(red: 40)) }
+
+        // One request at a time per camera: two saves into the same free slot (Claude and the save sheet) can't both
+        // write; the second finds it taken and says so.
+        let setBeforeRace = sent("SetPreset")
+        async let first = actions.save(cam.id, slot: 20, name: "First", replacing: false)
+        async let second = actions.save(cam.id, slot: 20, name: "Second", replacing: false)
+        let (ra, rb) = await (first, second)
+        let wins = [ra, rb].filter { (try? $0.get()) != nil }.count
+        check("cameraPresets.oneAtATime", wins == 1 && sent("SetPreset") == setBeforeRace + 1
+              && store.show.cameraPreset(cam.id, slot: 20)?.name == ((try? ra.get()) != nil ? "First" : "Second"))
+
+        // The link restarting in the middle of a save (a new login, missed heartbeats): the save still finishes, and
+        // the camera's buttons come back.
+        PretendONVIFCamera.with { PretendONVIFCamera.slow = ["SetPreset": 1.0] }
+        let midSave = Task { await actions.save(cam.id, slot: 21, name: "Mid", replacing: false) }
+        await presetWait(0.3) { false }
+        links.restart(cam.id)
+        var midDone = false
+        Task { _ = await midSave.value; midDone = true }
+        await presetWait(8) { midDone }
+        PretendONVIFCamera.with { PretendONVIFCamera.slow = [:] }
+        let midResult = await midSave.value
+        check("cameraPresets.restartMidSave", midDone && actions.busy[cam.id] == nil
+              && { if case .failure(let p) = midResult { return p.description.contains("restarted") } else { return PretendONVIFCamera.presetTokens.contains("21") } }())
+        await presetWait(4) { actions.onCamera(cam.id) != nil }
+
+        // A save from the tab lands after waiting for the camera, long after the click, and is still the operator's
+        // own step: taking it back removes its notes and leaves its picture file in place.
+        r = await actions.save(cam.id, slot: 22, name: "Choir left", replacing: false, byOperator: true)
+        let opPic = store.show.cameraPreset(cam.id, slot: 22)?.picture.flatMap { CameraPresetPictures.url($0) }
+        let opStep = store.changes.last
+        let isOwnStep = opStep?.who == .you && opStep?.name.contains("camera presets") == true
+            && opStep?.before.show.cameraPreset(cam.id, slot: 22) == nil
+        if isOwnStep, let e = opStep { store.revert(e) }   // Take back, as from Changes today
+        check("cameraPresets.operatorSaveUndoStep", (try? r.get()) != nil && isOwnStep && store.show.cameraPreset(cam.id, slot: 22) == nil
+              && !store.show.cameras.isEmpty && opPic.map { FileManager.default.fileExists(atPath: $0.path) } == true)
 
         // MARK: The connector
 
@@ -220,12 +268,24 @@ extension BugfixSelfTest {
               && sent("SetPreset") == before.set + 1)
         out = await call(["action": "save_over", "camera": "Camera 1", "preset": "Pulpit"])
         check("cameraPresets.tool.saveOverYes", !out.isError && sent("SetPreset") == before.set + 2)
+        // Undo after save_over puts back the notes before it, and their picture is still there to show.
+        let overNotes = store.show.cameraPreset(cam.id, slot: 2)
+        _ = await AssistantTools.run("undo", [:], confirm: { _ in true })
+        let undoneOver = store.show.cameraPreset(cam.id, slot: 2)
+        check("cameraPresets.tool.undoSaveOver", undoneOver != nil && undoneOver?.picture != overNotes?.picture
+              && undoneOver?.picture.flatMap { CameraPresetPictures.url($0) }.map { FileManager.default.fileExists(atPath: $0.path) } == true)
         let removesTool = sent("RemovePreset")
         asked = []
         out = await call(["action": "delete", "camera": "Camera 1", "preset": "Font"], yes: false)
         check("cameraPresets.tool.deleteAsks", asked.count == 1 && sent("RemovePreset") == removesTool && store.show.cameraPreset(cam.id, slot: 0) != nil)
         out = await call(["action": "delete", "camera": "Camera 1", "preset": "0"])
         check("cameraPresets.tool.deleteYes", !out.isError && sent("RemovePreset") == removesTool + 1 && store.show.cameraPreset(cam.id, slot: 0) == nil)
+        // Undo after delete puts back the notes and their picture (the camera's slot stays deleted, and says so).
+        _ = await AssistantTools.run("undo", [:], confirm: { _ in true })
+        let undoneDelete = store.show.cameraPreset(cam.id, slot: 0)
+        check("cameraPresets.tool.undoDelete", undoneDelete?.name == "Font"
+              && undoneDelete?.picture.flatMap { CameraPresetPictures.url($0) }.map { FileManager.default.fileExists(atPath: $0.path) } == true
+              && actions.rows(cam.id).first { $0.slot == 0 }?.onCamera == false)
 
         // Rename and travel by name; a missing preset and a bad time are refused.
         out = await call(["action": "rename", "camera": "Camera 1", "preset": "Pulpit", "name": "Lectern"])
@@ -258,7 +318,7 @@ extension BugfixSelfTest {
         let notes = store.show.cameraPresets
         _ = await AssistantTools.run("set_object", ["kind": "camera", "id": cam.id.uuidString, "object": ["name": "Camera One"]], confirm: { _ in true })
         check("cameraPresets.setObjectLeavesNotes", store.show.cameraPresets == notes && store.show.cameras.first?.name == "Camera One")
-        store.editShow { $0.cameras[0].name = "Camera 1" }
+        store.editShow { s in if !s.cameras.isEmpty { s.cameras[0].name = "Camera 1" } }
 
         // Camera control off: nothing at all.
         store.editShow { $0.cameraSettings.enabled = false }
@@ -279,9 +339,21 @@ extension BugfixSelfTest {
         check("cameraPresets.notAnswering", (try? r.get()) == nil && actions.note[cam.id]?.text.contains("isn't answering") == true)
         PretendONVIFCamera.with { PretendONVIFCamera.silent = false }
 
-        // A removed camera takes its notes with it.
+        // A removed camera takes its notes with it; its pictures go at the next launch's sweep, as do pictures
+        // nothing refers to, while the pictures still in use stay.
+        let inUsePic = store.show.cameraPresets.compactMap(\.picture).first.flatMap { CameraPresetPictures.url($0) }
+        let strayDir = store.root.appendingPathComponent("\(CameraPresetPictures.folder)/\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: strayDir, withIntermediateDirectories: true)
+        try? testJPEG(red: 9).write(to: strayDir.appendingPathComponent("1-gone.jpg"))
+        let stray = store.root.appendingPathComponent("\(CameraPresetPictures.folder)/\(cam.id.uuidString)/99-unused.jpg")
+        try? testJPEG(red: 9).write(to: stray)
+        CameraPresetPictures.sweep(store.show)
+        check("cameraPresets.sweep", !FileManager.default.fileExists(atPath: strayDir.path) && !FileManager.default.fileExists(atPath: stray.path)
+              && inUsePic.map { FileManager.default.fileExists(atPath: $0.path) } == true)
         store.editShow { $0.cameras = [] }
         check("cameraPresets.cameraRemoved", store.show.cameraPresets.isEmpty)
+        CameraPresetPictures.sweep(store.show)
+        check("cameraPresets.cameraRemovedPictures", !FileManager.default.fileExists(atPath: store.root.appendingPathComponent("\(CameraPresetPictures.folder)/\(cam.id.uuidString)").path))
 
         // MARK: The picture, from a real RTSP stream (the pretend camera's red picture)
 

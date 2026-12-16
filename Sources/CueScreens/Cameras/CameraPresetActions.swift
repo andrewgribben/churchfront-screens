@@ -32,6 +32,27 @@ final class CameraPresetActions {
 
     private init() {}
 
+    /// The request each camera is working on, newest last: one save, delete or recall at a time per camera, so a
+    /// save from Claude and one from the save sheet can't both find the same slot free and write over each other.
+    /// The second waits, and the camera is asked again whether the slot is free.
+    @ObservationIgnored private var tails: [UUID: Task<Void, Never>] = [:]
+
+    private func oneAtATime(_ id: UUID, _ body: @escaping @MainActor () async -> Outcome) async -> Outcome {
+        let previous = tails[id]
+        let task = Task { @MainActor () -> Outcome in
+            await previous?.value
+            return await body()
+        }
+        tails[id] = Task { _ = await task.value }
+        return await task.value
+    }
+
+    /// Writes Screens' notes. An operator's change (from the Cameras tab) is the operator's own undo step even though
+    /// it lands after waiting for the camera, long after the click.
+    private func editNotes(byOperator: Bool, _ body: (inout ShowConfig) -> Void) {
+        if byOperator { Store.asOperator { Store.shared.editShow(body) } } else { Store.shared.editShow(body) }
+    }
+
     // MARK: Reading
 
     /// The camera's presets as last read (slot and the camera's own name for it), or nil while Screens doesn't know
@@ -90,6 +111,10 @@ final class CameraPresetActions {
     /// cameras can't say).
     @discardableResult
     func recall(_ id: UUID, slot: PresetSlot) async -> Outcome {
+        await oneAtATime(id) { await self.recallNow(id, slot: slot) }
+    }
+
+    private func recallNow(_ id: UUID, slot: PresetSlot) async -> Outcome {
         let c: Camera, link: PTZLink
         switch ready(id) { case .failure(let p): return finish(id, .failure(p)); case .success(let v): (c, link) = v }
         let row = rows(id).first { $0.slot == slot }
@@ -104,10 +129,15 @@ final class CameraPresetActions {
 
     /// Saves where the camera points now as preset `slot`. A slot the camera already lists is written over only with
     /// `replacing` (a person agreed: the old position can't be brought back). The camera's list is read back, and the
-    /// save counts only when the camera lists it; then a picture is taken and the name kept. An empty `name` keeps
-    /// the slot's name, if it had one.
+    /// save counts only when the camera lists it; then a picture is taken and the name kept. Saving over keeps the
+    /// slot's name (unless `name` gives one) and travel time; a save into a slot the camera didn't list starts fresh,
+    /// so notes left from a preset deleted on the joystick don't carry over. `byOperator`: from the Cameras tab.
     @discardableResult
-    func save(_ id: UUID, slot: PresetSlot, name: String, replacing: Bool) async -> Outcome {
+    func save(_ id: UUID, slot: PresetSlot, name: String, replacing: Bool, byOperator: Bool = false) async -> Outcome {
+        await oneAtATime(id) { await self.saveNow(id, slot: slot, name: name, replacing: replacing, byOperator: byOperator) }
+    }
+
+    private func saveNow(_ id: UUID, slot: PresetSlot, name: String, replacing: Bool, byOperator: Bool) async -> Outcome {
         let c: Camera, link: PTZLink
         switch ready(id) { case .failure(let p): return finish(id, .failure(p)); case .success(let v): (c, link) = v }
         guard CameraPresetSlots.all.contains(slot) else {
@@ -120,7 +150,7 @@ final class CameraPresetActions {
         }
         let clean = CameraPreset.cleanName(name)
         let kept = Store.shared.show.cameraPreset(id, slot: slot)
-        let finalName = clean.isEmpty ? (kept?.name ?? "") : clean
+        let finalName = clean.isEmpty && inUse ? (kept?.name ?? "") : clean
         busy[id] = inUse ? "Saving over preset \(slot)…" : "Saving preset \(slot)…"
         // The picture is taken while the camera is still where it is being saved.
         async let still = takeStill(c)
@@ -131,15 +161,15 @@ final class CameraPresetActions {
         if case .failure(let p) = saved { return finish(id, .failure(p)) }
         var path: String?
         if case .success(let jpeg) = picture { path = CameraPresetPictures.write(jpeg, camera: id, slot: slot) }
-        let old = kept?.picture
-        Store.shared.editShow { s in
+        // The old picture file stays until the next launch: an undo step may still show it (CameraPresetPictures.sweep).
+        editNotes(byOperator: byOperator) { s in
             s.editCameraPreset(id, slot: slot) { p in
                 p.name = finalName
                 p.savedAt = Date()
-                if let path { p.picture = path } else if inUse { p.picture = nil }
+                p.picture = path
+                if !inUse { p.travelSeconds = nil }
             }
         }
-        if path != nil || inUse, old != path { CameraPresetPictures.remove(old) }
         var text = "\(c.name)'s position is saved as preset \(slot)" + (finalName.isEmpty ? "" : " (\(finalName))")
             + (inUse ? ", over the one that was there." : ".")
         if case .failure(let p) = picture { text += " No picture was kept: \(p.description)" }
@@ -177,7 +207,11 @@ final class CameraPresetActions {
     /// it, after reading the camera's list back to check it went. A slot the camera no longer lists only loses
     /// Screens' notes.
     @discardableResult
-    func delete(_ id: UUID, slot: PresetSlot) async -> Outcome {
+    func delete(_ id: UUID, slot: PresetSlot, byOperator: Bool = false) async -> Outcome {
+        await oneAtATime(id) { await self.deleteNow(id, slot: slot, byOperator: byOperator) }
+    }
+
+    private func deleteNow(_ id: UUID, slot: PresetSlot, byOperator: Bool) async -> Outcome {
         let show = Store.shared.show
         guard let c = show.camera(id) else { return finish(id, .failure(CameraProblem("That camera isn't in this library."))) }
         let row = rows(id).first { $0.slot == slot }
@@ -191,9 +225,8 @@ final class CameraPresetActions {
             }
             if let problem { return finish(id, .failure(problem)) }
         }
-        let old = row.preset?.picture
-        Store.shared.editShow { s in s.cameraPresets.removeAll { $0.cameraID == id && $0.slot == slot } }
-        CameraPresetPictures.remove(old)
+        // Its picture file stays until the next launch, for Undo (CameraPresetPictures.sweep).
+        editNotes(byOperator: byOperator) { s in s.cameraPresets.removeAll { $0.cameraID == id && $0.slot == slot } }
         return finish(id, .success("Preset \(slot) (\(row.name)) is deleted from \(c.name)."))
     }
 
@@ -210,7 +243,7 @@ final class CameraPresetActions {
 
     /// For tests: forgets what happened and puts the picture taker back.
     func resetForTests() {
-        busy = [:]; note = [:]
+        busy = [:]; note = [:]; tails = [:]
         takeStill = { await CameraStill.takeJPEG($0, width: 320) }
     }
 }

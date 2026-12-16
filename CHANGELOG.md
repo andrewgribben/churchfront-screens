@@ -21,7 +21,15 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   hosts. Connector: camera_preset (list, recall, save, save_over, rename, set_travel, delete): Claude recalls freely
   in Edit and asks the operator first in Show; save over and delete always ask the operator; a save into a number in
   use is refused with the way to do it. get_cameras lists each camera's presets and the next free number. set_object
-  never rewrites the preset notes, and Undo puts back Screens' notes, not the camera's slots. CameraStill takes one
+  never rewrites the preset notes, and Undo puts back Screens' notes, not the camera's slots. A save into a slot the
+  camera didn't list starts fresh (no name, picture or travel time left from a preset deleted on the joystick).
+  Saves, deletes and recalls go to each camera one at a time, so Claude and the save sheet can't both take the same
+  free slot. A save from the tab is the operator's own undo step even though it lands after the camera answers.
+  Pictures of presets saved over or deleted stay on disk while the app runs (Undo and Take back can show them
+  again) and are removed at the next launch with those of removed cameras. A save, delete, recall or list read that
+  is on its way when the camera's connection restarts or stops (a new login, Check camera, missed heartbeats,
+  camera control off, quitting) now always finishes, with "The connection to the camera was restarted before it
+  answered", instead of leaving the camera's buttons waiting. CameraStill takes one
   picture from a camera's stream (also for camera_snapshot); its next-picture wait and small JPEG follow Snapshots.swift
   in our Churchfront Video fork (onvif/all-together). Debug builds add the CAMERAPRESETS suite (also in BUGFIX) and a
   supervised probe for one real camera (CUESCREENS_CAMERAPRESETPROBETEST, which needs CUESCREENS_ALLOW_REAL_CAMERAS=1:

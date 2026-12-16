@@ -283,7 +283,7 @@ struct CameraPresetSaveSheet: View {
         saving = true
         problem = nil
         Task {
-            let r = await actions.save(cameraID, slot: slot, name: name, replacing: replacing)
+            let r = await actions.save(cameraID, slot: slot, name: name, replacing: replacing, byOperator: true)
             saving = false
             switch r {
             case .success: dismiss()
@@ -360,7 +360,7 @@ struct CameraPresetInspector: View {
             }
             .alert("Save over \(row.name)?", isPresented: $confirmOver) {
                 Button("Save over", role: .destructive) {
-                    Task { await actions.save(cameraID, slot: s, name: "", replacing: row.onCamera == true) }
+                    Task { await actions.save(cameraID, slot: s, name: "", replacing: row.onCamera == true, byOperator: true) }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
@@ -369,7 +369,7 @@ struct CameraPresetInspector: View {
             .alert("Delete \(row.name)?", isPresented: $confirmDelete) {
                 Button("Delete", role: .destructive) {
                     Task {
-                        if case .success = await actions.delete(cameraID, slot: s) { slot = nil }
+                        if case .success = await actions.delete(cameraID, slot: s, byOperator: true) { slot = nil }
                     }
                 }
                 Button("Cancel", role: .cancel) {}

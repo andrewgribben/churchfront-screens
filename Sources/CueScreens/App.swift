@@ -93,6 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             GoLiveScheduler.shared.start()           // going live by the clock, from this library's own schedule
             CameraOnAir.startWatching()              // which camera is on air, fades included
             CameraLinks.shared.startWatching()       // one connection per camera while camera control is on
+            if !Store.readOnly { CameraPresetPictures.sweep(Store.shared.show) }   // preset pictures nothing refers to any more
             if !ProcessInfo.processInfo.environment.keys.contains(where: { $0.hasPrefix("CUESCREENS_") && $0.hasSuffix("TEST") }) {
                 Backups.shared.start()               // slides and settings, daily
                 let gone = MediaCheck.missing().count

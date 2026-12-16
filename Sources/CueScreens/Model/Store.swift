@@ -414,6 +414,9 @@ final class Store {
     nonisolated(unsafe) static var testActing = false     // MacKeysSelfTest stands in for the operator
     /// Runs `body` as if the operator did it (self-tests).
     static func withTestActing(_ body: () -> Void) { let was = testActing; testActing = true; body(); testActing = was }
+    /// Runs `body` as one of the operator's own changes, for a change the operator started that lands after waiting
+    /// on a device (a camera preset saved from the Cameras tab), when the click itself is long past.
+    static func asOperator(_ body: () -> Void) { withTestActing(body) }
     /// True while a connector tool runs (its changes become one undo step, below).
     nonisolated(unsafe) static var connectorActing = false
     private static func operatorIsActing() -> Bool {

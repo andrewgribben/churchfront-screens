@@ -183,6 +183,30 @@ enum CameraPresetPictures {
         } catch { return nil }
     }
 
+    /// Removes the pictures nothing in the library refers to: those of presets saved over or deleted, and every
+    /// picture of a camera that was removed. Run once at launch, when no undo step can bring an old one back (while
+    /// the app runs, Undo and Take back may put back notes that show an older picture, so none is deleted then).
+    @discardableResult
+    static func sweep(_ show: ShowConfig, root: URL = Store.shared.root) -> Int {
+        let fm = FileManager.default
+        let base = root.appendingPathComponent(folder)
+        guard let cams = try? fm.contentsOfDirectory(at: base, includingPropertiesForKeys: nil) else { return 0 }
+        let kept = Set(show.cameraPresets.compactMap(\.picture))
+        let cameras = Set(show.cameras.map(\.id.uuidString))
+        var removed = 0
+        for dir in cams {
+            guard cameras.contains(dir.lastPathComponent) else {
+                if (try? fm.removeItem(at: dir)) != nil { removed += 1 }
+                continue
+            }
+            for f in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] {
+                let rel = "\(folder)/\(dir.lastPathComponent)/\(f.lastPathComponent)"
+                if !kept.contains(rel), (try? fm.removeItem(at: f)) != nil { removed += 1 }
+            }
+        }
+        return removed
+    }
+
     static func remove(_ path: String?, root: URL = Store.shared.root) {
         guard let path, let url = url(path, root: root) else { return }
         try? FileManager.default.removeItem(at: url)
