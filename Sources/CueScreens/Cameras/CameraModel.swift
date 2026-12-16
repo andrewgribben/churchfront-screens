@@ -150,5 +150,6 @@ extension ShowConfig {
             if let m = cameras[i].switchMacroID, !macroIDs.contains(m) { cameras[i].switchMacroID = nil }
             if let input = cameras[i].inputID, !inputs.insert(input).inserted { cameras[i].inputID = nil }
         }
+        settleCameraPresets()
     }
 }

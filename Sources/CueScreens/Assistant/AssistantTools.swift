@@ -153,7 +153,7 @@ enum AssistantTools {
                       "screen": str, "layers": ["type": "array", "items": ["type": "string", "enum": Layer.allCases.map(\.rawValue)]],
                       "theme": str], "required": ["screen", "layers"]]]],
                  ["name", "screens"]),
-        ] + SongTools.definitions + SongSearchTools.definitions + DesignTools.definitions + TransitionTools.definitions + SyncTools.definitions + BibleTools.definitions + PlanningCenterTools.definitions + MeTubeTools.definitions + PraiseChartsTools.definitions + BroadcastTools.definitions + PropTools.definitions + CameraTools.definitions + CameraMoveTools.definitions + ObjectTools.definitions + ConnectorTools.definitions
+        ] + SongTools.definitions + SongSearchTools.definitions + DesignTools.definitions + TransitionTools.definitions + SyncTools.definitions + BibleTools.definitions + PlanningCenterTools.definitions + MeTubeTools.definitions + PraiseChartsTools.definitions + BroadcastTools.definitions + PropTools.definitions + CameraTools.definitions + CameraMoveTools.definitions + CameraPresetTools.definitions + ObjectTools.definitions + ConnectorTools.definitions
     }()
 
     /// What an MCP client reads at the start of every chat: everything but the setup tools,
@@ -276,6 +276,7 @@ enum AssistantTools {
             if PropTools.handles(name) { return try await PropTools.run(name, input) }
             if CameraTools.handles(name) { return try CameraTools.run(name, input) }
             if CameraMoveTools.handles(name) { return try await CameraMoveTools.run(name, input, confirm: confirm) }
+            if CameraPresetTools.handles(name) { return try await CameraPresetTools.run(name, input, confirm: confirm) }
             if name == "bible" { return try await BibleTools.run(input, confirm: confirm) }
             if name == "metube" { return try await MeTubeTools.run(input, confirm: confirm) }
             if DesignTools.handles(name) { return try await DesignTools.run(name, input) }

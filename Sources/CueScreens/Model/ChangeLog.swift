@@ -48,6 +48,7 @@ struct ChangeEntry: Identifiable {
         case "transition", "slideTransition", "mediaTransition": "transitions"
         case "lowerThirds": "lower thirds"
         case "cameras", "cameraSettings": "cameras"
+        case "cameraPresets": "camera presets"
         default: "settings"
         }
     }

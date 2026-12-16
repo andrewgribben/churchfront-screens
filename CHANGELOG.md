@@ -6,6 +6,37 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- Cameras: presets shared with the joystick. A camera's presets are its own numbered slots (0 to 127), the same ones
+  the KB200 joystick saves and recalls: preset 2 in Screens is joystick button 2, so the dialpad's 0 to 9 are the main
+  positions. Screens lists each camera's presets by number and name (read from the camera, again every half minute
+  and on Read from the camera, so presets saved on the joystick show up), and keeps for each camera and slot a name,
+  a small picture taken from the camera's stream when Screens saves it, and a travel time (the camera's own 1 s
+  unless set per preset), in show.json (cameraPresets). Every preset is kept for every service. Save this position as
+  a preset offers the dialpad's first free number, then the next free one, and shows which buttons are taken; a
+  number the camera already has is saved over only after a second yes, and delete asks too, because neither can be
+  undone on the camera. After every save and delete the camera's list is read back: a save the camera doesn't list
+  fails and keeps nothing. Rename and travel time stay in Screens (the camera keeps the number). A slot the camera no
+  longer lists (deleted on the joystick) is marked, and deleting it then only forgets Screens' notes. Recall moves the
+  camera even when it is on air. The list, the save button and the preset's settings are views the Edit > Cameras tab
+  hosts. Connector: camera_preset (list, recall, save, save_over, rename, set_travel, delete): Claude recalls freely
+  in Edit and asks the operator first in Show; save over and delete always ask the operator; a save into a number in
+  use is refused with the way to do it. get_cameras lists each camera's presets and the next free number. set_object
+  never rewrites the preset notes, and Undo puts back Screens' notes, not the camera's slots. A save into a slot the
+  camera didn't list starts fresh (no name, picture or travel time left from a preset deleted on the joystick).
+  Saves, deletes and recalls go to each camera one at a time, so Claude and the save sheet can't both take the same
+  free slot. A save from the tab is the operator's own undo step even though it lands after the camera answers.
+  Pictures of presets saved over or deleted stay on disk while the app runs (Undo and Take back can show them
+  again) and are removed at the next launch with those of removed cameras. A save, delete, recall or list read that
+  is on its way when the camera's connection restarts or stops (a new login, Check camera, missed heartbeats,
+  camera control off, quitting) now always finishes, with "The connection to the camera was restarted before it
+  answered", instead of leaving the camera's buttons waiting. CameraStill takes one
+  picture from a camera's stream (also for camera_snapshot); its next-picture wait and small JPEG follow Snapshots.swift
+  in our Churchfront Video fork (onvif/all-together). Debug builds add the CAMERAPRESETS suite (also in BUGFIX) and a
+  supervised probe for one real camera (CUESCREENS_CAMERAPRESETPROBETEST, which needs CUESCREENS_ALLOW_REAL_CAMERAS=1:
+  saves into a spare slot only if free, recalls named presets timing the picture, goes back, deletes the spare
+  slot). Checked on both church cameras on 16 Dec: saving into slot 50, reading it back, recalling 1 to 3 and deleting
+  slot 50 worked and left their presets as they were; the church was dark, so whether joystick button N recalls
+  ONVIF preset N and the real travel times are still to be checked with the lights on.
 - Cameras, part 4: Edit > Cameras, a tab of its own beside Slides, Design, Macros, Timers, Messages and Props
   (draggable like them, and in the row only while camera control is on in Settings, Video inputs). On the left the
   cameras, each with its small picture, whether it answers, and a red On air tag on the one that is on air; in the
