@@ -6,6 +6,18 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- Cameras, part 1 (nothing to see yet, and off): the engine that talks to the church's PTZ cameras over ONVIF, brought
+  across from our Churchfront Video fork (branch onvif/all-together) into Sources/CueScreens/Cameras. It moves a
+  camera (pan, tilt, zoom), stops it, sends it home, pulls focus by hand or turns autofocus on, and lists, recalls,
+  saves and removes the camera's own presets. Presets use the joystick's numbers and may be saved to any slot; a slot
+  already in use is written over only when the caller says a person agreed, and a save counts only once the camera
+  lists it (a new slot the camera doesn't list is removed again). Moves last two seconds unless renewed, so a camera
+  that stops hearing from Screens stops by itself; a stop is sent twice and retried if it fails; the camera is asked
+  every five seconds whether it is still there. Renaming a preset is left to Screens' own list (ONVIF can't rename
+  without saving the camera's current position over it). Nothing creates a camera link yet. A test copy (its own
+  bundle id, or a self-test run) talks only to cameras on this Mac unless CUESCREENS_ALLOW_REAL_CAMERAS=1 is set for
+  an agreed session with real cameras; the check sits under every request. Debug builds carry a pretend ONVIF camera
+  inside the app for the self-tests (the CAMERAS suite, also part of BUGFIX).
 - YouTube tab, Audio only: a tick box beside the link field. Ticked, a link goes to MeTube as an audio download
   (m4a, which plays here; Opus doesn't), and a YouTube playlist link brings every video in it. The tracks go into a
   music playlist in the Audio tab named after the YouTube playlist (shuffle and loop on, 3 second crossfade, like the
