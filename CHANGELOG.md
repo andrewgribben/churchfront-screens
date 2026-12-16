@@ -17,7 +17,9 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   without saving the camera's current position over it). Nothing creates a camera link yet. A test copy (its own
   bundle id, or a self-test run) talks only to cameras on this Mac unless CUESCREENS_ALLOW_REAL_CAMERAS=1 is set for
   an agreed session with real cameras; the check sits under every request. Debug builds carry a pretend ONVIF camera
-  inside the app for the self-tests (the CAMERAS suite, also part of BUGFIX).
+  inside the app for the self-tests (the CAMERAS suite, also part of BUGFIX), and a supervised probe for one real
+  camera (CUESCREENS_CAMERAPROBETEST, which needs the switch). Checked on the church's two Tenveo cameras: both keep
+  presets in slots 0 to 127 and accept, then drop, a save to slot 128 or above, which the read-back catches.
 - YouTube tab, Audio only: a tick box beside the link field. Ticked, a link goes to MeTube as an audio download
   (m4a, which plays here; Opus doesn't), and a YouTube playlist link brings every video in it. The tracks go into a
   music playlist in the Audio tab named after the YouTube playlist (shuffle and loop on, 3 second crossfade, like the
