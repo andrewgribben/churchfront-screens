@@ -108,6 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ToolSelfTest.meterTestIfAsked()
             BugfixSelfTest.runIfAsked()
             BugfixSelfTest.recordingRunIfAsked()
+            BugfixSelfTest.removedLiveRunIfAsked()
             BugfixSelfTest.bibleRunIfAsked()
             MacKeysSelfTest.runIfAsked()
             BuildsSelfTest.runIfAsked()

@@ -16,6 +16,14 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   sentence, with MeTube's own message when it gave one, instead of stopping at "MeTube didn't start a
   download." A download of the same video someone else started is followed to the end, a finished copy MeTube
   already had is brought in, and the app waits a few seconds for MeTube to list a new download before giving up.
+- Taking a live looping deck out of its playlist no longer leaves it cycling the screens. Before, when the
+  announcements on air (or a looping deck on the slide layer) had their playlist entry removed or replaced by a
+  copy, their auto-advance ran on for a deck no longer in the service, flicking the media layer through its
+  cards; Clear media only lasted until the next card. Now, whenever a live presentation's playlist item is
+  removed, replaced or its playlist deleted, by any route (the sidebar, the connector's update_playlist and
+  set_object), what is on screen stays put and its auto-advance and countdown advance stop; Clear media then
+  stays clear. A reorder that keeps the item leaves the loop running. The connector's edit_playlist now turns
+  down removing the live announcements' item, as it already did a live slide's.
 - The Macros drawer in Edit > Slides (the grid button next to the clock) works again: drop a macro tile onto a
   slide in the slide strip, or onto the slide canvas, to add that macro to the slide's actions, the same as
   Actions > Add action. The slide under the pointer lights up with a plus while a tile is over it, a dropped

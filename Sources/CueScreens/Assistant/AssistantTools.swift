@@ -850,7 +850,8 @@ enum AssistantTools {
             summary = "Moved \(name(it)) to \(min(at, list.count - 1) + 1) in \(pl.name)"
         } else if let r = input["remove"] as? String {
             let i = try find(r)
-            if let c = live.slide, c.playlistID == pl.id, c.itemIndex == i {
+            // The announcements layer too: a looping deck taken from this item is on screen as much as a slide.
+            if [live.slide, live.announcement].contains(where: { $0?.playlistID == pl.id && $0?.itemIndex == i }) {
                 throw ToolError(message: "\(name(list[i])) is on screen now. Clear it or move on first.")
             }
             summary = "Removed \(name(list[i])) from \(pl.name)"
