@@ -396,11 +396,14 @@ enum AssistantTools {
                 }
                 // A camera move in Show asks the operator first (in Edit Claude may move a camera without asking). It
                 // moves even a camera that is on air, so the question says so. Ask Claude's own check has already
-                // asked about every live command (AskLive), so it isn't asked twice there.
-                if UIState.shared.showMode, AskLiveGate.current == nil, let move = actions.first(where: { if case .cameraPreset = $0 { return true }; return false }),
+                // asked about every live command (AskLive), so it isn't asked twice there. A macro that moves a camera
+                // (macro Piano shot), directly or through another macro, asks the same.
+                if UIState.shared.showMode, AskLiveGate.current == nil,
+                   let (move, via) = CameraCues.firstMove(in: actions, macros: store.show.macros),
                    case .cameraPreset(let c, _, _, _) = move {
                     let onAir = Store.shared.show.camera(c).map { CameraOnAir.state($0) == .onAir } == true ? " It is on air now, so the move will show." : ""
-                    guard await confirm("Let Claude send \(move.named)?\(onAir)") else {
+                    let how = via.map { "run \($0), which sends \(move.named)" } ?? "send \(move.named)"
+                    guard await confirm("Let Claude \(how)?\(onAir)") else {
                         return Outcome(text: "The operator said no. No camera was moved.", summary: "Camera not moved")
                     }
                 }

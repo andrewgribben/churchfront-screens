@@ -377,23 +377,24 @@ final class Live {
         }
     }
 
-    /// A camera action's switch: the camera's switch macro, run as a macro button runs it, except that a camera
-    /// action in it only moves its camera. A switch macro that itself said "then switch" would otherwise switch, and
-    /// run itself again, without end.
-    func runSwitchMacro(_ id: UUID) {
+    /// A camera action's switch: the camera's switch macro, run as a macro button runs it, except that every camera
+    /// action in it, and in any macro it runs (however deep), only moves its camera. A switch macro that reached a
+    /// "then switch", itself or through another macro, would otherwise switch, and run itself again, without end.
+    func runSwitchMacro(_ id: UUID) { runMacro(id, cameraMovesOnly: true) }
+
+    /// A macro's steps, as its button runs them. With `cameraMovesOnly`, its camera actions (and those of the macros
+    /// it runs) don't switch.
+    private func runMacro(_ id: UUID, cameraMovesOnly: Bool) {
         guard let m = store.show.macros.first(where: { $0.id == id }) else { return }
         lastMacroID = id
         if m.moment { momentID = id }
-        run(m.actions.map { a in
-            if case .cameraPreset(let c, let p, true, let after) = a { return .cameraPreset(camera: c, preset: p, thenSwitch: false, after: after) }
-            return a
-        })
+        run(m.actions, cameraMovesOnly: cameraMovesOnly)
     }
 
     /// Runs actions in order; `.wait` pauses the rest. Clear all and Clear to
     /// logo stop every run already going (a macro still waiting would otherwise
     /// put things back up after the operator cleared the screens).
-    func run(_ actions: [Action], countdownTake: UUID? = nil) {
+    func run(_ actions: [Action], countdownTake: UUID? = nil, cameraMovesOnly: Bool = false) {
         var gen = runGeneration
         Task { @MainActor in
             // Let a countdown's entry actions begin before it can see an expired run from an earlier take.
@@ -402,6 +403,11 @@ final class Live {
                 guard gen == self.runGeneration else { return }
                 if case .wait(let s) = a {
                     try? await Task.sleep(nanoseconds: UInt64(max(0, s) * 1_000_000_000))
+                } else if cameraMovesOnly, case .macro(let id) = a {
+                    log("macro: \(a.title)")
+                    runMacro(id, cameraMovesOnly: true)
+                } else if cameraMovesOnly, case .cameraPreset(let c, let p, true, let after) = a {
+                    perform(.cameraPreset(camera: c, preset: p, thenSwitch: false, after: after), source: "macro")
                 } else {
                     perform(a, source: "macro")
                     // A run that clears goes on with the rest of its own actions.

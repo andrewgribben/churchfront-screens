@@ -536,7 +536,8 @@ enum CommandParser {
 enum TextCommand {
     /// Ways in from the network. Their commands can't put this Mac's other windows or its cameras on a screen:
     /// that would let anyone who can reach the port show the operator's mail or files to the room (security
-    /// review). The operator still can, from Settings, a macro or the assistant.
+    /// review). The operator still can, from Settings, a macro or the assistant. A camera action from a remote may
+    /// switch only through the camera's own switch macro, never by putting its input on screen (CameraCues.switchTo).
     static let networkSources: Set<String> = ["TCP", "UDP", "OSC", "HTTP", "RossTalk", "Playback"]
 
     /// Puts another app's window or a camera on a layer. Judged on what a command does, not how it's

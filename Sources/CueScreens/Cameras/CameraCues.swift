@@ -85,11 +85,32 @@ final class CameraCues {
             live.log("\(source): switching to \(cam.name)")
             live.runSwitchMacro(mid)
         } else if let ref = Self.inputRef(cam) {
+            // A remote's command may not put a capture input on screen by itself (TextCommand.capturesThisMac): from
+            // the network only the camera's switch macro, which the operator set up here, switches.
+            if TextCommand.networkSources.contains(source) {
+                live.log("\(source): \(cam.name) moved, but it has no switch macro, and a remote can't put its video input on screen. Give it a switch macro in Settings, Video inputs.")
+                return
+            }
             live.log("\(source): switching to \(cam.name) (its video input)")
             live.perform(.playVideoInput(ref), source: source)
         } else {
             live.log("\(cam.name) has no switch macro or video input, so nothing switched. Pick one in Settings, Video inputs.")
         }
+    }
+
+    /// The first camera move in these actions, looking inside the macros they run too (each macro once), so Claude's
+    /// question in Show also covers "macro Piano shot".
+    static func firstMove(in actions: [Action], macros: [Macro]) -> (Action, viaMacro: String?)? {
+        var seen = Set<UUID>()
+        func look(_ list: [Action], via: String?) -> (Action, viaMacro: String?)? {
+            for a in list {
+                if case .cameraPreset = a { return (a, via) }
+                if case .macro(let id) = a, seen.insert(id).inserted, let m = macros.first(where: { $0.id == id }),
+                   let hit = look(m.actions, via: via ?? m.name) { return hit }
+            }
+            return nil
+        }
+        return look(actions, via: nil)
     }
 
     /// Clear all and Clear to logo: every waiting switch is dropped. The cameras go on to where they were sent.
@@ -282,8 +303,11 @@ enum CameraCueWords {
         switch a {
         case .cameraPreset(let id, let slot, let sw, let after):
             guard let c = show.camera(id) else { return nil }
+            // The name when it reads back as this slot; else the number (a preset named "2" or "Preset 4" would
+            // read back as another slot, because numbers are tried first).
             let row = CameraPresetActions.shared.rows(id).first { $0.slot == slot }
-            let preset = row?.hasOwnName == true ? row!.name : String(slot)
+            let onCam = CameraPresetActions.shared.onCamera(id)
+            let preset = row.flatMap { r in r.hasOwnName && show.cameraPresetSlot(id, r.name, onCamera: onCam) == slot ? r.name : nil } ?? String(slot)
             var s = "preset \(preset) on \(c.name)"
             if sw { s += " then switch" + (after.map { " after " + CameraPresetActions.seconds($0).replacingOccurrences(of: " s", with: "") } ?? "") }
             return s

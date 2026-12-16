@@ -88,6 +88,10 @@ extension BugfixSelfTest {
         // "camera" keeps its old meaning (a source on the video input layer); no camera word starts with it.
         check("cameraCues.words.cameraUntouched", !CommandParser.parse("camera").contains { if case .cameraPreset = $0 { return true }; return false })
         let sw = Action.cameraPreset(camera: cam1.id, preset: 3, thenSwitch: true, after: 1.5)
+        // A preset whose own name is a number reads back by its slot, not as the slot that number names.
+        store.editShow { $0.editCameraPreset(cam1.id, slot: 8) { $0.name = "4" } }
+        let named4 = Action.cameraPreset(camera: cam1.id, preset: 8, thenSwitch: false, after: nil)
+        check("cameraCues.words.numberName", CameraCueWords.words(named4) == "preset 8 on Camera 1" && CommandParser.parse(CameraCueWords.words(named4)!) == [named4])
         check("cameraCues.words.readBack", [piano, sw, .cameraStop(nil), .cameraStop(cam2.id)].allSatisfy { a in
             CameraCueWords.words(a).map { CommandParser.parse($0) == [a] } == true })
 
@@ -243,6 +247,39 @@ extension BugfixSelfTest {
         try? await Task.sleep(nanoseconds: 1_500_000_000)
         check("cameraCues.switchMacro", macroRan && live.lastMacroID == switchMacro.id)
         check("cameraCues.switchMacroNoLoop", sent("GotoPreset") == gotos + 2 && cues.pending.isEmpty)
+
+        // The same through a macro the switch macro runs: still only one switch, however deep the "then switch" is.
+        let inner = Macro(name: "Piano shot inner test", actions: [.cameraPreset(camera: cam1.id, preset: 2, thenSwitch: true, after: 0)])
+        let outer = Macro(name: "Camera 1 nested switch test", actions: [.stageMessage("Camera 1 nested"), .macro(inner.id)])
+        store.editShow { s in
+            s.macros += [inner, outer]
+            if let i = s.cameras.firstIndex(where: { $0.id == cam1.id }) { s.cameras[i].switchMacroID = outer.id }
+        }
+        let logAt = live.activity.count
+        gotos = sent("GotoPreset")
+        live.perform(.cameraPreset(camera: cam1.id, preset: 3, thenSwitch: true, after: 0.1), source: "test")
+        let nestedRan = await presetWait(3) { live.stageMessage == "Camera 1 nested" }
+        try? await Task.sleep(nanoseconds: 2_500_000_000)
+        let switches = live.activity.suffix(max(0, live.activity.count - logAt)).filter { $0.contains("switching to Camera 1") }.count
+        check("cameraCues.switchMacroNestedNoLoop", nestedRan && switches == 1 && sent("GotoPreset") == gotos + 2 && cues.pending.isEmpty)
+
+        // From a remote: the switch macro still switches, but the video input fallback is refused, as "camera <name>"
+        // is from a remote; the camera still moves.
+        live.perform(.hideStageMessage, source: "test")
+        gotos = sent("GotoPreset")
+        check("cameraCues.remoteMacroSwitch", TextCommand.outcome("preset Pulpit on Camera 1 then switch after 0.1", source: "TCP") == .ok)
+        check("cameraCues.remoteMacroSwitchRan", await presetWait(3) { live.stageMessage == "Camera 1 nested" } && sent("GotoPreset") >= gotos + 1)
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        store.editShow { s in
+            if let i = s.cameras.firstIndex(where: { $0.id == cam1.id }) { s.cameras[i].switchMacroID = nil; s.cameras[i].inputID = "camera:TEST-DEVICE" }
+        }
+        let inputBefore = live.videoInput
+        gotos = sent("GotoPreset")
+        check("cameraCues.remoteFallbackAccepted", TextCommand.outcome("preset Pulpit on Camera 1 then switch after 0.1", source: "TCP") == .ok)
+        let refusedLogged = await presetWait(3) { live.activity.last?.contains("a remote can't put its video input on screen") == true }
+        check("cameraCues.remoteFallbackRefused", refusedLogged && sent("GotoPreset") == gotos + 1 && live.videoInput == inputBefore
+              && live.videoInput?.path != "camera:TEST-DEVICE")
+        store.editShow { s in if let i = s.cameras.firstIndex(where: { $0.id == cam1.id }) { s.cameras[i].inputID = nil } }
         // With no switch macro, the camera's video input goes on the video input layer.
         let withInput = Camera(name: "X", inputID: "camera:TEST-DEVICE")
         check("cameraCues.inputFallback", CameraCues.inputRef(withInput)?.kind == .camera && CameraCues.inputRef(withInput)?.path == "camera:TEST-DEVICE"
@@ -269,11 +306,21 @@ extension BugfixSelfTest {
         out = await run("slide_actions", ["presentation": song.name, "slide": 2, "add": ["preset Pulpit on Camera 1"]])
         chorus = store.presentation(song.id)?.groups[1].slides[0].actions ?? []
         check("cameraCues.tool.oneActionPerCamera", chorus == [lights, .cameraPreset(camera: cam1.id, preset: 3, thenSwitch: false, after: nil)])
+        // Undo puts the slide back as it was before each of Claude's changes: the Piano action, then only the lighting
+        // cue. (Claude's own undo steps are taken directly: the test's own edits would otherwise come first.)
+        let slideNow = { store.presentation(song.id)?.groups[1].slides[0].actions ?? [] }
+        func undoClaude() {
+            let n = store.connectorUndoCount
+            guard n > undoCount else { return }
+            store.revertConnectorChange(to: store.connectorUndo[n - 1].snapshot)
+            store.dropConnectorUndo(since: n - 1)
+        }
+        undoClaude()
+        let afterOne = slideNow()
+        undoClaude()
+        check("cameraCues.tool.undoable", afterOne == [lights, .cameraPreset(camera: cam1.id, preset: 2, thenSwitch: true, after: nil)] && slideNow() == [lights])
         out = await run("slide_actions", ["presentation": song.name, "slide": 2, "add": ["preset Balcony on Camera 1"]])
         check("cameraCues.tool.unknownSaysWhy", out.isError && out.text.contains("Not understood") && out.text.contains("Piano"))
-        // Undo puts the slide back as it was before Claude's change.
-        check("cameraCues.tool.undoable", store.connectorUndoCount > undoCount)
-
         // live: in Edit Claude may move a camera without asking; in Show the operator is asked, and a no moves nothing.
         asked = []
         gotos = sent("GotoPreset")
@@ -286,6 +333,12 @@ extension BugfixSelfTest {
         out = await run("live", ["command": "preset Piano on Camera 1"], yes: false)
         try? await Task.sleep(nanoseconds: 300_000_000)
         check("cameraCues.tool.liveShowAsks", asked.contains { $0.contains("Camera 1 to Piano") } && sent("GotoPreset") == gotos)
+        // A macro that moves a camera asks too, naming the macro.
+        asked = []
+        gotos = sent("GotoPreset")
+        out = await run("live", ["command": "macro \(macro.name)"], yes: false)
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        check("cameraCues.tool.liveShowAsksMacro", asked.contains { $0.contains(macro.name) && $0.contains("Camera 1 to") } && sent("GotoPreset") == gotos)
         ui.mode = .program
         out = await run("live", ["command": "preset Nowhere on Camera 1"])
         check("cameraCues.tool.liveWhy", out.isError && out.text.contains("Its presets"))
