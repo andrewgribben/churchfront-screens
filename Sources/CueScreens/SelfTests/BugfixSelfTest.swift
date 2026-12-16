@@ -69,6 +69,7 @@ enum BugfixSelfTest {
             await transparentMediaOverInput(check)
             await songSearch(check)
             await meTube(check)
+            await camerasEngine(check)
             await mediaProps(check)
             await cameraProps(check)
             showModeOverlays(check)
