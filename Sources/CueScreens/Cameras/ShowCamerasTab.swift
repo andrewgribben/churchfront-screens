@@ -4,11 +4,12 @@ import AppKit
 // Show > Cameras: the right column's camera tab, there only while camera control is on. Per camera a small live
 // picture, its state in words ("At Piano · on air in 2 s") and its presets as buttons; under them all, Stop all camera
 // movement (also Command-period and Cameras > Stop All Camera Movement). A camera that is on air is marked On air in red
-// and its presets still work: the church decided a person may move the live camera. Moving by hand, saving presets
+// and its presets still work: the church decided a person may move the live camera. Under the presets, Follow a person
+// (Close, Waist, Full: CameraFollowViews), which only the operator starts. Moving by hand, saving presets
 // and camera setup stay in Edit > Cameras.
 
-/// Stop all camera movement: every camera stops, a preset on its way stops short, and a switch waiting for a camera is
-/// dropped (`CameraCues.stop`). Works whatever the Show profile locks, as Clear all does.
+/// Stop all camera movement: every camera stops, a preset on its way stops short, a switch waiting for a camera is
+/// dropped and every camera following a person stops following (`CameraCues.stop`). Works whatever the Show profile locks, as Clear all does.
 @MainActor
 enum CameraStopAll {
     static let title = "Stop All Camera Movement"
@@ -38,7 +39,7 @@ enum CameraStopAll {
     /// Help's row for the key, while camera control is on.
     static var helpRows: [(String, String)] {
         Store.shared.show.cameraSettings.enabled
-            ? [(keys, "Stop all camera movement: every camera, a preset on its way, and a switch waiting for one. It also cancels typing in a text box, and stops Claude while Ask Claude is working")] : []
+            ? [(keys, "Stop all camera movement: every camera, a preset on its way, a switch waiting for one, and Follow a person. It also cancels typing in a text box, and stops Claude while Ask Claude is working")] : []
     }
 }
 
@@ -149,6 +150,7 @@ private struct ShowCameraCard: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 10) {
                 picture
+                    .overlay(CameraFollowOutline(camera: c.id))
                     .frame(width: 112, height: 63)
                     .clipShape(RoundedRectangle(cornerRadius: Signal.rSM))
                     .overlay(RoundedRectangle(cornerRadius: Signal.rSM).stroke(onAir ? Signal.program : Signal.line, lineWidth: onAir ? 2 : 1))
@@ -163,7 +165,7 @@ private struct ShowCameraCard: View {
                 }
             }
             presets
-            // Follow a person goes here, under the presets, once it exists.
+            // Follow a person, under the presets (CameraFollowViews).
             CameraFollowSlot(camera: c, onAir: onAir, locked: locked)
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
@@ -236,14 +238,6 @@ private struct ShowCameraCard: View {
     }
 }
 
-/// Where Follow a person sits on each camera's card. Empty until tracking is built.
-struct CameraFollowSlot: View {
-    var camera: Camera
-    var onAir: Bool
-    var locked: Bool
-    var body: some View { EmptyView() }
-}
-
 /// The tab's foot: Stop all camera movement, with its key.
 private struct StopAllCamerasButton: View {
     var body: some View {
@@ -258,7 +252,7 @@ private struct StopAllCamerasButton: View {
         }
         .buttonStyle(.signalSecondary(height: Signal.controlMD, fill: true))
         .font(Signal.sans(13, .semibold))
-        .help("Stops every camera now, and a preset on its way. A switch waiting for a camera is dropped. (\(CameraStopAll.keys))")
+        .help("Stops every camera now, a preset on its way, and Follow a person. A switch waiting for a camera is dropped. (\(CameraStopAll.keys))")
         .accessibilityLabel("Stop all camera movement")
     }
 }

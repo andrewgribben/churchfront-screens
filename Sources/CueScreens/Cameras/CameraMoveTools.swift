@@ -1,12 +1,13 @@
 import Foundation
 
-/// Claude's hands on a camera: camera_move, camera_stop, camera_focus, camera_home and camera_snapshot. They do what
+/// Claude's hands on a camera: camera_move, camera_stop, camera_focus, camera_home, camera_snapshot and camera_tracking
+/// (`CameraTrackingTool`: read and stop Follow a person, never start it). They do what
 /// the Edit > Cameras controls do, through `CameraMotion`. In Edit Claude moves a camera freely (someone is framing a
 /// shot); in Show it asks the operator first, the live camera included (the church's decision). Stopping is always
 /// allowed, and a snapshot only looks.
 @MainActor
 enum CameraMoveTools {
-    nonisolated static let names = ["camera_move", "camera_stop", "camera_focus", "camera_home", "camera_snapshot"]
+    nonisolated static let names = ["camera_move", "camera_stop", "camera_focus", "camera_home", "camera_snapshot", CameraTrackingTool.name]
     static func handles(_ name: String) -> Bool { names.contains(name) }
 
     /// These change nothing in the library, so they make no undo step.
@@ -26,7 +27,7 @@ enum CameraMoveTools {
             "speed": ["type": "number", "description": "0.05 (slow) to 1 (fast). Default: the camera's own speed."],
          ] as [String: Any], "required": [String]()] as [String: Any]],
         ["name": "camera_stop",
-         "description": "Stop a camera's movement now (pan, tilt, zoom and focus), or every camera's when no camera is named. Always allowed.",
+         "description": "Stop a camera's movement now (pan, tilt, zoom and focus), or every camera's when no camera is named; Follow a person on it stops too. Always allowed.",
          "input_schema": ["type": "object", "properties": ["camera": ["type": "string", "description": "The camera's name or id. Leave out to stop every camera."]] as [String: Any],
                           "required": [String]()] as [String: Any]],
         ["name": "camera_focus",
@@ -45,6 +46,7 @@ enum CameraMoveTools {
             "camera": cameraProperty,
             "width": ["type": "integer", "description": "Picture width in pixels, 160 to 1280. Default 640."],
          ] as [String: Any], "required": [String]()] as [String: Any]],
+        CameraTrackingTool.definition,
     ]
 
     typealias Outcome = AssistantTools.Outcome
@@ -56,6 +58,7 @@ enum CameraMoveTools {
             throw ToolError(message: "Camera control is off. The operator turns it on in Settings, Video inputs.")
         }
         let practice = CameraPractice.isOn ? " Practice is on (Edit > Cameras), so nothing was sent to the camera: the activity log says what would have been." : ""
+        if name == CameraTrackingTool.name { return try CameraTrackingTool.run(input, camera: { try camera($0) }) }
         if name == "camera_stop" {
             if let ref = input["camera"] as? String, !ref.trimmingCharacters(in: .whitespaces).isEmpty {
                 let c = try camera(ref)

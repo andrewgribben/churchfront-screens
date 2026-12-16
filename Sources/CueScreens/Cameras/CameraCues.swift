@@ -46,6 +46,8 @@ final class CameraCues {
         counter += 1
         let token = counter
         latest[id] = token
+        // A camera sent to a preset stops following a person: the preset is where it was asked to be.
+        CameraTracking.shared.movedElsewhere(id, how: "it was sent to a preset")
         // This camera's own waiting switch is replaced; a switching action replaces every waiting switch (another
         // camera going on air later would undo this one).
         pending[id] = nil
@@ -136,6 +138,7 @@ final class CameraCues {
             latest[id] = nil
             pending[id] = nil
             CameraPresetActions.shared.stopped(id)
+            CameraTracking.shared.stop(id, why: "\(source) stopped the camera")
             if let link = links.link(for: id) {
                 link.stopMoving()
                 Live.shared.log("\(source): \(Store.shared.show.camera(id)?.name ?? "camera") stopped")
@@ -219,6 +222,7 @@ final class CameraCues {
 ///
 ///     preset <name|number> on <camera> [then switch [after <seconds>]]
 ///     ptz stop [<camera>]
+///     ptz follow off [<camera>]     (stops Follow a person; nothing here starts it)
 ///
 /// None starts with `camera`, which already puts a source on the video input layer.
 @MainActor
@@ -229,7 +233,13 @@ enum CameraCueWords {
         switch head {
         case "preset": return parsePreset(rest).map { [$0] } ?? []
         case "ptz":
-            let words = rest.split(whereSeparator: \.isWhitespace).map(String.init)
+            var words = rest.split(whereSeparator: \.isWhitespace).map(String.init)
+            // ptz follow off [<camera>]: stops Follow a person (and the camera), as ptz stop does. Starting it is the
+            // operator's, in Show's Cameras tab, so no command word starts it.
+            if words.first?.lowercased() == "follow" {
+                guard words.count >= 2, ["off", "stop"].contains(words[1].lowercased()) else { return [] }
+                words = ["stop"] + words.dropFirst(2)
+            }
             guard words.first?.lowercased() == "stop" else { return [] }
             let name = words.dropFirst().joined(separator: " ")
             if name.isEmpty || ["all", "every", "everything", "cameras"].contains(name.lowercased()) { return [.cameraStop(nil)] }
@@ -291,7 +301,16 @@ enum CameraCueWords {
         switch head {
         case "ptz":
             guard parse(head: head, rest: rest)?.isEmpty == true else { return nil }
-            if !rest.lowercased().hasPrefix("stop") { return "ptz takes stop: ptz stop [<camera>]." }
+            let lower = rest.lowercased()
+            if lower.hasPrefix("follow") {
+                let tail = lower.dropFirst("follow".count).trimmingCharacters(in: .whitespaces)
+                if !(tail.hasPrefix("off") || tail.hasPrefix("stop")) {
+                    return "Follow a person is started only by the operator, with Close, Waist or Full in Show's Cameras tab. ptz follow off [<camera>] stops it."
+                }
+                let name = rest.split(whereSeparator: \.isWhitespace).dropFirst(2).joined(separator: " ")
+                return "No camera called \(name). \(known)"
+            }
+            if !lower.hasPrefix("stop") { return "ptz takes stop: ptz stop [<camera>], or ptz follow off [<camera>]." }
             return "No camera called \(rest.dropFirst(4).trimmingCharacters(in: .whitespaces)). \(known)"
         case "preset":
             guard parsePreset(rest) == nil else { return nil }

@@ -12,6 +12,7 @@ import Foundation
 ///     camera [name] | ndi [source]           (a live source on the video input layer; add "on media" for the media layer)
 ///     preset <name|number> on <camera> [then switch [after N]]   (a PTZ camera to a preset; CameraCueWords)
 ///     ptz stop [<camera>]                    (stop one PTZ camera moving, or every one)
+///     ptz follow off [<camera>]              (stop Follow a person; only Show's buttons start it)
 ///     window <app>                           (another app's window on the media layer; add "on input" for the video input layer)
 ///     clear input                            (the video input layer; also "clear video input", "clear camera")
 ///     look <name>      (also looks, and mode, the old word)
