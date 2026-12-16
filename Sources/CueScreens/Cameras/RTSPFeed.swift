@@ -411,7 +411,7 @@ final class RTSPSession {
         cseq += 1
         var m = "\(method) \(uri) RTSP/1.0\r\nCSeq: \(cseq)\r\nUser-Agent: Churchfront Screens\r\n"
         if let sessionID, method != "OPTIONS" || step == .playing { m += "Session: \(sessionID)\r\n" }
-        if let auth, let target, let h = auth.header(method: method, uri: uri, target: target) { m += "Authorization: \(h)\r\n" }
+        if auth != nil, let target, let h = auth?.header(method: method, uri: uri, target: target) { m += "Authorization: \(h)\r\n" }
         return m + extra + "\r\n"
     }
 
@@ -608,8 +608,10 @@ struct RTSPTarget {
     init?(_ text: String) {
         guard let c = URLComponents(string: text.trimmingCharacters(in: .whitespaces)),
               c.scheme?.lowercased() == "rtsp", let host = c.host, !host.isEmpty else { return nil }
+        // A port outside 1 to 65535 (a typo such as 55444 is fine, 554444 is not) isn't an address.
+        guard let port = UInt16(exactly: c.port ?? 554), port > 0 else { return nil }
         self.host = host
-        port = UInt16(c.port ?? 554)
+        self.port = port
         user = c.user?.removingPercentEncoding ?? c.user
         password = c.password?.removingPercentEncoding ?? c.password
         var path = c.percentEncodedPath
@@ -645,20 +647,29 @@ struct RTSPReply {
     func header(_ name: String) -> String { headers[name] ?? "" }
 }
 
-/// Basic or Digest login for cameras that ask for one.
+/// Basic or Digest login for cameras that ask for one. Digest is answered in the RFC 2617 form
+/// (qop=auth, with a client nonce and a request count) when the camera offers qop "auth", and in
+/// the older RFC 2069 form otherwise.
 struct RTSPAuth {
     let digest: Bool
     let realm: String
     let nonce: String
     let user: String
     let password: String
+    /// The camera offered qop "auth".
+    let qopAuth: Bool
+    let opaque: String?
+    let cnonce: String
+    /// How many requests have used this nonce, sent as nc.
+    private(set) var count = 0
 
     init?(_ challenge: String, user: String, password: String) {
         self.user = user
         self.password = password
+        cnonce = String(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased().prefix(16))
         let lower = challenge.lowercased()
         if lower.hasPrefix("basic") {
-            digest = false; realm = ""; nonce = ""
+            digest = false; realm = ""; nonce = ""; qopAuth = false; opaque = nil
         } else if lower.hasPrefix("digest") {
             digest = true
             func field(_ name: String) -> String? {
@@ -669,16 +680,27 @@ struct RTSPAuth {
             guard let n = field("nonce") else { return nil }
             realm = field("realm") ?? ""
             nonce = n
+            opaque = field("opaque")
+            qopAuth = (field("qop") ?? "").split(separator: ",").contains { $0.trimmingCharacters(in: .whitespaces).lowercased() == "auth" }
         } else {
             return nil
         }
     }
 
-    func header(method: String, uri: String, target: RTSPTarget) -> String? {
+    mutating func header(method: String, uri: String, target: RTSPTarget) -> String? {
         guard digest else { return "Basic " + Data("\(user):\(password)".utf8).base64EncodedString() }
         func md5(_ s: String) -> String { Insecure.MD5.hash(data: Data(s.utf8)).map { String(format: "%02x", $0) }.joined() }
-        let response = md5("\(md5("\(user):\(realm):\(password)")):\(nonce):\(md5("\(method):\(uri)"))")
-        return "Digest username=\"\(user)\", realm=\"\(realm)\", nonce=\"\(nonce)\", uri=\"\(uri)\", response=\"\(response)\""
+        let ha1 = md5("\(user):\(realm):\(password)"), ha2 = md5("\(method):\(uri)")
+        var h = "Digest username=\"\(user)\", realm=\"\(realm)\", nonce=\"\(nonce)\", uri=\"\(uri)\""
+        if qopAuth {
+            count += 1
+            let nc = String(format: "%08x", count)
+            h += ", qop=auth, nc=\(nc), cnonce=\"\(cnonce)\", response=\"\(md5("\(ha1):\(nonce):\(nc):\(cnonce):auth:\(ha2)"))\""
+        } else {
+            h += ", response=\"\(md5("\(ha1):\(nonce):\(ha2)"))\""
+        }
+        if let opaque { h += ", opaque=\"\(opaque)\"" }
+        return h
     }
 }
 

@@ -24,6 +24,8 @@ final class PretendRTSPCamera: @unchecked Sendable {
     let path: String
     /// A login the camera asks for with Digest, or nil for none.
     let login: RTSPLogin?
+    /// Offer Digest with qop "auth" (RFC 2617), as many cameras do, and accept only that form.
+    let qop: Bool
     private(set) var port: UInt16 = 0
 
     /// rtsp://127.0.0.1:<port>/live/av1
@@ -39,10 +41,12 @@ final class PretendRTSPCamera: @unchecked Sendable {
     private var color: (r: UInt8, g: UInt8, b: UInt8) = (220, 30, 30)
     private var sending = true
     private var log: [String] = []
+    private var lastNC = 0
     private let realm = "Pretend camera"
     private let nonce = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
 
-    init(codec: VideoCodec = .h264, width: Int = 640, height: Int = 360, fps: Int = 15, path: String = CameraPictureAddress.defaultPath, login: RTSPLogin? = nil) {
+    init(codec: VideoCodec = .h264, width: Int = 640, height: Int = 360, fps: Int = 15, path: String = CameraPictureAddress.defaultPath, login: RTSPLogin? = nil, qop: Bool = false) {
+        self.qop = qop
         self.codec = codec
         self.width = width
         self.height = height
@@ -182,7 +186,7 @@ final class PretendRTSPCamera: @unchecked Sendable {
         }
         if method != "OPTIONS", method != "TEARDOWN", let login, !authorized(headers["authorization"], method: method, uri: uri, login: login) {
             log.append("\(method) 401")
-            reply("401 Unauthorized", "WWW-Authenticate: Digest realm=\"\(realm)\", nonce=\"\(nonce)\"\r\n")
+            reply("401 Unauthorized", "WWW-Authenticate: Digest realm=\"\(realm)\", nonce=\"\(nonce)\"" + (qop ? ", qop=\"auth,auth-int\", opaque=\"5ec0\"" : "") + "\r\n")
             return
         }
         log.append(method)
@@ -216,7 +220,17 @@ final class PretendRTSPCamera: @unchecked Sendable {
         }
         func md5(_ s: String) -> String { Insecure.MD5.hash(data: Data(s.utf8)).map { String(format: "%02x", $0) }.joined() }
         guard field("username") == login.user, field("nonce") == nonce, let u = field("uri"), let resp = field("response") else { return false }
-        return resp == md5("\(md5("\(login.user):\(realm):\(login.password)")):\(nonce):\(md5("\(method):\(u)"))")
+        let ha1 = md5("\(login.user):\(realm):\(login.password)"), ha2 = md5("\(method):\(u)")
+        guard qop else { return resp == md5("\(ha1):\(nonce):\(ha2)") }
+        // qop=auth, nc and opaque come unquoted or quoted; the count must go up with each request.
+        func bare(_ name: String) -> String? {
+            guard let r = header.range(of: "\(name)=") else { return nil }
+            return header[r.upperBound...].prefix { $0 != "," }.trimmingCharacters(in: CharacterSet(charactersIn: "\" "))
+        }
+        guard bare("qop") == "auth", let nc = bare("nc"), let n = Int(nc, radix: 16), n > lastNC, let cnonce = field("cnonce"),
+              field("opaque") == "5ec0" else { return false }
+        lastNC = n
+        return resp == md5("\(ha1):\(nonce):\(nc):\(cnonce):auth:\(ha2)")
     }
 
     private func sdp() -> String {

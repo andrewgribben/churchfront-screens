@@ -80,10 +80,19 @@ extension BugfixSelfTest {
               && RTSPTarget("http://192.168.2.154/1") == nil && RTSPTarget("rtsp://") == nil)
 
         let reply = RTSPReply("RTSP/1.0 401 Unauthorized\r\nCSeq: 2\r\nWWW-Authenticate: Digest realm=\"cam\", nonce=\"abc\"\r\nWWW-Authenticate: Basic realm=\"cam\"\r\nContent-Length: 12")
-        let auth = RTSPAuth(reply.header("www-authenticate"), user: "u", password: "p")
+        var auth = RTSPAuth(reply.header("www-authenticate"), user: "u", password: "p")
         let header = RTSPTarget("rtsp://cam/1").flatMap { auth?.header(method: "DESCRIBE", uri: $0.uri, target: $0) } ?? ""
         check("cameraPictures.digest", reply.code == 401 && reply.contentLength == 12 && auth?.digest == true
               && header.hasPrefix("Digest username=\"u\", realm=\"cam\", nonce=\"abc\", uri=\"rtsp://cam:554/1\", response=\""))
+        // RFC 2617 Digest with qop=auth: the client nonce, a count that goes up, and the camera's opaque sent back.
+        var qop = RTSPAuth("Digest realm=\"cam\", nonce=\"abc\", qop=\"auth,auth-int\", opaque=\"xyz\"", user: "u", password: "p")
+        let t1 = RTSPTarget("rtsp://cam/1")!
+        let q1 = qop?.header(method: "DESCRIBE", uri: t1.uri, target: t1) ?? "", q2 = qop?.header(method: "SETUP", uri: t1.uri, target: t1) ?? ""
+        check("cameraPictures.digest.qopAuth", qop?.qopAuth == true && q1.contains("qop=auth, nc=00000001, cnonce=\"") && q2.contains("nc=00000002")
+              && q1.hasSuffix("opaque=\"xyz\"") && !header.contains("qop="))
+        // A port outside 1 to 65535 isn't an address (it used to stop the app), and the stream says so.
+        check("cameraPictures.target.badPort", RTSPTarget("rtsp://192.168.1.20:554444/live/av1") == nil && RTSPTarget("rtsp://h:99999/x") == nil
+              && RTSPTarget("rtsp://h:0/x") == nil && RTSPTarget("rtsp://h:65535/x")?.port == 65535)
         check("cameraPictures.replyBodyLimit", RTSPReply("RTSP/1.0 200 OK\r\nContent-Length: 99999999").contentLength == 99_999_999 && RTSPReply.maxBody > 4 << 10)
 
         func packet(_ seq: UInt16, _ ts: UInt32, _ marker: Bool, _ payload: [UInt8], type: UInt8 = 96) -> [UInt8] {
@@ -248,6 +257,25 @@ extension BugfixSelfTest {
             hub.release(real)
         }
 
+        // A port too big to exist: Offline with a plain reason, and the app keeps running.
+        let badPort = "rtsp://127.0.0.1:99999/live/av1"
+        hub.retain(badPort)
+        let badSaid = await waitFor(2) { if case .offline(let why) = hub.feed(badPort).status { return why.contains("isn't an RTSP address") }; return false }
+        check("cameraPictures.badPort.offline", badSaid)
+        hub.release(badPort)
+
+        // A camera that asks for Digest with qop=auth (RFC 2617) accepts the login.
+        let camQop = PretendRTSPCamera(codec: .h264, login: login, qop: true)
+        if await camQop.start() {
+            hub.retain(camQop.url, login: { login })
+            check("cameraPictures.login.qopAuth", await waitFor(6) { hub.feed(camQop.url).live } && camQop.requests.contains("DESCRIBE 401"))
+            hub.release(camQop.url)
+            await pause(0.5)
+            camQop.stop()
+        } else {
+            check("cameraPictures.login.qopAuth", false)
+        }
+
         // 4. The picture view: opens the stream when shown and closes it when gone.
         let cam2 = PretendRTSPCamera(codec: .h264)
         if await cam2.start() {
@@ -260,10 +288,40 @@ extension BugfixSelfTest {
             window.contentView = nil
             window.close()
             check("cameraPictures.view.closesStream", await waitFor(3) { hub.users(cam2.url) == 0 && cam2.connections == 0 })
+
+            // The same view given another address while shown: the old stream closes and the new one opens.
+            let cam3 = PretendRTSPCamera(codec: .h264)
+            if await cam3.start() {
+                let model = CameraPictureTestAddress(cam2.url)
+                window.contentView = NSHostingView(rootView: CameraPictureTestHost(model: model).frame(width: 480, height: 270))
+                window.orderBack(nil)
+                let first = await waitFor(6) { hub.feed(cam2.url).live && hub.users(cam2.url) == 1 }
+                model.url = cam3.url
+                let moved = await waitFor(6) { hub.feed(cam3.url).live && hub.users(cam3.url) == 1 && hub.users(cam2.url) == 0 }
+                let oldClosed = await waitFor(3) { cam2.connections == 0 }
+                check("cameraPictures.view.addressChange", first && moved && oldClosed)
+                window.contentView = nil
+                window.close()
+                check("cameraPictures.view.addressChangeCloses", await waitFor(3) { hub.users(cam3.url) == 0 && cam3.connections == 0 })
+                cam3.stop()
+            } else {
+                check("cameraPictures.view.addressChange", false)
+            }
             cam2.stop()
         } else {
             check("cameraPictures.view.opensStream", false)
         }
     }
+}
+
+/// A Cameras tab stand-in whose camera address can change while its picture is shown.
+@MainActor final class CameraPictureTestAddress: ObservableObject {
+    @Published var url: String
+    init(_ url: String) { self.url = url }
+}
+
+struct CameraPictureTestHost: View {
+    @ObservedObject var model: CameraPictureTestAddress
+    var body: some View { CameraPictureView(url: model.url, name: "Camera 1") }
 }
 #endif

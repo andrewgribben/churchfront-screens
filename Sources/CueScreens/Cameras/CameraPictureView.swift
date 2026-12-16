@@ -59,6 +59,12 @@ struct CameraPictureView: View {
         .accessibilityLabel("\(name) picture: \(feed.status.text)")
         .onAppear { RTSPFeedHub.shared.retain(url, login: login) }
         .onDisappear { RTSPFeedHub.shared.release(url) }
+        // The same view given another address (the camera's address edited while its picture is shown): close the
+        // old stream and open the new one, so neither is left behind.
+        .onChange(of: url) { old, new in
+            RTSPFeedHub.shared.release(old)
+            RTSPFeedHub.shared.retain(new, login: login)
+        }
     }
 }
 

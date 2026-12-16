@@ -30,7 +30,8 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   address is set for the camera. Screens reads RTSP itself (H.264 and H.265, no outside libraries) and decodes on the
   Mac's hardware decoder; a stream opens only while a picture of it is on screen, is shared by every view of the same
   camera, says Connecting, Live with its size and frame rate, or Offline with the reason, and reconnects on its own
-  after a dropped cable or a camera restart. A camera that wants a login gets it from the Keychain only; a login
+  after a dropped cable or a camera restart. A camera that wants a login gets it from the Keychain only (Basic, or Digest with or without
+  qop=auth); an address with an impossible port says so instead of stopping the app; a login
   typed into an address is taken out. A test copy opens only addresses on this Mac (the pretend camera) unless
   CUESCREENS_ALLOW_REAL_CAMERAS=1 is set. What goes to the screens and the stream is unchanged: it still comes from
   each camera's video input. The reader comes from our Churchfront Video fork (RTSPFeed.swift, onvif/all-together).
