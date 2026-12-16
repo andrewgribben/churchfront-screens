@@ -255,12 +255,14 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
     func readPresets(_ done: ((Result<[PresetSlot: String], CameraProblem>) -> Void)?) {
         guard let c = client, let p = profile?.token else { done?(.failure(Self.notConnected)); return }
         lastPresetRead = Date()
-        let gen = generation, offset = slotOffset
+        let gen = generation, offset = slotOffset, q = queue
         Task { [weak self] in
             let result: Result<[ONVIFPreset], Error>
             do { result = .success(try await c.presets(profile: p)) } catch { result = .failure(error) }
-            self?.queue.async {
-                guard let self, gen == self.generation else { return }
+            q.async {
+                // The link was stopped or reconnected meanwhile: the answer belongs to the old connection, but the
+                // caller still hears back, so nothing waits for ever.
+                guard let self, gen == self.generation else { done?(.failure(Self.restarted)); return }
                 switch result {
                 case .success(let list):
                     let n = Self.numbered(list, slotOffset: offset)
@@ -340,7 +342,9 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
             try await c.removePreset(profile: p.token, token: t)
             gone = !(try await c.presets(profile: p.token)).contains { $0.token == t }
         }) { [weak self] err in
-            let problem = err.map { CameraProblem("\($0)") }
+            // A delete the camera finished and confirmed before a restart is a delete.
+            let restartedOnly = (err as? CameraProblem) == Self.restarted
+            let problem = restartedOnly && gone ? nil : err.map { CameraProblem("\($0)") }
                 ?? (gone ? nil : CameraProblem("The camera still lists preset \(slot)."))
             guard let self else { done(problem); return }
             self.readPresets { _ in done(problem) }
@@ -493,16 +497,20 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
     // MARK: Helpers
 
     private static let notConnected = CameraProblem("The camera isn't connected.")
+    /// What a request on its way is told when the link stops or reconnects before it is answered.
+    static let restarted = CameraProblem("The connection to the camera was restarted before it answered. Check the camera's preset list.")
 
     /// Runs one request against the connected camera; `done` (on `queue`) gets the error, if any.
     private func run(_ work: @escaping (ONVIFClient, ONVIFProfile) async throws -> Void, done: ((Error?) -> Void)? = nil) {
         guard let c = client, let p = profile else { done?(ONVIFError.network("not connected")); return }
-        let gen = generation
+        let gen = generation, q = queue
         Task { [weak self] in
             var err: Error?
             do { try await work(c, p) } catch { err = error }
-            self?.queue.async {
-                guard let self, gen == self.generation else { return }
+            q.async {
+                // Stopped or reconnected meanwhile: still answer, so a save, delete or recall always finishes. The
+                // request may or may not have reached the camera, so the caller is told to check.
+                guard let self, gen == self.generation else { done?(err ?? Self.restarted); return }
                 done?(err)
             }
         }
