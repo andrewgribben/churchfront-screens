@@ -92,6 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Watchdog.shared.start()
             GoLiveScheduler.shared.start()           // going live by the clock, from this library's own schedule
             CameraOnAir.startWatching()              // which camera is on air, fades included
+            CameraLinks.shared.startWatching()       // one connection per camera while camera control is on
             if !ProcessInfo.processInfo.environment.keys.contains(where: { $0.hasPrefix("CUESCREENS_") && $0.hasSuffix("TEST") }) {
                 Backups.shared.start()               // slides and settings, daily
                 let gone = MediaCheck.missing().count
@@ -145,6 +146,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// the default, so a stray Return keeps the screens up. It says what goes
     /// dark when something is showing. Test runs quit without asking.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let reply = shouldTerminate()
+        // Cameras are left still before the app goes: their stops go out after any move still on its way, with a
+        // short limit so a camera that doesn't answer never holds up quitting.
+        guard reply == .terminateNow, MainActor.assumeIsolated({ CameraLinks.shared.hasLinks }) else { return reply }
+        MainActor.assumeIsolated {
+            CameraLinks.shared.shutDown { NSApp.reply(toApplicationShouldTerminate: true) }
+        }
+        return .terminateLater
+    }
+
+    private func shouldTerminate() -> NSApplication.TerminateReply {
         if ProcessInfo.processInfo.environment.keys.contains(where: { $0.hasPrefix("CUESCREENS_") && $0.hasSuffix("TEST") }) {
             return .terminateNow
         }

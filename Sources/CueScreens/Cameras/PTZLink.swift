@@ -39,6 +39,9 @@ protocol PTZLink: AnyObject {
     func start()
     /// Leaves the camera still and disconnects.
     func stop()
+    /// Leaves the camera still and disconnects, then calls `done` once the stops have been sent (after any move
+    /// still on its way), so quitting can wait for them.
+    func stop(then done: (() -> Void)?)
 
     /// Pan and tilt speeds from -1 to 1 (right and up positive), with a curve for fine control near the middle.
     /// A move lasts only a couple of seconds unless renewed, so a camera that stops hearing from the app stops.

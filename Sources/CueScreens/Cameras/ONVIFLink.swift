@@ -88,6 +88,9 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
     private var focusSending = false
     private var focusStopTries = 0
     private var focusStopEchoed = true
+    /// The move and focus requests on their way, so a teardown's stops go out after them.
+    private var moveTask: Task<Void, Never>?
+    private var focusTask: Task<Void, Never>?
 
     /// `login` is asked each time the link connects, so a login saved later is used on the next try.
     init(host: String, port: UInt16 = 8080, slotOffset: Int = 0, queue: DispatchQueue = .main, login: @escaping () -> ONVIFCredential?) {
@@ -153,20 +156,42 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
         }
     }
 
-    func stop() {
-        // Leave the camera still: a last stop if it was moving.
-        if let c = client, let p = profile?.token, !(sent?.isStop ?? true) || !want.isStop {
-            Task { try? await c.stop(profile: p) }
-        }
-        if let c = client, focusWant != 0 || (focusSent ?? 1) != 0, let v = profile?.videoSource {
-            Task { try? await c.focusStop(videoSource: v) }
-        }
-        want = Motion()
+    func stop() { stop(then: nil) }
+
+    /// Leaves the camera still and disconnects. A move or focus request still on its way is let land first, so
+    /// the stops always come after it; then the stop is sent twice, a moment apart (each tried again once if it
+    /// fails), and `done` runs on `queue` once they have gone, or straight away when nothing was moving.
+    func stop(then done: (() -> Void)?) {
+        let c = client, p = profile
+        let mayMove = sending || !want.isStop || (sent.map { !$0.isStop || !stopEchoed } ?? false)
+        let mayFocus = focusSending || focusWant != 0 || (focusSent.map { $0 != 0 } ?? true) || !focusStopEchoed
+        let pending = [moveTask, focusTask].compactMap { $0 }
+        want = Motion(); sent = nil; sending = false; stopEchoed = true
         focusWant = 0; focusSent = 0; focusSending = false; focusStopEchoed = true
+        moveTask = nil; focusTask = nil
         generation += 1
         timer?.cancel(); timer = nil
         client = nil; profile = nil
         isOnline = false
+        let q = queue
+        guard let c, let p, mayMove || (mayFocus && p.videoSource != nil) else {
+            if let done { q.async { done() } }
+            return
+        }
+        let video = mayFocus ? p.videoSource : nil
+        Task {
+            for t in pending { await t.value }
+            for round in 0..<2 {
+                if mayMove {
+                    if (try? await c.stop(profile: p.token)) == nil { try? await c.stop(profile: p.token) }
+                }
+                if let v = video {
+                    if (try? await c.focusStop(videoSource: v)) == nil { try? await c.focusStop(videoSource: v) }
+                }
+                if round == 0 { try? await Task.sleep(nanoseconds: 300_000_000) }
+            }
+            if let done { q.async { done() } }
+        }
     }
 
     /// Asks the camera whether it's moving every few seconds (to know it's there), renews a move before its dead
@@ -365,7 +390,7 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
         }
         sending = true
         let gen = generation
-        Task { [weak self] in
+        moveTask = Task { [weak self] in
             var ok = true
             do {
                 if m.isStop { try await c.stop(profile: p) }
@@ -416,7 +441,7 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
         let fromStill = (focusSent ?? 0) == 0
         focusSending = true
         let gen = generation
-        Task { [weak self] in
+        focusTask = Task { [weak self] in
             var ok = true
             do {
                 if m == 0 {
