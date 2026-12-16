@@ -70,6 +70,10 @@ enum EditTabsShots {
                 let was = UserDefaults.standard.string(forKey: MeTube.addressKey)
                 UserDefaults.standard.set(address, forKey: MeTube.addressKey)
                 ui.bottom = .youtube
+                // CUESCREENS_SHOTS_AUDIO_LINK: a real playlist for the audio pictures, on a real MeTube; the video
+                // pictures, which send made-up links, are then left out.
+                let audioLink = ProcessInfo.processInfo.environment["CUESCREENS_SHOTS_AUDIO_LINK"]
+                if audioLink == nil {
                 YouTubeDownloads.shared.start("https://video.example/watch?v=1")
                 await shot("02-show-lower-youtube-downloading")
                 for _ in 0..<40 where YouTubeDownloads.shared.jobs.contains(where: { $0.failed == nil }) { try? await Task.sleep(nanoseconds: 250_000_000) }
@@ -80,12 +84,20 @@ enum EditTabsShots {
                     for _ in 0..<40 where !YouTubeDownloads.shared.jobs.isEmpty { try? await Task.sleep(nanoseconds: 250_000_000) }
                     await shot("02-show-lower-youtube-found")
                 }
+                }
                 // Audio only: a playlist's audio downloading, then what was added (one track fails on the stand-in
                 // server), then the music playlist it made, in the Audio tab.
                 YouTubeDownloads.shared.audioOnly = true
-                YouTubeDownloads.shared.start("https://www.youtube.com/playlist?list=PLtest", audio: true)
+                YouTubeDownloads.shared.start(audioLink ?? "https://www.youtube.com/playlist?list=PLtest", audio: true)
                 await shot("02-show-lower-youtube-audio-downloading")
-                for _ in 0..<80 where YouTubeDownloads.shared.jobs.contains(where: { $0.audio && $0.failed == nil && $0.finished == nil }) {
+                if audioLink != nil {
+                    // Partway through, for the progress bar on a real download.
+                    for _ in 0..<120 where YouTubeDownloads.shared.jobs.first(where: { $0.audio })?.status.hasPrefix("Downloading") != true {
+                        try? await Task.sleep(nanoseconds: 250_000_000)
+                    }
+                    await shot("02-show-lower-youtube-audio-progress")
+                }
+                for _ in 0..<(audioLink == nil ? 80 : 2400) where YouTubeDownloads.shared.jobs.contains(where: { $0.audio && $0.failed == nil && $0.finished == nil }) {
                     try? await Task.sleep(nanoseconds: 250_000_000)
                 }
                 await shot("02-show-lower-youtube-audio-done")

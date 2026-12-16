@@ -131,14 +131,20 @@ extension MeTube {
     /// What browse says a link is: a playlist's title and entries, or nil for a single video (or a MeTube without
     /// browse, which then gets the link as it is).
     private static func browse(_ link: String) async throws -> (title: String, entries: [AudioEntry])? {
-        let reply: [String: Any]
-        do { reply = try await request("browse", post: ["url": link]) } catch let p as Problem where p.message.contains("answered 404") || p.message.contains("answered 405") {
-            return nil
+        var reply: [String: Any] = [:]
+        // Asked twice: YouTube sometimes answers MeTube's look at a playlist with nothing for a moment.
+        for attempt in 0..<2 {
+            if attempt > 0 { try await Task.sleep(nanoseconds: 3_000_000_000) }
+            do { reply = try await request("browse", post: ["url": link]) } catch let p as Problem where p.message.contains("answered 404") || p.message.contains("answered 405") {
+                return nil
+            }
+            if reply["status"] as? String == "ok" { break }
         }
         guard reply["status"] as? String == "ok" else {
             // Not a playlist after all (a video link with a list= MeTube can't open): treated as the one video.
             if videoID(link) != nil { return nil }
-            throw Problem(message: "MeTube couldn't open the playlist: \(said(reply) ?? "no reason given").")
+            let why = said(reply).map { $0.hasSuffix(".") ? String($0.dropLast()) : $0 } ?? "no reason given"
+            throw Problem(message: "MeTube couldn't list the playlist's videos (it said: \(why)). YouTube sometimes turns MeTube away for a while; try again later.")
         }
         let entries = (reply["entries"] as? [[String: Any]] ?? []).compactMap { e -> AudioEntry? in
             guard let u = e["url"] as? String, !u.isEmpty else { return nil }
