@@ -99,6 +99,7 @@ enum BugfixSelfTest {
             quickWins(check)
             await bibleVersions(check)
             await removedLiveItem(check)
+            await liveLayersReported(check)
             r["failed"] = r.filter { ($0.value as? Bool) == false }.map(\.key).sorted()
             Store.shared.saveNow()
             if let d = try? JSONSerialization.data(withJSONObject: r, options: [.prettyPrinted, .sortedKeys]) {
@@ -109,6 +110,71 @@ enum BugfixSelfTest {
     }
 
     private static func slide(_ s: String) -> Slide { .text(s) }
+
+    /// get_now reports every layer that is live: an announcement slide on the announcements layer over media is
+    /// named with its presentation (the playlist's own copy, by id), slide and item; each screen lists the layers
+    /// showing on it; the open slide says it is on air; and edit_playlist won't remove the item on that layer.
+    @MainActor private static func liveLayersReported(_ check: (String, Bool) -> Void) async {
+        let store = Store.shared, live = Live.shared, ui = UIState.shared
+        let before = store.show
+        let beforeOpen = (ui.presentationID, ui.selectedSlideID)
+        live.perform(.clearAll, source: "test")
+        let welcome = SlideGroup(name: "Welcome", color: .white, slides: [slide("Good morning")])
+        let online = Slide.text("Join us online")
+        let shared = Presentation(name: "Layers Notices", kind: .announcement, groups: [welcome])
+        var copy = Presentation(name: "Layers Notices", kind: .announcement,
+                                groups: [welcome, SlideGroup(name: "Online", color: .white, slides: [online])])
+        copy.groups[0].id = UUID(); copy.groups[0].slides[0].id = UUID()
+        store.update(shared); store.update(copy)
+        let pl = Playlist(name: "Layers Carols", items: [PlaylistItem(kind: .header("Before")), PlaylistItem(kind: .presentation(copy.id))])
+        let stream = ScreenConfig(name: "Layers Stream", enabled: true)
+        let projector = ScreenConfig(name: "Layers Projector", enabled: true)
+        store.editShow { s in
+            s.playlists.append(pl)
+            s.screens += [stream, projector]
+            if let li = s.looks.firstIndex(where: { $0.id == s.lookID }) {
+                s.looks[li].screens[stream.id] = ScreenLook(layers: [.media, .slide, .announcements, .props, .messages])
+                s.looks[li].screens[projector.id] = ScreenLook(layers: [.media, .slide])
+            }
+        }
+        live.media = MediaRef(path: "#203040", kind: .color)
+        live.perform(.triggerPlaylistItem(playlist: pl.id, item: 1, slide: 1), source: "test")
+        check("248.setup", live.announcement?.presentationID == copy.id && live.slide == nil)
+
+        let state = AssistantTools.liveState()
+        let a = state["announcement"] as? [String: Any]
+        check("248.announcementNamed", a?["presentation"] as? String == copy.name && a?["presentation_id"] as? String == copy.id.uuidString
+              && a?["n"] as? Int == 2 && a?["group"] as? String == "Online" && a?["playlist"] as? String == pl.name && a?["item"] as? Int == 2)
+        let on = state["on_screens"] as? [String: [String]]
+        check("248.streamLayers", on?[stream.name] == ["media", "announcements"])
+        check("248.projectorLayers", on?[projector.name] == ["media"])
+
+        // Props and a message on the stream's look too.
+        let propID = UUID()
+        live.props = [propID]
+        live.message = Live.LiveMessage(id: UUID(), text: "Car park full")
+        check("248.overlays", (AssistantTools.liveState()["on_screens"] as? [String: [String]])?[stream.name]
+              == ["media", "announcements", "props", "messages"])
+        live.props = []; live.message = nil
+
+        // The slide open in Edit says it is on air on the announcements layer; the same words in the other copy don't.
+        ui.presentationID = copy.id; ui.selectedSlideID = online.id
+        let sel = ConnectorTools.now()["selected_slide"] as? [String: Any]
+        check("248.selectedOnAir", sel?["on_air"] as? [String] == ["announcements"])
+        ui.presentationID = shared.id; ui.selectedSlideID = welcome.slides[0].id
+        check("248.otherCopyNotOnAir", (ConnectorTools.now()["selected_slide"] as? [String: Any])?["on_air"] == nil)
+
+        // edit_playlist refuses to remove the item live on the announcements layer.
+        let removed = await AssistantTools.run("edit_playlist", ["playlist": pl.name, "remove": "2"], confirm: { _ in false })
+        check("248.removeRefused", removed.isError && store.playlist(pl.id)?.items.count == 2)
+
+        live.perform(.clearAll, source: "test")
+        live.perform(.clear(.announcements), source: "test")
+        check("248.clearedGone", AssistantTools.liveState()["announcement"] == nil)
+        ui.presentationID = beforeOpen.0; ui.selectedSlideID = beforeOpen.1
+        store.editShow { $0 = before }
+        store.delete(shared.id); store.delete(copy.id)
+    }
 
     private static func portraitStage(_ check: (String, Bool) -> Void) {
         let store = Store.shared, live = Live.shared
