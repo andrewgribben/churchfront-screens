@@ -23,7 +23,7 @@ enum ConnectorTools {
             ["name": name, "description": description, "input_schema": ["type": "object", "properties": props, "required": required]]
         }
         return [
-            tool("get_now", "What the operator has open and what's on the screens right now: the open presentation and selected slide (\"this slide\", with canvas_n in Edit), the playlist and item, the live and next slide, media, the video input layer (its source and the screens showing it), music, look and timers. Small; use it before get_show for anything about \"this\" or \"now\".", [:]),
+            tool("get_now", "What the operator has open and what's on the screens right now: the open presentation and selected slide (\"this slide\", with canvas_n in Edit), the playlist and item, what is live (the slide and the announcement, each with its presentation, slide and playlist item; media; props; message; the video input layer), on_screens (each screen's layers showing something now), music, look and timers. selected_slide.on_air names the layers it is live on. Small; use it before get_show for anything about \"this\" or \"now\".", [:]),
             tool("batch", "Run several tool calls in one, in order, as one undo step: {calls: [{tool, input}, ...]}. Stops at the first error unless keep_going. Use it for a run of edits, and to run setup tools (setup_tools lists them).",
                  ["calls": ["type": "array", "items": ["type": "object", "properties": [
                     "tool": ["type": "string"], "input": ["type": "object"]], "required": ["tool"]]],
@@ -84,6 +84,9 @@ enum ConnectorTools {
                 var selected: [String: Any] = ["n": number, "id": sid.uuidString, "group": group.name, "text": slide.plainText,
                                                "notes": slide.notes, "media": slide.media?.name ?? ""]
                 if ui.editing { selected["canvas_n"] = canvasNumber }
+                // On air now, on the slide layer, the announcements layer or both: an edit shows on the screens.
+                let on = AssistantTools.onAir(slideID: sid)
+                if !on.isEmpty { selected["on_air"] = on }
                 d["selected_slide"] = selected
             }
         }

@@ -1181,8 +1181,13 @@ enum AssistantTools {
     static func liveState() -> [String: Any] {
         let live = Live.shared
         var d: [String: Any] = ["look": Store.shared.currentLook.name, "screens_on": live.showScreens]
-        if let p = live.presentation(for: live.slide), let s = live.currentSlide {
-            d["slide"] = ["presentation": p.name, "n": s.index + 1, "group": s.group.name, "text": s.slide.plainText]
+        if let c = live.slide, let s = live.currentSlide, let p = live.presentation(for: c) {
+            d["slide"] = liveCue(c, s, p)
+        }
+        // The announcements layer plays its own presentation over the slide layer's, so a slide can be on air
+        // there while the slide layer is empty or shows something else.
+        if let c = live.announcement, let s = live.playSlide(c), let p = live.presentation(for: c) {
+            d["announcement"] = liveCue(c, s, p)
         }
         if let n = live.nextSlide { d["next"] = n.slide.plainText }
         if let m = live.media { d["media"] = m.name }
@@ -1215,7 +1220,51 @@ enum AssistantTools {
             store.stageLayout(store.stageLayoutID(for: sc)).map { (sc.name, $0.name) }
         }, uniquingKeysWith: { a, _ in a })
         if !stages.isEmpty { d["stage_layouts"] = stages }
+        let showing = layersShowing()
+        if !showing.isEmpty { d["on_screens"] = showing }
         return d
+    }
+
+    /// A slide live on the slide or announcements layer: its presentation (by id too, since a playlist can hold
+    /// its own copy with the same name), number, group, words, and the playlist item it was fired from.
+    static func liveCue(_ c: Live.Cue, _ s: PlaySlide, _ p: Presentation) -> [String: Any] {
+        var d: [String: Any] = ["presentation": p.name, "presentation_id": p.id.uuidString, "n": s.index + 1,
+                                "slide_id": s.slide.id.uuidString, "group": s.group.name, "text": s.slide.plainText]
+        if let pid = c.playlistID, let pl = Store.shared.playlist(pid) {
+            d["playlist"] = pl.name
+            if let i = c.itemIndex { d["item"] = i + 1 }
+        }
+        return d
+    }
+
+    /// Each enabled audience screen with the layers showing something on it now, bottom to top (video, media,
+    /// slide, announcements, props, messages), as its live look draws them. Screens showing nothing are left out.
+    /// Screen names aren't unique, so a repeated name keeps the first.
+    static func layersShowing() -> [String: [String]] {
+        let store = Store.shared, live = Live.shared
+        var out: [String: [String]] = [:]
+        for sc in store.show.screens where sc.role == .audience && sc.enabled && out[sc.name] == nil {
+            let look = store.liveLook(for: sc.id)
+            let bottom = live.bottomLayers(forScreen: sc.id)
+            var layers: [Layer] = []
+            if bottom.input != nil { layers.append(.videoInput) }
+            if bottom.media != nil { layers.append(.media) }
+            if ShownSlide.live(look: look) != nil { layers.append(.slide) }
+            if look.layers.contains(.announcements), live.playSlide(live.announcement) != nil { layers.append(.announcements) }
+            if look.layers.contains(.props), !live.props.isEmpty { layers.append(.props) }
+            if look.layers.contains(.messages), live.message != nil { layers.append(.messages) }
+            if !layers.isEmpty { out[sc.name] = layers.map(\.rawValue) }
+        }
+        return out
+    }
+
+    /// The layers a slide is on air on now ("slide", "announcements"), empty when it isn't live.
+    static func onAir(slideID: UUID) -> [String] {
+        let live = Live.shared
+        var on: [String] = []
+        if live.currentSlide?.slide.id == slideID { on.append(Layer.slide.rawValue) }
+        if live.playSlide(live.announcement)?.slide.id == slideID { on.append(Layer.announcements.rawValue) }
+        return on
     }
 
     /// get_show: a short summary by default; one section in full on request.

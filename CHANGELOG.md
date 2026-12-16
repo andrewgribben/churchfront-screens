@@ -25,6 +25,14 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   Help, Remote commands lists edit's six tabs.
 
 ### Fixed
+- The connector's get_now (and get_show's live section) now reports a slide live on the announcements layer.
+  It only read the slide layer, so an announcement showing over the media on an output looked like nothing was
+  live, and an agent editing that slide couldn't tell it was on air. live.announcement now names its
+  presentation (with its id, since a playlist can hold its own copy with the same name), slide, group, words
+  and playlist item, as live.slide does; live.on_screens lists each enabled audience screen with the layers
+  showing on it now (video, media, slide, announcements, props, messages); and get_now's selected_slide.on_air
+  names the layers the open slide is live on. The get_now description changed, so the Claude extension's
+  connector needs refreshing when this is installed.
 - Downloads through MeTube save into a library on another disk again. The file MeTube sends arrives in the
   Mac's temporary folder on the start-up disk, and moving it straight onto the library's disk failed with
   "couldn't be saved in the folder YouTube", whatever the video's title. It is now copied into the YouTube
