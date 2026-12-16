@@ -260,6 +260,11 @@ enum CommandParser {
                         case "stage", "stage messages", "stage message": KeyMap.openStage()
                         case "phrases", "quick phrases", "stage phrases": ui.editStagePhrases()
                         case "props", "prop", "overlays", "overlay": ui.editProp(nil)
+                        // edit cameras: the Cameras tab, while camera control is on.
+                        case "cameras", "ptz", "ptz cameras": CamerasTabState.open(nil)
+                        // edit camera <name>: the Cameras tab on that camera.
+                        case _ where page.hasPrefix("camera "):
+                            CamerasTabState.open(Store.shared.show.camera(named: String(page.dropFirst("camera ".count)))?.id)
                         case "reset tabs", "tabs reset", "reset tab order": ui.editTabOrder = UIState.EditTab.allCases
                         // edit tabs <names, in order>: Edit's tab order.
                         case _ where page.hasPrefix("tabs "):

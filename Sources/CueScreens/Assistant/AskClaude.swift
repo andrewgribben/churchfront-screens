@@ -218,6 +218,13 @@ final class AskClaude {
             changes.append(Change(text: text, presentationID: Self.presentation(input)))
             Live.shared.log("Ask Claude: \(text)")
         }
+        if let jpeg = out.image, !out.isError {
+            // A camera's snapshot goes back as a picture Claude can look at, with the text.
+            return ["type": "tool_result", "tool_use_id": id, "content": [
+                ["type": "text", "text": out.text],
+                ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": jpeg.base64EncodedString()]],
+            ] as [[String: Any]]]
+        }
         return result(out.text, error: out.isError)
     }
 

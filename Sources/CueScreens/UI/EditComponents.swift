@@ -16,6 +16,7 @@ struct EditComponentArea: View {
                 case .timers: TimersPage()
                 case .messages: MessagesPage()
                 case .props: PropsPage()
+                case .cameras: CamerasPage()
                 case .slides, .design: EmptyView()
                 }
             }

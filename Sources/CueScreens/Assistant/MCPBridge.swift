@@ -118,6 +118,7 @@ final class MCPBridge {
                 let outcome = await AssistantTools.run(name, input) { q in await Connector.shared.confirm(q) }
                 if let s = outcome.summary { Live.shared.log("Claude app: \(s)") }
                 reply = ["text": outcome.text, "isError": outcome.isError]
+                if let jpeg = outcome.image { reply["image"] = jpeg.base64EncodedString() }
             default:
                 reply = ["error": "unknown op"]
             }

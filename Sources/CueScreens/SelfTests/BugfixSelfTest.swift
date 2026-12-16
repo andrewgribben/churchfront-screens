@@ -73,6 +73,7 @@ enum BugfixSelfTest {
             await mediaProps(check)
             await cameraProps(check)
             await cameraSetup(check)
+            await camerasTab(check)
             showModeOverlays(check)
             await operatorPanelAndDesign(check)
             visualSystem(check)

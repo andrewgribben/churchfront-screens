@@ -162,7 +162,10 @@ while let line = readLine(strippingNewline: true) {
         }
         do {
             let r = try b.request(["op": "call", "name": name, "input": args])
-            reply(id, ["content": [["type": "text", "text": r["text"] as? String ?? ""]], "isError": r["isError"] as? Bool ?? false])
+            var content: [[String: Any]] = [["type": "text", "text": r["text"] as? String ?? ""]]
+            // A picture the app hands back (a camera's snapshot) goes with the text as an image.
+            if let image = r["image"] as? String, !image.isEmpty { content.append(["type": "image", "data": image, "mimeType": "image/jpeg"]) }
+            reply(id, ["content": content, "isError": r["isError"] as? Bool ?? false])
         } catch {
             reply(id, ["content": [["type": "text", "text": "\(AppIdentity.name) did not answer: \(error.localizedDescription)"]], "isError": true])
         }

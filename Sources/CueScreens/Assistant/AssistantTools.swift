@@ -153,7 +153,7 @@ enum AssistantTools {
                       "screen": str, "layers": ["type": "array", "items": ["type": "string", "enum": Layer.allCases.map(\.rawValue)]],
                       "theme": str], "required": ["screen", "layers"]]]],
                  ["name", "screens"]),
-        ] + SongTools.definitions + SongSearchTools.definitions + DesignTools.definitions + TransitionTools.definitions + SyncTools.definitions + BibleTools.definitions + PlanningCenterTools.definitions + MeTubeTools.definitions + PraiseChartsTools.definitions + BroadcastTools.definitions + PropTools.definitions + CameraTools.definitions + ObjectTools.definitions + ConnectorTools.definitions
+        ] + SongTools.definitions + SongSearchTools.definitions + DesignTools.definitions + TransitionTools.definitions + SyncTools.definitions + BibleTools.definitions + PlanningCenterTools.definitions + MeTubeTools.definitions + PraiseChartsTools.definitions + BroadcastTools.definitions + PropTools.definitions + CameraTools.definitions + CameraMoveTools.definitions + ObjectTools.definitions + ConnectorTools.definitions
     }()
 
     /// What an MCP client reads at the start of every chat: everything but the setup tools,
@@ -167,6 +167,7 @@ enum AssistantTools {
         var isError = false
         var summary: String? = nil        // one line for the transcript
         var declined = false              // Ask Claude: the operator said no to changing what is on air
+        var image: Data? = nil            // a JPEG picture to hand back with the text (camera_snapshot)
     }
 
     /// Every tool call goes through here. Security: text Claude reads (an imported document, song
@@ -204,6 +205,7 @@ enum AssistantTools {
             }
         }
         let reads = name.hasPrefix("get_") || name.hasPrefix("search_") || ["read_document", "live", "open", "undo", "setup_tools"].contains(name)
+            || CameraMoveTools.changeNothingInLibrary.contains(name)
         // Every tool that reads a file's contents back to Claude asks first for anything outside the usual
         // places (hidden folders, Library, system folders), whichever tool it goes through.
         let unusual = readPaths(name, input).filter { !DocumentText.isUsualPlace($0) }
@@ -260,6 +262,7 @@ enum AssistantTools {
         // Each change a connector call makes is one undo step (Edit > Undo, or the undo tool): the library
         // as it stood before, put back in one go (a wrong AI edit mid-service comes straight back).
         let reads = name.hasPrefix("get_") || name.hasPrefix("search_") || ["read_document", "live", "open", "undo", "setup_tools"].contains(name)
+            || CameraMoveTools.changeNothingInLibrary.contains(name)
         let before = reads || Store.connectorActing ? nil : store.snapshot()
         let wasActing = Store.connectorActing
         Store.connectorActing = true
@@ -272,6 +275,7 @@ enum AssistantTools {
             if ObjectTools.handles(name) { return try await ObjectTools.run(name, input, confirm: confirm) }
             if PropTools.handles(name) { return try await PropTools.run(name, input) }
             if CameraTools.handles(name) { return try CameraTools.run(name, input) }
+            if CameraMoveTools.handles(name) { return try await CameraMoveTools.run(name, input, confirm: confirm) }
             if name == "bible" { return try await BibleTools.run(input, confirm: confirm) }
             if name == "metube" { return try await MeTubeTools.run(input, confirm: confirm) }
             if DesignTools.handles(name) { return try await DesignTools.run(name, input) }

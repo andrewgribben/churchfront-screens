@@ -168,7 +168,7 @@ struct EditWorkspaceBar: View {
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 4) {
-            TabStrip(style: .document, tabs: ui.editTabOrder, selection: $ui.editTab,
+            TabStrip(style: .document, tabs: UIState.EditTab.visible, selection: $ui.editTab,
                      title: \.rawValue, icon: \.icon, help: Self.help, dragKind: "edittab",
                      reorder: { m, t in ui.editTabOrder = TabOrder.move(m, onto: t, in: ui.editTabOrder) },
                      step: { t, d in ui.editTabOrder = TabOrder.step(t, by: d, in: ui.editTabOrder) },
@@ -207,6 +207,9 @@ struct EditWorkspaceBar: View {
         }
         .padding(.horizontal, 12).frame(height: Columns.rowHeight, alignment: .bottom)   // as tall as Show's bar, so the columns don't move between modes
         .background(Signal.chrome)
+        // Cameras leaves the row when camera control is turned off; the tab that was open goes back to Slides.
+        .onAppear { if !ui.editTab.available { ui.editTab = .slides } }
+        .onChange(of: store.show.cameraSettings.enabled) { _, _ in if !ui.editTab.available { ui.editTab = .slides } }
     }
 
     /// Changes today · N: every change made today, Claude's and the operator's, each with Undo, in a popover.
@@ -246,6 +249,7 @@ struct EditWorkspaceBar: View {
         case .timers: "Timers: kind, length, overrun and cues"
         case .messages: "Messages for the audience and stage screens"
         case .props: "Props: graphics put up over everything"
+        case .cameras: "Cameras: their pictures, moving them, and setting each one up"
         }
         return what + (key.map { " (\($0))" } ?? "") + ". Drag to reorder."
     }

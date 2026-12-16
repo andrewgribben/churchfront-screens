@@ -16,13 +16,16 @@ struct CameraPictureView: View {
     let name: String
     /// A small tile: shorter status text.
     var compact = false
+    /// Whether the live picture's size and rate show on it (a thumbnail too small for them leaves them off).
+    var showsLiveSize = true
     @ObservedObject private var feed: RTSPFeed
     private let login: (() -> RTSPLogin?)?
 
-    init(url: String, name: String, compact: Bool = false, login: (() -> RTSPLogin?)? = nil) {
+    init(url: String, name: String, compact: Bool = false, showsLiveSize: Bool = true, login: (() -> RTSPLogin?)? = nil) {
         self.url = url
         self.name = name
         self.compact = compact
+        self.showsLiveSize = showsLiveSize
         self.login = login
         feed = RTSPFeedHub.shared.feed(url, login: login)
     }
@@ -43,7 +46,7 @@ struct CameraPictureView: View {
                 .padding(8)
                 .background(RoundedRectangle(cornerRadius: Signal.rMD).fill(Color.black.opacity(0.6)))
             }
-            if let text = feed.status.liveText {
+            if showsLiveSize, let text = feed.status.liveText {
                 HStack(spacing: 4) {
                     Circle().fill(Signal.success).frame(width: 6, height: 6)
                     Text(text).font(Signal.mono(compact ? 10 : 11)).foregroundStyle(.white.opacity(0.85)).lineLimit(1)

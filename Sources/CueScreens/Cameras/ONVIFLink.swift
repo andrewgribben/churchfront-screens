@@ -494,6 +494,14 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
         }
     }
 
+    func readAutoFocus(_ done: @escaping (Bool?) -> Void) {
+        var on: Bool?
+        run({ c, p in
+            guard let v = p.videoSource else { return }
+            on = try await c.autoFocusIsOn(videoSource: v)
+        }) { _ in done(on) }
+    }
+
     // MARK: Helpers
 
     private static let notConnected = CameraProblem("The camera isn't connected.")

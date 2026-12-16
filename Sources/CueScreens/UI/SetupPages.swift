@@ -106,7 +106,7 @@ struct VideoInPage: View {
                   empty: "None found. A Blackmagic port shows here once it's set to input in Desktop Video Setup.")
             group("NDI sources", note: NDIFeed.runtime == nil ? "NDI runtime not installed" : "On the network", items: sources.filter { $0.kind == "NDI" },
                   empty: NDIFeed.runtime == nil ? "Install the NDI runtime to see sources on the network." : "No NDI sources on the network right now.")
-            CameraControlSection(inputs: sources.map { ($0.ref.path, $0.kind == "NDI" ? "\($0.name) (NDI)" : $0.name) })
+            CameraControlSection()
             HStack(spacing: 12) {
                 RowSwitch(isOn: Binding(get: { broadcast.enabled }, set: { broadcast.enabled = $0 }))
                 VStack(alignment: .leading, spacing: 2) {

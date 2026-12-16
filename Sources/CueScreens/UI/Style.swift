@@ -319,7 +319,7 @@ final class UIState {
         get {
             switch editTab {
             case .macros: .macro
-            case .timers, .messages, .props: .tools
+            case .timers, .messages, .props, .cameras: .tools
             case .slides, .design: .slide
             }
         }
@@ -449,9 +449,11 @@ final class UIState {
     /// canvases). The order is the operator's (`editTabOrder`); commands and keys find a tab by its name.
     enum EditTab: String, CaseIterable, Identifiable {
         case slides = "Slides", design = "Design", macros = "Macros", timers = "Timers", messages = "Messages", props = "Props"
+        case cameras = "Cameras"
         var id: String { rawValue }
         var icon: String {
             switch self {
+            case .cameras: "video"
             case .slides: "rectangle.on.rectangle"
             case .design: "paintpalette"
             case .macros: "square.grid.2x2"
@@ -463,7 +465,11 @@ final class UIState {
         /// The tabs that were the Timers and messages workspace (the tools column), with Props.
         var isTool: Bool { self == .timers || self == .messages || self == .props }
         /// The tabs without the service column: a list (or a canvas) in the middle and its inspector on the right.
-        var isComponent: Bool { self == .macros || isTool }
+        var isComponent: Bool { self == .macros || self == .cameras || isTool }
+        /// Whether the tab is in the row now: Cameras only while camera control is on.
+        @MainActor var available: Bool { self != .cameras || Store.shared.show.cameraSettings.enabled }
+        /// Edit's tabs in the operator's order, without those not available now.
+        @MainActor static var visible: [EditTab] { UIState.shared.editTabOrder.filter(\.available) }
         /// A tab by the word a command or connector uses. The old workspace's words land on Timers.
         static func named(_ s: String) -> EditTab? {
             switch s.lowercased().trimmingCharacters(in: .whitespaces) {
@@ -473,6 +479,7 @@ final class UIState {
             case "tools", "screens", "timers", "timer", "timers and messages": .timers
             case "messages", "message", "stage", "stage messages", "stage message": .messages
             case "props", "prop", "overlays", "overlay": .props
+            case "cameras", "ptz", "ptz cameras": .cameras
             default: nil
             }
         }
