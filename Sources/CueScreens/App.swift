@@ -120,6 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             BundleSelfTest.runIfAsked()
             VisualShots.runIfAsked()
             AuditShots.runIfAsked()
+            CameraSetupShots.runIfAsked()
             EditTabsShots.runIfAsked()
             MessageStylesShots.runIfAsked()
             AskClaudeShots.runIfAsked()

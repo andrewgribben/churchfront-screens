@@ -47,6 +47,7 @@ struct ChangeEntry: Identifiable {
         case "goLiveSchedule": "scheduled going live"
         case "transition", "slideTransition", "mediaTransition": "transitions"
         case "lowerThirds": "lower thirds"
+        case "cameras", "cameraSettings": "cameras"
         default: "settings"
         }
     }

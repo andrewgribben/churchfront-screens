@@ -623,6 +623,7 @@ final class Live {
             WindowFeed.shared.start(m)
         }
         // The old camera or NDI source keeps running until the new picture has come in over it.
+        if !m.showsSame(as: was) { CameraOnAir.noteLeaving(was, fade: overlap) }
         if was?.kind == .camera, m.kind != .camera { later(overlap) { if self.media?.kind != .camera { CameraFeed.shared.stop() } } }
         if was?.kind == .ndi, m.kind != .ndi { later(overlap) { if self.media?.kind != .ndi { NDIFeed.shared.stop() } } }
         if was?.kind == .window, !m.showsSame(as: was) { later(overlap) { if self.media?.kind != .window { WindowFeed.shared.stop() } } }
@@ -638,6 +639,7 @@ final class Live {
         let overlap = mediaOverlap
         let was = media
         media = nil
+        CameraOnAir.noteLeaving(was, fade: overlap)
         if was?.kind == .video { MediaDeck.shared.stop(after: overlap) }
         if was?.kind == .camera { later(overlap) { if self.media?.kind != .camera { CameraFeed.shared.stop() } } }
         if was?.kind == .ndi { later(overlap) { if self.media?.kind != .ndi { NDIFeed.shared.stop() } } }
@@ -656,6 +658,7 @@ final class Live {
         if let transition { mediaTransitionNow = transition } else if media == nil { mediaTransitionNow = store.show.mediaTransition }
         let overlap = mediaOverlap
         videoInput = m
+        CameraOnAir.noteLeaving(was, fade: overlap)
         switch m.kind {
         case .camera: CameraFeed.input.start(m, keepOldFor: overlap)
         case .ndi: NDIFeed.input.start(m)
@@ -699,6 +702,7 @@ final class Live {
         guard let was = videoInput else { return }
         let overlap = mediaOverlap
         videoInput = nil
+        CameraOnAir.noteLeaving(was, fade: overlap)
         switch was.kind {
         case .camera: later(overlap) { if self.videoInput?.kind != .camera { CameraFeed.input.stop() } }
         case .ndi: later(overlap) { if self.videoInput?.kind != .ndi { NDIFeed.input.stop() } }

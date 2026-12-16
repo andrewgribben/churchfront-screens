@@ -29,6 +29,7 @@ enum ObjectTools {
         ("media_collection", "mediaCollections", "groups of media bin items (ids from media)"),
         ("media_folder", "mediaFolders", "folders on this Mac shown in the media and audio browser: path and name"),
         ("playlist_folder", "playlistFolders", "folders in the playlist bin: name and playlist ids in order"),
+        ("camera", "cameras", "PTZ cameras Screens can move (Settings, Video inputs, Camera control; get_cameras says which is on air): name, inputID (the video input that shows it: a video input source's path, e.g. camera:<device id> or ndi:<source>; null for none), switchMacroID (the macro that puts it on air; null: its video input goes on the video input layer), travelSeconds (time given to a preset recall before switching, 0 to 30, default 1), speed (0.05 to 1). host, port and pictureStream (its address) are the operator's, read only here; cameras are added by the operator, and the login is never here"),
     ]
     /// Single settings in show.json.
     nonisolated static let settings: [(key: String, what: String)] = [
@@ -47,6 +48,7 @@ enum ObjectTools {
         ("goLiveSchedule", "the stream going live by the clock, as {value: {warningMinutes (1 to 15, default 2: how long before each the operator window counts down with Cancel and Go live now), entries: [{weekday 1 Sunday to 7, hour, minute, enabled, noEnd (true: runs until the operator ends it, the usual way; an entry with no minutes and no endsAtTime has no end), endsAtTime (false: ends after minutes; true: at endHour:endMinute), minutes, endHour, endMinute, macroID (optional: a macro's id, run just before the schedule starts the stream)}]}}. At the time it goes live to the saved destination; the recording follows through record when streaming. A stream already live is left alone, and only a stream the schedule started is ended, at its end if it has one. Adding or changing a go-live time asks the operator first; the broadcast tool's status gives the next go-live"),
         ("remote", "remotes (Companion, Stream Deck): state (off, waiting, connected), who is connected, the last remote commands, whether remotes may go live (allowRemoteGoLive, Settings, Control, Network: the one field set_object takes here; true asks the operator first), how to connect, and every remote command and Presentation API request the app answers"),
         ("shortcuts", "this Mac's menu keys (Settings, Shortcuts; not in the show file): each command with its key, its default (ProPresenter 7's where it has the same command) and whether it was changed. Set {value: {<command>: \"Control Shift K\"}} to give a command a key (Command or Control with a letter, number or punctuation key; a key another command or the Mac uses is refused), {value: {<command>: \"default\"}} to put one back, or {value: {reset_all: true}} for every default. Also the song sections' single keys (verse1 to verse6, chorus1 to chorus3, bridge1 to bridge3, prechorus, tag, intro, ending, outro; ProPresenter's layout by default): {value: {sections: {verse2: \"Q\", tag: \"default\"}}}, one letter or punctuation key with no modifier"),
+        ("cameraSettings", "camera control (Settings, Video inputs): {enabled}. Read only here: only the operator turns camera control on or off"),
         ("recording", "this Mac's recording options (not in the show file): {value: {recordWithStream (start a recording when a stream starts, stop it when the stream ends), quality (High 1080p 20 Mbps, Standard 1080p 12 Mbps, Small 720p 5 Mbps; the stream's quality is separate), folder (read only here; the broadcast tool's recordings_folder changes it)}}"),
     ]
     nonisolated static let names = ["get_object", "set_object", "delete_object", "undo"]
@@ -82,7 +84,7 @@ enum ObjectTools {
         case "undo":
             if input["list"] as? Bool == true || input["change"] != nil { return try await changes(input, confirm: confirm) }
             guard let what = Store.shared.nextUndoName else { return .init(text: "Nothing to undo.") }
-            Store.shared.undo()
+            keepCamerasOff { Store.shared.undo() }
             return .init(text: "Undone.", summary: what.isEmpty ? "Undid the last change" : "Undid \(what)")
         case "get_object": return try get(kind, ref)
         case "set_object":
@@ -125,7 +127,7 @@ enum ObjectTools {
         if !later.isEmpty, !(await confirm("Let Claude take back \"\(e.name)\"? Later changes also touched \(later.joined(separator: ", ")), and those go back as they were before it too.")) {
             return .init(text: "The operator said no. Nothing was taken back.", summary: "Kept \(e.name)")
         }
-        store.revert(e)
+        keepCamerasOff { store.revert(e) }
         return .init(text: "Took back \(e.name)." + (later.isEmpty ? "" : " That also put back \(later.joined(separator: ", ")).") + " undo takes this back.",
                      summary: "Took back \(e.name)")
     }
@@ -191,6 +193,14 @@ enum ObjectTools {
         }
         if store.show.control.allowRemoteGoLive != on { store.editShow { $0.control.allowRemoteGoLive = on } }
         return .init(text: text(RemoteCommands.json()), summary: on ? "Let remotes go live" : "Remotes can't go live")
+    }
+
+    /// Undo from the connector never turns camera control on: taking back the operator turning it off would be Claude
+    /// turning it on. Anything else the undo puts back stays put back.
+    static func keepCamerasOff(_ body: () -> Void) {
+        let wasOn = Store.shared.show.cameraSettings.enabled
+        body()
+        if !wasOn, Store.shared.show.cameraSettings.enabled { Store.shared.editShow { $0.cameraSettings.enabled = false } }
     }
 
     /// The remote password stays out of everything the connector reads or writes.
@@ -367,6 +377,9 @@ enum ObjectTools {
                 }
                 return .init(text: text(recording()), summary: "Changed the recording options")
             }
+            if ref == "cameraSettings" {
+                throw AssistantTools.ToolError(message: "Camera control is turned on or off by the operator in Settings, Video inputs.")
+            }
             if ref == "control", var c = patch as? [String: Any] { for k in operatorOnlyControlKeys { c.removeValue(forKey: k) }; patch = c }
             show[ref] = replace || !(show[ref] is [String: Any]) ? patch : merge(show[ref]!, patch)
             if ref == "control", var c = show[ref] as? [String: Any] {          // never touched from here
@@ -401,6 +414,7 @@ enum ObjectTools {
                 throw AssistantTools.ToolError(message: "key is one key in words, such as \"Q\" or \"F8\", or null to clear it.")
             }
         }
+        if kind == "camera" { try CameraTools.checkObjectChange(adding: ref?.isEmpty ?? true, obj) }
         var id: String
         var added = false
         if let ref, !ref.isEmpty {
@@ -498,6 +512,17 @@ enum ObjectTools {
             n.control.proPresenterAPIEnabled = s.control.proPresenterAPIEnabled
             n.control.proPresenterAPIPort = s.control.proPresenterAPIPort
             n.control.directorAddress = s.control.directorAddress
+            // Camera control's switch, which cameras there are and their addresses are the operator's: a change from
+            // here can rename or relink a camera, or remove one, but never add one, point one elsewhere or turn
+            // camera control on.
+            n.cameraSettings = s.cameraSettings
+            let had = Dictionary(s.cameras.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            n.cameras = n.cameras.compactMap { c in
+                guard let old = had[c.id] else { return nil }
+                var c = c
+                c.host = old.host; c.port = old.port; c.pictureStream = old.pictureStream
+                return c
+            }
             s = n
         }
     }
@@ -577,6 +602,9 @@ enum ObjectTools {
         let i = try find(list, ref, kind: kind)
         let id = list[i]["id"] as? String ?? ""
         let name = label(list[i])
+        if kind == "camera", !(await confirm("Let Claude remove the camera \(name)? Its login stays in the Keychain until it is added again or cleared.")) {
+            return .init(text: "The operator said no. \(name) was kept.", summary: "Kept the camera \(name)")
+        }
         if kind == "look", UUID(uuidString: id) == store.show.lookID { throw AssistantTools.ToolError(message: "\(name) is the live look. Switch looks first.") }
         if kind == "playlist", let u = UUID(uuidString: id), live.slide?.playlistID == u || live.announcement?.playlistID == u {
             throw AssistantTools.ToolError(message: "\(name) is on screen now.")

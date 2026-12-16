@@ -72,6 +72,23 @@ enum Keychain {
         return s
     }
 
+    /// Whether an entry is saved, asking the Keychain only for its attributes and never for what is in it, so macOS
+    /// never asks for the Mac's password to answer (a rebuilt app reading a secret makes it ask).
+    static func exists(_ account: String) -> Bool {
+        #if DEBUG
+        if let keys = testKeys { return !(keys[account] ?? "").isEmpty }
+        #endif
+        let q: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var out: AnyObject?
+        return SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess
+    }
+
     static func set(_ account: String, _ value: String) {
         #if DEBUG
         if testKeys != nil { testKeys![account] = value.trimmingCharacters(in: .whitespacesAndNewlines); return }
