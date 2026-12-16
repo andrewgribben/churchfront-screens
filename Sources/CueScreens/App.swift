@@ -118,6 +118,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AuditShots.runIfAsked()
             EditTabsShots.runIfAsked()
             MessageStylesShots.runIfAsked()
+            AskClaudeShots.runIfAsked()
+            AskClaudeSelfTest.runIfAsked()
             Step3Shots.runIfAsked()
             Step4Shots.runIfAsked()
             DesignShots.runIfAsked()
@@ -411,6 +413,11 @@ struct CueScreensCommands: Commands {
                 .disabled(UIState.shared.presentationID == nil)
             Button("Bible...") { KeyMap.perform(.bible) }
                 .keyboardShortcut(.bible)
+            Divider()
+            // Edit only: Show is for running the service.
+            Button("Ask Claude...") { KeyMap.perform(.askClaude) }
+                .keyboardShortcut(.askClaude)
+                .disabled(UIState.shared.mode != .program)
         }
         CommandGroup(after: .sidebar) {
             ShowModeMenuItem()

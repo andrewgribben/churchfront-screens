@@ -100,6 +100,16 @@ enum AssistantPrefs {
         get { UserDefaults.standard.string(forKey: "claudeModel") ?? "claude-opus-5-5" }
         set { UserDefaults.standard.set(newValue, forKey: "claudeModel") }
     }
+    /// Ask Claude's model, its own setting (Settings, Connections): Sonnet, quick for short edits. The app's other
+    /// uses of Claude keep `claudeModel`.
+    static let askModelDefault = "claude-sonnet-5-5"
+    static var askModel: String {
+        get {
+            let saved = UserDefaults.standard.string(forKey: "askClaudeModel")?.trimmingCharacters(in: .whitespaces) ?? ""
+            return saved.isEmpty ? askModelDefault : saved
+        }
+        set { UserDefaults.standard.set(newValue, forKey: "askClaudeModel") }
+    }
     static var effort: String {
         get { UserDefaults.standard.string(forKey: "claudeEffort") ?? "medium" }
         set { UserDefaults.standard.set(newValue, forKey: "claudeEffort") }
