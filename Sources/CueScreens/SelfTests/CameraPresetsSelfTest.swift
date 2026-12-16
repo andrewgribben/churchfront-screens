@@ -29,8 +29,9 @@ extension BugfixSelfTest {
     @MainActor static func cameraPresets(_ check: (String, Bool) -> Void) async {
         let store = Store.shared, ui = UIState.shared
         let actions = CameraPresetActions.shared, links = CameraLinks.shared
-        let wasShow = store.show, wasMode = ui.mode
+        let wasShow = store.show, wasMode = ui.mode, undoCount = store.connectorUndoCount
         defer {
+            store.dropConnectorUndo(since: undoCount)
             links.resetForTests(); actions.resetForTests()
             ONVIFLink.sessionConfiguration = nil
             ui.mode = wasMode

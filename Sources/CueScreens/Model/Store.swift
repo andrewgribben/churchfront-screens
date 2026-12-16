@@ -472,6 +472,14 @@ final class Store {
     /// How many of Claude's undo steps there are now, to mark where an Ask Claude request started.
     var connectorUndoCount: Int { connectorUndo.count }
 
+    #if DEBUG
+    /// For self-tests: drops Claude's undo steps added since `count`, so a suite leaves the list as it found it (it
+    /// keeps only the last 100).
+    func dropConnectorUndo(since count: Int) {
+        if connectorUndo.count > count { connectorUndo.removeSubrange(max(0, count)...) }
+    }
+    #endif
+
     /// Folds Claude's undo steps added since `start` (a `connectorUndoCount`) into one, named `name`, that puts the
     /// library back as it was before the first of them: one Ask Claude request is one undo step, however many tool
     /// calls it took.
