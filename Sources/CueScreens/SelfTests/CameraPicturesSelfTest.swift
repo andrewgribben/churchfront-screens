@@ -21,14 +21,14 @@ extension BugfixSelfTest {
         }
     }
 
-    /// Watches one camera's picture for a few seconds and reports what came: CUESCREENS_CAMERAPROBETEST=<report.json>
-    /// with CUESCREENS_CAMERAPROBE_URL=<rtsp address> (and CUESCREENS_ALLOW_REAL_CAMERAS=1 for a real camera). Optional
-    /// CUESCREENS_CAMERAPROBE_USER and _PASSWORD for a camera that wants a login. Only reads the stream: it never
+    /// Watches one camera's picture for a few seconds and reports what came: CUESCREENS_CAMERAPICTUREPROBETEST=<report.json>
+    /// with CUESCREENS_CAMERAPICTUREPROBE_URL=<rtsp address> (and CUESCREENS_ALLOW_REAL_CAMERAS=1 for a real camera). Optional
+    /// CUESCREENS_CAMERAPICTUREPROBE_USER and _PASSWORD for a camera that wants a login. Only reads the stream: it never
     /// sends the camera anything but RTSP requests for its picture. Saves the last picture next to the report.
-    @MainActor static func cameraProbeRunIfAsked() {
+    @MainActor static func cameraPictureProbeRunIfAsked() {
         let env = ProcessInfo.processInfo.environment
-        guard let out = env["CUESCREENS_CAMERAPROBETEST"], let url = env["CUESCREENS_CAMERAPROBE_URL"] else { return }
-        let login = env["CUESCREENS_CAMERAPROBE_USER"].map { RTSPLogin(user: $0, password: env["CUESCREENS_CAMERAPROBE_PASSWORD"] ?? "") }
+        guard let out = env["CUESCREENS_CAMERAPICTUREPROBETEST"], let url = env["CUESCREENS_CAMERAPICTUREPROBE_URL"] else { return }
+        let login = env["CUESCREENS_CAMERAPICTUREPROBE_USER"].map { RTSPLogin(user: $0, password: env["CUESCREENS_CAMERAPICTUREPROBE_PASSWORD"] ?? "") }
         Task { @MainActor in
             let hub = RTSPFeedHub.shared, started = Date()
             hub.retain(url, login: { login })

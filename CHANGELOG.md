@@ -36,7 +36,8 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   CUESCREENS_ALLOW_REAL_CAMERAS=1 is set. What goes to the screens and the stream is unchanged: it still comes from
   each camera's video input. The reader comes from our Churchfront Video fork (RTSPFeed.swift, onvif/all-together).
   Not on any screen yet: the Cameras tabs use it. Debug builds add a pretend camera stream (H.264 or H.265 on
-  127.0.0.1, with an optional Digest login) and the CAMERAPICTURES self-test suite.
+  127.0.0.1, with an optional Digest login), the CAMERAPICTURES self-test suite, and a probe that watches one camera's picture
+  (CUESCREENS_CAMERAPICTUREPROBETEST with CUESCREENS_CAMERAPICTUREPROBE_URL).
 - YouTube tab, Audio only: a tick box beside the link field. Ticked, a link goes to MeTube as an audio download
   (m4a, which plays here; Opus doesn't), and a YouTube playlist link brings every video in it. The tracks go into a
   music playlist in the Audio tab named after the YouTube playlist (shuffle and loop on, 3 second crossfade, like the
