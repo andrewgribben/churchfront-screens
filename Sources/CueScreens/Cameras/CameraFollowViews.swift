@@ -22,6 +22,9 @@ struct CameraFollowSlot: View {
     var links = CameraLinks.shared
     @State private var refused: String?
 
+    /// Practice sends nothing to the cameras, so following can't start (`CameraTracking.practiceRefusal`).
+    private var practising: Bool { Store.shared.show.cameraSettings.practice }
+
     var body: some View {
         let state = tracking.states[camera.id]
         VStack(alignment: .leading, spacing: 6) {
@@ -40,7 +43,7 @@ struct CameraFollowSlot: View {
                 ForEach(ShotSize.allCases) { size in
                     Button { tap(size) } label: { Text(size.word).frame(maxWidth: .infinity) }
                         .buttonStyle(.signalSecondary(height: 28, active: state?.size == size, fill: true))
-                        .disabled(locked || links.status[camera.id]?.online != true)
+                        .disabled(locked || practising || links.status[camera.id]?.online != true)
                         .help(help(size, following: state != nil))
                         .accessibilityLabel("\(camera.name) follow a person, \(size.word)" + (onAir ? ", on air" : ""))
                 }
@@ -61,6 +64,7 @@ struct CameraFollowSlot: View {
 
     private func help(_ size: ShotSize, following: Bool) -> String {
         if locked { return "Locked by the Show profile" }
+        if practising { return "Practice is on (Edit > Cameras): no camera follows a person while practising" }
         if following { return "Frame them \(size.longName)" }
         let base = "\(camera.name) follows the person nearest the middle of its picture, framed \(size.longName)"
         return onAir ? base + ". \(camera.name) is on air: the screens show it moving." : base
@@ -76,6 +80,7 @@ struct CameraFollowSlot: View {
             case .lost: return ("Lost sight of them: holding still until they're back", true)
             }
         }
+        if practising { return ("Practice is on: no camera follows a person until it is turned off.", false) }
         if let refused { return ("Couldn't start: \(refused)", true) }
         if let e = tracking.ended[camera.id], Date().timeIntervalSince(e.at) < 120 {
             return ("Stopped following: \(e.text).", e.problem)

@@ -10,7 +10,8 @@ import CoreGraphics
 /// control off refuse); following turns the camera toward the person, on air too; Close, Waist and Full reframe; the
 /// dead-man checks (no picture holds then ends it, a frozen picture while turning ends it, no one found ends it); and
 /// everything that stops it: Stop all camera movement, ptz stop, ptz follow off, moving by hand, a preset, Claude's
-/// camera_tracking and camera_stop, camera control off. Nothing reaches a real camera.
+/// camera_tracking and camera_stop, camera control off, leaving Show, and practice (which also refuses a start and lets
+/// nothing reach the camera). Nothing reaches a real camera.
 extension BugfixSelfTest {
     /// Only these checks: CUESCREENS_TRACKINGTEST=<report.json> (Tools/dev/run_selftests.sh TRACKING).
     @MainActor static func trackingRunIfAsked() {
@@ -387,7 +388,10 @@ extension BugfixSelfTest {
             w.place(CGPoint(x: 0.75, y: 0.29))
             var lowest = 1.0, flips = 0, lastSign = 0
             var xs: [Double] = []
-            for _ in 0..<32 {
+            // At least eight seconds, and enough pictures to learn from: a busy Mac (the whole suite running) sends
+            // fewer pictures a second, and what is learned depends on how many were seen.
+            let seenAtMove = w.seen
+            for i in 0..<64 where i < 32 || w.seen - seenAtMove < 110 {
                 try? await Task.sleep(nanoseconds: 250_000_000)
                 if let o = tracking.states[cam.id]?.outline { let x = Double(o.midX); xs.append(x); lowest = min(lowest, x) }
                 let p = tracking.sentForTests.last?.pan ?? 0
@@ -417,6 +421,42 @@ extension BugfixSelfTest {
         ui.mode = .program
         check("tracking.leavingShowEnds", await wait(2) { !tracking.isFollowing(cam.id) } && tracking.ended[cam.id]?.text == "Show mode was left")
         ui.mode = .operate
+
+        // MARK: Practice: no start, and turning it on ends following with nothing reaching the camera
+
+        let practiceWorld = ScriptedPeople(view: 40)
+        use(practiceWorld)
+        practiceWorld.place(CGPoint(x: 0.5, y: 0.29))
+        let practiceLog = CameraPractice.shared
+        let movesBeforeRefusal = PretendONVIFCamera.sent("ContinuousMove").count
+        store.editShow { $0.cameraSettings.practice = true }
+        _ = await wait(2) { live.activity.contains { $0.contains("Camera practice is on") } }
+        let practiceWhy = tracking.start(cam.id, size: .waist, by: .forTests)
+        try? await Task.sleep(nanoseconds: 800_000_000)
+        check("tracking.practice.refusesStart", practiceWhy?.contains("Practice is on") == true && !tracking.isFollowing(cam.id)
+              && PretendONVIFCamera.sent("ContinuousMove").count == movesBeforeRefusal)
+        store.editShow { $0.cameraSettings.practice = false }
+        _ = await wait(2) { live.activity.contains { $0.contains("Camera practice is off") } }
+
+        // Following, and turning toward someone walking off to the right, when practice comes on.
+        check("tracking.practice.offStarts", tracking.start(cam.id, size: .waist, by: .forTests) == nil)
+        _ = await wait(4) { tracking.states[cam.id]?.phase == .following }
+        practiceWorld.walk(to: CGPoint(x: 0.95, y: 0.29), speed: 0.3)
+        let practiceMovesBefore = PretendONVIFCamera.sent("ContinuousMove").count
+        _ = await wait(3) { PretendONVIFCamera.sent("ContinuousMove").count > practiceMovesBefore }
+        let practiceStopsBefore = PretendONVIFCamera.sent("Stop").count
+        let entriesBefore = practiceLog.entries.count
+        store.editShow { $0.cameraSettings.practice = true }
+        check("tracking.practice.onEnds", await wait(2) { !tracking.isFollowing(cam.id) }
+              && tracking.ended[cam.id]?.text == CameraTracking.practiceStopped && tracking.ended[cam.id]?.problem == false)
+        check("tracking.practice.onStopsCamera", await wait(3) { PretendONVIFCamera.sent("Stop").count > practiceStopsBefore })
+        let movesAfter = PretendONVIFCamera.sent("ContinuousMove").count
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        let written = practiceLog.entries.dropFirst(entriesBefore).map(\.text)
+        trace.append("practice entries after following: \(written)")
+        check("tracking.practice.nothingSent", PretendONVIFCamera.sent("ContinuousMove").count == movesAfter
+              && !written.contains { $0.contains("would have moved") || $0.contains("would have zoomed") })
+        store.editShow { $0.cameraSettings.practice = false }
     }
 
     @MainActor static func menuItem(_ title: String) -> NSMenuItem? {

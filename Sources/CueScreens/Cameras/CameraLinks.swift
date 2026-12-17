@@ -77,7 +77,7 @@ final class CameraLinks {
         practiceChanged(practice)
     }
 
-    /// Practice turned on: a move Screens already had going (a held arrow key, Claude's timed move) would otherwise
+    /// Practice turned on: a move Screens already had going (a held arrow key, Claude's timed move, a camera following a person) would otherwise
     /// carry on, since the gate now keeps its stop from the camera. So the real links are told to stop once, as
     /// practice starts; a link with nothing moving sends nothing.
     func practiceChanged(_ on: Bool) {
@@ -85,6 +85,7 @@ final class CameraLinks {
         guard on != practicing else { return }
         CameraPractice.shared.forgetAllMoves()
         if on {
+            CameraTracking.shared.practiceStarted()
             for (_, e) in links { e.link.stopMoving() }
             Live.shared.log("Camera practice is on: nothing will be sent to the cameras")
         } else {

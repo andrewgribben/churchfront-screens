@@ -110,7 +110,7 @@ final class CameraTracking {
     /// The angle of view to start from, in degrees across. These cameras can't say how far they are zoomed, so the
     /// view is worked out while following (`learnView`): from how the picture moves when the camera turns, and from how
     /// much bigger or smaller the person gets when tracking zooms. The cameras go from about 60° wide to about 3°.
-    static let startView = 20.0
+    nonisolated static let startView = 20.0
     /// Pictures that have measured the view before the camera's own turning is fully allowed for.
     static let viewSamplesToTrust = 15.0
     static let viewRange = 3.0...65.0
@@ -182,8 +182,19 @@ final class CameraTracking {
 
     /// Why practice keeps cameras from following, or nil when it doesn't. Practice sends nothing to any camera, and
     /// following would fill its log with fifteen moves a second, so following neither starts nor carries on while
-    /// practice is on. (Practice mode is its own piece of work; this is where it plugs in.)
-    static func practiceRefusal() -> String? { nil }
+    /// practice is on.
+    static func practiceRefusal() -> String? {
+        CameraPractice.isOn ? "Practice is on (Edit > Cameras), so nothing is sent to the cameras and none can follow a person." : nil
+    }
+
+    /// What the card and the activity log say when practice ends following.
+    static let practiceStopped = "practice was turned on"
+
+    /// Practice was turned on: every camera stops following at once, before its next picture. No stop is sent from
+    /// here, since the practice gate would only write it down: `CameraLinks.practiceChanged` stops the real links.
+    func practiceStarted() {
+        for id in Array(sessions.keys) { stop(id, why: Self.practiceStopped, leaveStill: false) }
+    }
 
     /// Starts following the person nearest the middle of the camera's picture, framed as `size`; on a camera already
     /// following, changes the shot. Only Show's Follow a person buttons can make an `OperatorTap`. Returns why it
@@ -481,6 +492,8 @@ final class CameraTracking {
     }
 
     private func send(_ s: inout Session, _ pan: Double, _ tilt: Double, _ zoom: Double) {
+        // A picture looked at as practice came on: nothing goes out, not even to the practice log.
+        guard !CameraPractice.isOn else { return }
         let link = CameraLinks.shared.link(for: s.camera)
         let now = Date()
         let wasStill = s.sentPan == 0 && s.sentTilt == 0 && s.sentZoom == 0
@@ -556,7 +569,7 @@ final class CameraTracking {
             if !show.cameraSettings.enabled { stop(id, why: "camera control was turned off"); continue }
             // Its Stop following button and the words saying what it does are in Show: leaving Show ends it.
             if UIState.shared.mode != .operate { stop(id, why: "Show mode was left"); continue }
-            if let why = Self.practiceRefusal() { stop(id, why: why); continue }
+            if Self.practiceRefusal() != nil { stop(id, why: Self.practiceStopped, leaveStill: false); continue }
             if show.camera(id) == nil { movedElsewhere(id, how: "it was removed from the library"); continue }
             if CameraLinks.shared.link(for: id) == nil || CameraLinks.shared.status[id]?.online != true {
                 stop(id, why: "\(name) stopped answering", leaveStill: true, problem: true); continue

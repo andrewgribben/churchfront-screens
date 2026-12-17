@@ -22,7 +22,9 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   start it (`ptz follow <camera>` says so). Anything can stop it: Stop following, Stop all camera movement
   (Command-period), Cameras > Stop Following a Person, `ptz stop`, the new `ptz follow off [<camera>]`, moving or
   zooming that camera by hand, sending it to a preset or home, Claude's camera_stop, turning camera control off, and
-  leaving Show mode (its Stop button lives there). The cameras can't say where they point, so it keeps a dead-man
+  leaving Show mode (its Stop button lives there). Practice (Edit > Cameras) keeps it off: Close, Waist and Full
+  can't start following while practising, turning practice on ends following at once and stops the camera, and no
+  move from following reaches the camera or the practice log. The cameras can't say where they point, so it keeps a dead-man
   check on the picture: no new picture for 0.6 s holds the camera still and 3 s ends following; a picture that stops
   changing while the camera pans, tilts or zooms ends it; out of sight for 0.3 s holds it still; no one found in 4 s,
   or out of sight for 30 s, ends it. Vision reads the decoded picture directly on a lower-priority queue (no
