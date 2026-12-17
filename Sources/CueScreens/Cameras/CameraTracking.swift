@@ -44,6 +44,8 @@ final class CameraTracking {
     /// Why following last ended on each camera, for its card and Claude. `problem`: it ended by itself (the picture,
     /// no one found, the camera), not because someone stopped it.
     private(set) var ended: [UUID: (text: String, at: Date, problem: Bool)] = [:]
+    /// Why the operator's last press couldn't start following, for the card's state.
+    private(set) var refused: [UUID: (text: String, at: Date)] = [:]
 
     // Timings.
     /// No new picture for this long: the camera is held still.
@@ -105,6 +107,8 @@ final class CameraTracking {
         var sameSince: Date?
         /// The camera has been moved off any preset it was sent to.
         var movedOffPreset = false
+        /// Everyone in the last picture looked at, where they show on screen, so a click on the picture can pick one.
+        var seen: [TrackedPerson] = []
     }
 
     /// The angle of view to start from, in degrees across. These cameras can't say how far they are zoomed, so the
@@ -205,12 +209,17 @@ final class CameraTracking {
             reframe(id, size)
             return nil
         }
-        if let why = refusal(id) { Live.shared.log("Follow a person: \(why)"); return why }
+        if let why = refusal(id) {
+            Live.shared.log("Follow a person: \(why)")
+            refused[id] = (why, Date())
+            return why
+        }
         guard let c = Store.shared.show.camera(id), let picture = CameraWords.picture(c) else { return "No picture." }
         attach()
         sessions[id] = Session(camera: id, size: size, holdScale: size.scale)
         states[id] = State(size: size, phase: .looking, started: Date())
         ended[id] = nil
+        refused[id] = nil
         let hub = RTSPFeedHub.shared
         hub.retain(picture.url, login: picture.login)
         let feed = hub.feed(picture.url, login: picture.login)
@@ -223,6 +232,51 @@ final class CameraTracking {
         }
         Live.shared.log("\(tap.source): \(c.name) is following a person (\(size.longName))")
         return nil
+    }
+
+    /// Close, Waist or Full pressed in Show: the lit one (the shot it is following with now) stops following; any
+    /// other starts following at that shot, or changes the shot of a camera already following. Returns why it
+    /// didn't start, or nil.
+    @discardableResult
+    func press(_ id: UUID, size: ShotSize, by tap: OperatorTap) -> String? {
+        if states[id]?.size == size {
+            stop(id, why: "the operator stopped it")
+            return nil
+        }
+        return start(id, size: size, by: tap)
+    }
+
+    /// The person under a point on the picture as Show draws it (0 to 1 from the top left, the picture turned the
+    /// right way up for a camera that hangs upside down, as Vision's places already are), or nil when no one is
+    /// there. Of two people overlapping there, the one whose head and body are nearer the point.
+    nonisolated static func person(at p: CGPoint, in people: [TrackedPerson]) -> TrackedPerson? {
+        people.filter { $0.box.insetBy(dx: -0.01, dy: -0.01).contains(p) || $0.core.contains(p) }
+            .min { hypot($0.core.midX - p.x, $0.core.midY - p.y) < hypot($1.core.midX - p.x, $1.core.midY - p.y) }
+    }
+
+    /// A click on a person in Show's picture of a camera that is following someone: it follows the clicked person
+    /// instead, keeping the shot, and learns them afresh from that picture (as at first sight). Does nothing when the
+    /// camera isn't following anyone (the shot buttons start it) or no one is under the click. Returns whether it
+    /// switched.
+    @discardableResult
+    func follow(_ id: UUID, personAt p: CGPoint, by tap: OperatorTap) -> Bool {
+        guard var s = sessions[id], let pick = Self.person(at: p, in: s.seen) else { return false }
+        let now = Date()
+        s.target = pick
+        s.eye = pick.eye
+        s.scale = pick.scale
+        s.lastSeen = now
+        s.phase = .following
+        s.gallery = pick.appearance.map { [$0] } ?? []
+        s.galleryAt = pick.appearance == nil ? .distantPast : now
+        s.ownLook = nil; s.otherLook = nil; s.aloneSince = nil; s.headAt = nil
+        s.lastEye = nil; s.imgVX = 0; s.imgVY = 0; s.moveX = 0; s.moveY = 0
+        s.walkW = 0; s.walkSpeed = 0; s.walkWY = 0; s.walkSpeedY = 0
+        s.squareSpan = nil; s.turn = 0; s.turnSince = now; s.lead = 0
+        sessions[id] = s
+        publish(id, s)
+        Live.shared.log("\(tap.source): \(Store.shared.show.camera(id)?.name ?? "The camera") is following the person clicked (\(s.size.longName))")
+        return true
     }
 
     /// Frames the followed person as another shot size, now.
@@ -290,6 +344,7 @@ final class CameraTracking {
         guard var s = sessions[id] else { return }
         let now = Date()
         s.lastFrame = now
+        s.seen = people
         // A picture that shows exactly what the last one did: a frozen stream, if the camera is meant to be turning.
         let sig = people.flatMap { [Double($0.eye.x), Double($0.eye.y), Double($0.box.minX), Double($0.box.maxY)] }
         if !people.isEmpty, sig == s.signature { if s.sameSince == nil { s.sameSince = now } } else { s.sameSince = nil }
@@ -568,7 +623,7 @@ final class CameraTracking {
             guard var s = sessions[id] else { continue }
             let name = show.camera(id)?.name ?? "The camera"
             if !show.cameraSettings.enabled { stop(id, why: "camera control was turned off"); continue }
-            // Its Stop following button and the words saying what it does are in Show: leaving Show ends it.
+            // Its toggles and the words saying what it does are in Show: leaving Show ends it.
             if UIState.shared.mode != .operate { stop(id, why: "Show mode was left"); continue }
             if Self.practiceRefusal() != nil { stop(id, why: Self.practiceStopped, leaveStill: false); continue }
             if show.camera(id) == nil { movedElsewhere(id, how: "it was removed from the library"); continue }
@@ -699,7 +754,7 @@ final class CameraTracking {
     /// For tests: ends every session without sending anything and forgets why each ended.
     func resetForTests() {
         for id in Array(sessions.keys) { movedElsewhere(id, how: "test") }
-        ended = [:]
+        ended = [:]; refused = [:]
         sentForTests = []
         Self.detectorForTests = nil
         Self.onSendForTests = nil

@@ -1,14 +1,15 @@
 import Foundation
 
 /// camera_tracking: Follow a person for Claude. Claude can read what each camera's following is doing and stop it; it
-/// can't start it or change its shot (the church's decision: only the operator starts it, in Show's Cameras tab).
+/// can't start it, change its shot or pick who it follows (the church's decision: only the operator does, in Show's
+/// Cameras tab).
 @MainActor
 enum CameraTrackingTool {
     nonisolated static let name = "camera_tracking"
 
     nonisolated(unsafe) static let definition: [String: Any] = [
         "name": name,
-        "description": "Follow a person (auto tracking): a camera following one person around the stage from its own picture, framed Close (shoulders up), Waist or Full. Only the operator starts it or changes its shot, with the buttons in Show's Cameras tab; it may then move the camera that is on air. Claude can read its state (action status, the default) and stop it (action stop: one camera, or every camera when none is named; the camera then holds still). Stopping is always allowed. Stop all camera movement, camera_stop and moving the camera by hand also stop it.",
+        "description": "Follow a person (auto tracking): a camera following one person around the stage from its own picture, framed Close (shoulders up), Waist or Full. Only the operator starts it, changes its shot or picks who it follows, in Show's Cameras tab: Close, Waist and Full are toggles (pressing the lit one stops it), and while a camera is following, a click on another person in its picture follows them instead. It may then move the camera that is on air. Claude can read its state (action status, the default) and stop it (action stop: one camera, or every camera when none is named; the camera then holds still). Stopping is always allowed. Stop all camera movement, camera_stop and moving the camera by hand also stop it.",
         "input_schema": ["type": "object", "properties": [
             "action": ["type": "string", "enum": ["status", "stop"], "description": "status (default): which cameras are following someone, and how. stop: stop following."],
             "camera": ["type": "string", "description": "The camera's name or id, from get_cameras. Leave out for every camera."],
@@ -39,7 +40,7 @@ enum CameraTrackingTool {
             return .init(text: "\(names.joined(separator: " and ")) stopped following and \(names.count == 1 ? "is" : "are") holding still.",
                          summary: "Stopped Follow a person")
         case "start", "follow", "close", "waist", "full", "size", "reframe":
-            throw AssistantTools.ToolError(message: "Only the operator starts Follow a person or changes its shot, with Close, Waist or Full in Show's Cameras tab. Claude can read it (status) and stop it (stop).")
+            throw AssistantTools.ToolError(message: "Only the operator starts Follow a person, changes its shot or picks who it follows, in Show's Cameras tab. Claude can read it (status) and stop it (stop).")
         default:
             throw AssistantTools.ToolError(message: "action is status or stop.")
         }

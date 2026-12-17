@@ -6,6 +6,18 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- Show > Cameras: double-click a camera's picture to put it on air. It runs the camera's switch macro, the same way as
+  the macro's own button, its key or Companion, including the macro's transition. A camera with no switch macro does
+  nothing, and the picture's tooltip says why. A right-click on the picture offers the same command (and Stop
+  Following while the camera follows someone). While a camera is following someone, a click on another person in its
+  picture follows that person instead and keeps the shot. The camera learns the new person afresh from that picture, as
+  it does at first sight. A click on empty picture, or on a camera that isn't following anyone, does nothing (owner's
+  decision). A click acts only once the Mac's double-click interval has passed, so the first click of a double-click
+  never picks a person. Clicks are the operator's, like the shot buttons: no slide, macro, remote or Claude can pick
+  who a camera follows. On a camera hung upside down the click lands on the picture as shown, which is the picture
+  Vision reads. Debug builds add checks to SHOWCAMERAS and TRACKING, CUESCREENS_SHOWCAMERACARDSHOTSTEST (the
+  camera card drawn in every state) and CUESCREENS_CAMERACLICKDEMO (a pretend camera with two scripted people, left
+  open to be clicked) (issue #116).
 - Cameras: Upside down, in each camera's setup (Edit > Cameras, under Picture), for a camera hung upside down. Screens
   turns its picture the right way up wherever it shows it: Edit > Cameras' picture and camera cards, Show > Cameras,
   preset pictures (kept as the camera sent them and turned when shown, so pictures saved before it was switched on
@@ -240,6 +252,19 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   request back. The connector's own calls from Claude Desktop and Claude Code are unchanged.
 
 ### Changed
+- Show > Cameras: Close, Waist and Full are toggles, and the Stop following button is gone. The shot the camera is
+  following with is lit, pressing the lit one stops following and pressing another changes the shot. Stop all camera
+  movement, Command-period, Cameras > Stop Following a Person and practice still stop it. The camera card was reworked
+  in every state (owner's review of the installed card): the "Follow a person" caption is gone (one person mark leads
+  the row, and the buttons' tooltips say what they do); what following is doing ("Following", "Can't see them", "No
+  one found", "Stopped following") shows in the card's state, top right, in a few words, with the full sentence in
+  its tooltip, and a stop clears itself after a few seconds instead of a yellow sentence under the card; the state
+  says "At 1" or the preset's name, never "At Preset 1"; "Not answering" and a preset that didn't move are said
+  short, with the reason in the tooltip. The preset the camera is at and the shot it follows with are lit in the
+  strong selection colour (owner preference: a strong colour for what is selected, red only for on air), and while
+  it follows someone no preset is lit. Preset buttons and the shot toggles share one height, type size and style.
+  The camera_tracking connector description says how the operator now starts, changes and stops following
+  (issue #116).
 - Cameras: the camera screens say less (owner feedback, issue #112, and the pinned taste-skill and macOS design
   reviews). Fields in camera setup are a short label over the control, with the explanation in its tooltip; the
   switch macro picker lists macros by their own names ("Camera 1", not "The Camera 1 macro") with "Video input only"

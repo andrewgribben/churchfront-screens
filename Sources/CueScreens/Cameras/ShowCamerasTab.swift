@@ -2,12 +2,14 @@ import SwiftUI
 import AppKit
 
 // Show > Cameras: the right column's camera tab, there only while camera control is on. Per camera its live picture
-// across the column's width, its state in words ("At Piano · on air in 2 s") and its presets as small buttons (the
-// number, or the name when it has one); under them all, Stop all camera
-// movement (also Command-period and Cameras > Stop All Camera Movement). A camera that is on air is marked On air in red
-// and its presets still work: the church decided a person may move the live camera. Under the presets, Follow a person
-// (Close, Waist, Full: CameraFollowViews), which only the operator starts. Moving by hand, saving presets
-// and camera setup stay in Edit > Cameras.
+// across the column's width (double-click it to put the camera on air; while following, click a person to follow
+// them), its state in a few words ("At Piano · on air in 2 s", "Following", "No one found") with the full sentence in
+// its tooltip, its presets as small buttons (the number, or the name when it has one) and, in the same size and style,
+// Follow a person's Close, Waist and Full toggles (CameraFollowViews), which only the operator starts. Whatever is on
+// (the preset it is at, the shot it follows with) is lit in the strong selection colour. Under them all, Stop all
+// camera movement (also Command-period and Cameras > Stop All Camera Movement). A camera that is on air is marked On
+// air in red and its presets still work: the church decided a person may move the live camera. Moving by hand, saving
+// presets and camera setup stay in Edit > Cameras.
 
 /// Stop all camera movement: every camera stops, a preset on its way stops short, a switch waiting for a camera is
 /// dropped and every camera following a person stops following (`CameraCues.stop`). Works whatever the Show profile locks, as Clear all does.
@@ -50,30 +52,41 @@ enum CameraStopAll {
 enum CameraShowWords {
     enum Tone { case calm, moving, problem }
 
-    static func state(_ c: Camera, now: Date = Date()) -> (text: String, tone: Tone) {
+    /// A few words for the card's top right (`text`), and the full sentence for its tooltip (`detail`).
+    static func state(_ c: Camera, now: Date = Date()) -> (text: String, tone: Tone, detail: String) {
         let conn = CameraWords.connection(c, CameraLinks.shared.status[c.id])
         switch conn.tone {
         case .good: break
-        case .bad: return (conn.text, .problem)
-        case .waiting, .none: return (conn.text, .calm)
+        case .bad: return ("Not answering", .problem, conn.text)
+        case .waiting, .none: return (conn.text, .calm, conn.text)
         }
         let actions = CameraPresetActions.shared
         let sent = actions.sentTo[c.id]
         // Where the camera is, or is going: the preset's travel time says when it has got there.
         let place: String? = sent.map { s in
-            let name = CameraCues.presetName(c.id, s.slot)
+            let name = presetWord(c.id, s.slot)
             let travel = CameraCues.wait(c, s.slot, after: nil)
             return now.timeIntervalSince(s.at) < travel ? "Going to \(name)" : "At \(name)"
         }
         if let p = CameraCues.shared.pending[c.id] {
             let left = max(0, Int(p.switchAt.timeIntervalSince(now).rounded(.up)))
-            let name = CameraCues.presetName(c.id, p.preset)
-            return ((place ?? "Going to \(name)") + " · on air in \(left) s", .moving)
+            let name = presetWord(c.id, p.preset)
+            let t = (place ?? "Going to \(name)") + " · on air in \(left) s"
+            return (t, .moving, t)
         }
-        if let busy = actions.busy[c.id] { return (busy, .moving) }
-        if let n = actions.note[c.id], n.problem, sent.map({ n.at > $0.at }) ?? true { return (n.text, .problem) }
-        if let place { return (place, place.hasPrefix("Going") ? .moving : .calm) }
-        return ("Ready", .calm)
+        if let busy = actions.busy[c.id] {
+            // "Going to preset 2…" from the engine says just the number here, as the buttons do.
+            let t = busy.hasPrefix("Going to preset ") ? "Going to " + busy.dropFirst("Going to preset ".count) : busy
+            return (t, .moving, busy)
+        }
+        if let n = actions.note[c.id], n.problem, sent.map({ n.at > $0.at }) ?? true { return ("Didn't move", .problem, n.text) }
+        if let place { return (place, place.hasPrefix("Going") ? .moving : .calm, place) }
+        return ("Ready", .calm, "\(c.name) is ready")
+    }
+
+    /// A preset as the card says it: its own name, else just its number, never "Preset 2".
+    static func presetWord(_ camera: UUID, _ slot: PresetSlot) -> String {
+        CameraPresetActions.shared.rows(camera).first { $0.slot == slot }?.label ?? "\(slot)"
     }
 
     /// When the words stop changing by themselves (a countdown ends, a preset's travel time is up), or nil when they
@@ -140,7 +153,13 @@ struct ShowCamerasTab: View {
     }
 }
 
-/// One camera: its picture across the card, name, On air, state in words and preset buttons.
+/// The card's buttons: presets and the shot toggles share one height and type size.
+enum ShowCameraCardMetrics {
+    static let buttonHeight: CGFloat = 28
+    static let buttonFont = Signal.sans(12.5, .medium)
+}
+
+/// One camera: its picture across the card, name, On air, state in words, preset buttons and the shot toggles.
 private struct ShowCameraCard: View {
     var camera: Camera
     var onAir: Bool
@@ -157,21 +176,23 @@ private struct ShowCameraCard: View {
     var body: some View {
         let c = camera
         VStack(alignment: .leading, spacing: 8) {
+            // The picture itself takes no clicks; the layer over it tells a click on a person from a double-click.
             picture
+                .allowsHitTesting(false)
                 .overlay(CameraFollowOutline(camera: c.id))
+                .overlay(CameraPictureClickLayer(camera: c, locked: locked))
                 .aspectRatio(16 / 9, contentMode: .fit)
                 .frame(maxWidth: .infinity)
                 .clipShape(RoundedRectangle(cornerRadius: Signal.rSM))
-                .overlay(RoundedRectangle(cornerRadius: Signal.rSM).stroke(onAir ? Signal.program : Signal.line, lineWidth: onAir ? 2 : 1))
-                .overlay(alignment: .topTrailing) { if onAir { OnAirTag().padding(6) } }
-                .allowsHitTesting(false)
+                .overlay(RoundedRectangle(cornerRadius: Signal.rSM).stroke(onAir ? Signal.program : Signal.line, lineWidth: onAir ? 2 : 1).allowsHitTesting(false))
+                .overlay(alignment: .topTrailing) { if onAir { OnAirTag().padding(6).allowsHitTesting(false) } }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(c.name).font(Signal.sans(14, .semibold)).foregroundStyle(Signal.ink).lineLimit(1).layoutPriority(1)
                 Spacer(minLength: 4)
                 stateLine
             }
             presets
-            // Follow a person, under the presets (CameraFollowViews).
+            // Follow a person: Close, Waist and Full, under the presets (CameraFollowViews).
             CameraFollowSlot(camera: c, onAir: onAir, locked: locked)
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
@@ -188,27 +209,42 @@ private struct ShowCameraCard: View {
         }
     }
 
+    /// The card's state, top right: what following is doing while it does something worth saying (or a stop, for a
+    /// few seconds), else the camera's own state.
     @ViewBuilder private var stateLine: some View {
-        if let end = CameraShowWords.settles(camera) {
-            TimelineView(.explicit(CameraShowWords.redraws(until: end))) { t in words(CameraShowWords.state(camera, now: t.date)) }
+        let ends = [CameraShowWords.settles(camera).map { CameraShowWords.redraws(until: $0) }, CameraFollowWords.clears(camera).map { [$0.addingTimeInterval(0.05)] }]
+            .compactMap { $0 }.flatMap { $0 }
+        if ends.isEmpty {
+            words(now: Date())
         } else {
-            words(CameraShowWords.state(camera))
+            // Drawn now, then at each time the words change by themselves.
+            TimelineView(.explicit([Date()] + ends.sorted())) { t in words(now: t.date) }
         }
     }
 
-    private func words(_ s: (text: String, tone: CameraShowWords.Tone)) -> some View {
-        Text(s.text)
+    private func words(now: Date) -> some View {
+        let follow = CameraFollowWords.state(camera, onAir: onAir, now: now)
+        let own = CameraShowWords.state(camera, now: now)
+        // A camera problem (not answering) outranks following's words.
+        let useFollow = follow != nil && own.tone != .problem
+        let text = useFollow ? follow!.text : own.text
+        let detail = useFollow ? follow!.detail : own.detail
+        let problem = useFollow ? follow!.problem : own.tone == .problem
+        return Text(text)
             .font(Signal.sans(12))
-            .foregroundStyle(s.tone == .problem ? Signal.warning : s.tone == .moving ? Signal.ink : Signal.inkMuted)
-            .lineLimit(2).multilineTextAlignment(.trailing)
-            .help(s.text)
+            .foregroundStyle(problem ? Signal.warning : (useFollow || own.tone == .moving) ? Signal.ink : Signal.inkMuted)
+            .lineLimit(1).truncationMode(.tail)
+            .help(detail)
+            .accessibilityLabel(detail)
     }
 
     @ViewBuilder private var presets: some View {
         let known = actions.onCamera(camera.id) != nil
         let rows = actions.rows(camera.id).filter { !known || $0.onCamera == true }
-        // Where Screens last sent it, marked only while it answers: a camera that has gone quiet may be anywhere.
-        let at = links.status[camera.id]?.online == true ? actions.sentTo[camera.id]?.slot : nil
+        // Where Screens last sent it, marked only while it answers and isn't following someone: a camera that has
+        // gone quiet, or is turning after a person, may be anywhere.
+        let still = links.status[camera.id]?.online == true && !CameraTracking.shared.isFollowing(camera.id)
+        let at = still ? actions.sentTo[camera.id]?.slot : nil
         if rows.isEmpty {
             Text(known ? "No presets yet" : "Not connected")
                 .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle)
@@ -220,8 +256,8 @@ private struct ShowCameraCard: View {
                         Text(r.label).monospacedDigit().lineLimit(1).truncationMode(.tail)
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.signalSecondary(height: 26, active: r.slot == at, fill: true))
-                    .font(Signal.sans(12.5, .medium))
+                    .buttonStyle(.signalToggle(height: ShowCameraCardMetrics.buttonHeight, on: r.slot == at, fill: true))
+                    .font(ShowCameraCardMetrics.buttonFont)
                     .disabled(locked || !known)
                     .help(help(r))
                     .accessibilityLabel("\(camera.name) to \(r.name)" + (onAir ? ", on air" : ""))

@@ -1,7 +1,9 @@
 import SwiftUI
+import AppKit
 
-/// Proof that the operator pressed one of Show's Follow a person buttons. Its only maker is `CameraFollowSlot` below
-/// (and debug self-tests), so no slide, macro, remote command or connector tool can start a camera following someone.
+/// Proof that the operator pressed one of Show's Follow a person buttons or clicked a person in a camera's picture.
+/// Its only makers are `CameraFollowSlot` and `CameraPictureClickLayer` below (and debug self-tests), so no slide,
+/// macro, remote command or connector tool can start a camera following someone or change who it follows.
 struct OperatorTap {
     let source: String
     fileprivate init(source: String) { self.source = source }
@@ -11,81 +13,221 @@ struct OperatorTap {
     #endif
 }
 
-/// Follow a person on a camera's card in Show > Cameras: Close, Waist and Full start following whoever is nearest the
-/// middle of the picture, framed that way (or reframe a camera already following); Stop following ends it. Under them,
-/// what it is doing in words. Works on the camera that is on air: the operator chose to (the church's decision).
+/// Follow a person on a camera's card in Show > Cameras: Close, Waist and Full are toggles. Pressing one starts
+/// following whoever is nearest the middle of the picture, framed that way; pressing another changes the shot; pressing
+/// the lit one stops following. What following is doing shows in the card's state, top right (`CameraFollowWords`).
+/// Works on the camera that is on air: the operator chose to (the church's decision).
 struct CameraFollowSlot: View {
     var camera: Camera
     var onAir: Bool
     var locked: Bool
     var tracking = CameraTracking.shared
     var links = CameraLinks.shared
-    @State private var refused: String?
 
     /// Practice sends nothing to the cameras, so following can't start (`CameraTracking.practiceRefusal`).
     private var practising: Bool { Store.shared.show.cameraSettings.practice }
 
     var body: some View {
         let state = tracking.states[camera.id]
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Text("Follow a person").font(Signal.sans(12, .semibold)).foregroundStyle(Signal.inkMuted)
-                Spacer(minLength: 4)
-                if state != nil {
-                    Button("Stop following") { tracking.stop(camera.id, why: "the operator stopped it") }
-                        .buttonStyle(.signalSecondary(height: 24))
-                        .font(Signal.sans(12, .semibold))
-                        .help("\(camera.name) stops following and holds still")
-                        .accessibilityLabel("Stop \(camera.name) following")
+        HStack(spacing: 5) {
+            // One mark for the row, so the shots read as Follow a person and not as more presets.
+            Image(systemName: "person.fill.viewfinder")
+                .font(.system(size: 14, weight: .regular))
+                .foregroundStyle(state != nil ? Signal.ink : Signal.inkMuted)
+                .frame(width: 20)
+                .help("Follow a person")
+                .accessibilityHidden(true)
+            ForEach(ShotSize.allCases) { size in
+                let on = state?.size == size
+                Button { tracking.press(camera.id, size: size, by: OperatorTap(source: "Show")) } label: {
+                    Text(size.word).frame(maxWidth: .infinity)
                 }
-            }
-            HStack(spacing: 6) {
-                ForEach(ShotSize.allCases) { size in
-                    Button { tap(size) } label: { Text(size.word).frame(maxWidth: .infinity) }
-                        .buttonStyle(.signalSecondary(height: 28, active: state?.size == size, fill: true))
-                        .disabled(locked || practising || links.status[camera.id]?.online != true)
-                        .help(help(size, following: state != nil))
-                        .accessibilityLabel("\(camera.name) follow a person, \(size.word)" + (onAir ? ", on air" : ""))
-                }
-            }
-            if let line = words(state) {
-                Text(line.text)
-                    .font(Signal.sans(12))
-                    .foregroundStyle(line.problem ? Signal.warning : state != nil ? Signal.ink : Signal.inkMuted)
-                    .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                .buttonStyle(.signalToggle(height: ShowCameraCardMetrics.buttonHeight, on: on, fill: true))
+                .font(ShowCameraCardMetrics.buttonFont)
+                // A lit button can always be pressed to stop following.
+                .disabled(!on && (locked || practising || links.status[camera.id]?.online != true))
+                .help(help(size, on: on, following: state != nil))
+                .accessibilityLabel("\(camera.name) follow a person, \(size.word)" + (onAir ? ", on air" : ""))
+                .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
         .accessibilityElement(children: .contain)
+        .accessibilityLabel("Follow a person")
     }
 
-    private func tap(_ size: ShotSize) {
-        refused = tracking.start(camera.id, size: size, by: OperatorTap(source: "Show"))
-    }
-
-    private func help(_ size: ShotSize, following: Bool) -> String {
+    private func help(_ size: ShotSize, on: Bool, following: Bool) -> String {
+        if on { return "Following, framed \(size.longName). Click to stop following: \(camera.name) holds still." }
         if locked { return "Locked by the Show profile" }
         if practising { return "Practice is on (Edit > Cameras): no camera follows a person while practising" }
-        if following { return "Frame them \(size.longName)" }
-        let base = "\(camera.name) follows the person nearest the middle of its picture, framed \(size.longName)"
+        if following { return "Frame them \(size.longName). Click another person in the picture to follow them instead." }
+        let base = "Follow a person: \(camera.name) follows whoever is nearest the middle of its picture, framed \(size.longName)"
         return onAir ? base + ". \(camera.name) is on air: the screens show it moving." : base
     }
+}
 
-    /// What following is doing, or why it ended or couldn't start.
-    private func words(_ state: CameraTracking.State?) -> (text: String, problem: Bool)? {
-        if let state {
-            switch state.phase {
-            case .looking: return ("Looking for someone in the picture…", false)
-            case .following: return ("Following, \(state.size.longName)" + (onAir ? ". On air." : ""), false)
-            case .searching: return ("Can't see them: holding still", true)
-            case .lost: return ("Lost sight of them: holding still until they're back", true)
+/// What following is doing, for the card's state slot: a short phrase, the full sentence for its tooltip, and whether
+/// it is a problem. A stop or a refusal shows for a few seconds and then clears by itself; a stop the operator made
+/// with the lit button shows nothing (the button going dark says it).
+@MainActor
+enum CameraFollowWords {
+    /// How long a stop or a refusal stays in the card's state.
+    static var shownFor: TimeInterval = 6
+
+    static func state(_ c: Camera, onAir: Bool, now: Date = Date()) -> (text: String, detail: String, problem: Bool)? {
+        let tracking = CameraTracking.shared
+        if let s = tracking.states[c.id] {
+            let shot = "framed \(s.size.longName)" + (onAir ? ". On air." : ".")
+            switch s.phase {
+            case .looking: return ("Looking for someone", "Looking for someone in the picture to follow, " + shot, false)
+            case .following: return ("Following", "Following, " + shot, false)
+            case .searching: return ("Can't see them", "Can't see them: holding still.", true)
+            case .lost: return ("Lost them", "Lost sight of them: holding still until they're back.", true)
             }
         }
-        if practising { return ("Practice is on: no camera follows a person until it is turned off.", false) }
-        if let refused { return ("Couldn't start: \(refused)", true) }
-        if let e = tracking.ended[camera.id], Date().timeIntervalSince(e.at) < 120 {
-            return ("Stopped following: \(e.text).", e.problem)
+        if let r = tracking.refused[c.id], now.timeIntervalSince(r.at) < shownFor {
+            return ("Couldn't follow", "Couldn't start following: \(r.text)", true)
+        }
+        if let e = tracking.ended[c.id], e.text != "the operator stopped it", now.timeIntervalSince(e.at) < shownFor {
+            return (short(e.text), "Stopped following: \(e.text).", e.problem)
         }
         return nil
+    }
+
+    /// When the state slot's follow words clear by themselves, or nil when nothing is waiting to clear.
+    static func clears(_ c: Camera, now: Date = Date()) -> Date? {
+        let tracking = CameraTracking.shared
+        guard tracking.states[c.id] == nil else { return nil }
+        let at = [tracking.refused[c.id]?.at, tracking.ended[c.id]?.at].compactMap { $0 }.max()
+        guard let end = at?.addingTimeInterval(shownFor), end > now else { return nil }
+        return end
+    }
+
+    /// A stop's reason in a word or two.
+    static func short(_ why: String) -> String {
+        if why.contains("no one was found") { return "No one found" }
+        if why.contains("lost sight") { return "Lost them" }
+        if why.contains("picture stopped") { return "Picture stopped" }
+        if why.contains("stopped answering") { return "Not answering" }
+        return "Stopped following"
+    }
+}
+
+/// Double-clicking a camera's picture in Show puts it on air by running its switch macro, as the macro's own button
+/// in Macros, a key or Companion would (its transitions and every other step included).
+@MainActor
+enum CameraGoLive {
+    /// Why a double-click wouldn't put the camera on air, or nil when it would.
+    static func refusal(_ c: Camera) -> String? {
+        guard let mid = c.switchMacroID, Store.shared.show.macros.contains(where: { $0.id == mid }) else {
+            return "\(c.name) has no switch macro. Pick one in Settings, Video inputs."
+        }
+        return nil
+    }
+
+    /// Runs the camera's switch macro. Returns why it didn't, or nil.
+    @discardableResult
+    static func run(_ c: Camera, source: String = "Show") -> String? {
+        if let why = refusal(c) { Live.shared.log("\(source): \(why)"); return why }
+        guard let mid = c.switchMacroID else { return nil }
+        Live.shared.perform(.macro(mid), source: source)
+        return nil
+    }
+}
+
+/// Tells a click from a double-click on a camera's picture. A double-click puts the camera on air; a single click
+/// waits out the double-click interval first, so the first click of a double-click never also picks a person.
+@MainActor
+final class CameraPictureClicks {
+    /// How long a click waits to find out whether a second one follows (the Mac's own setting).
+    var interval: () -> TimeInterval = { NSEvent.doubleClickInterval }
+    private let single: (CGPoint) -> Void
+    private let double: () -> Void
+    private var generation = 0
+
+    init(single: @escaping (CGPoint) -> Void, double: @escaping () -> Void) {
+        self.single = single
+        self.double = double
+    }
+
+    /// A click at `p` (0 to 1 from the top left of the picture as shown). `count` is the click's count from the
+    /// mouse event: 2 or more is the second click of a double-click.
+    func click(at p: CGPoint, count: Int) {
+        generation += 1
+        if count >= 2 { double(); return }
+        let g = generation, wait = interval()
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(max(0, wait) * 1_000_000_000))
+            guard let self, self.generation == g else { return }
+            self.single(p)
+        }
+    }
+
+    /// Where a click lands on the picture, from 0 to 1 from the top left. The picture of a camera that hangs upside
+    /// down is turned half round on screen and its people are found in the turned picture, so the point on screen
+    /// is already the point in the picture people are found in: nothing is turned here.
+    nonisolated static func unit(_ location: CGPoint, in size: CGSize) -> CGPoint {
+        guard size.width > 0, size.height > 0 else { return .zero }
+        return CGPoint(x: min(1, max(0, location.x / size.width)), y: min(1, max(0, location.y / size.height)))
+    }
+}
+
+/// Over a camera's picture in Show > Cameras: double-click puts the camera on air (its switch macro); while it is
+/// following someone, a click on another person follows them instead, at the same shot.
+struct CameraPictureClickLayer: View {
+    var camera: Camera
+    var locked: Bool
+    var tracking = CameraTracking.shared
+    @State private var clicks: CameraPictureClicks?
+    @State private var hovering = false
+
+    var body: some View {
+        GeometryReader { g in
+            Color.clear
+                .contentShape(Rectangle())
+                .gesture(SpatialTapGesture().onEnded { e in
+                    let count = NSApp.currentEvent?.clickCount ?? 1
+                    handler().click(at: CameraPictureClicks.unit(e.location, in: g.size), count: count)
+                })
+        }
+        // Under the pointer the picture's edge brightens, as the buttons' do.
+        .overlay(RoundedRectangle(cornerRadius: Signal.rSM).strokeBorder(Signal.inkSubtle, lineWidth: 1)
+            .opacity(hovering && !locked ? 1 : 0).allowsHitTesting(false))
+        .onHover { hovering = $0 }
+        .contextMenu {
+            Button("Put \(camera.name) on Air") { CameraGoLive.run(camera) }
+                .disabled(locked || CameraGoLive.refusal(camera) != nil)
+            if tracking.isFollowing(camera.id) {
+                Button("Stop Following") { tracking.stop(camera.id, why: "the operator stopped it") }
+            }
+        }
+        .help(help)
+        .accessibilityElement()
+        .accessibilityLabel("\(camera.name) picture")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(named: "Put on air") { if !locked { CameraGoLive.run(camera) } }
+    }
+
+    private var help: String {
+        if locked { return "Locked by the Show profile" }
+        let following = tracking.isFollowing(camera.id) ? " Click a person to follow them instead." : ""
+        if let why = CameraGoLive.refusal(camera) { return why + following }
+        return "Double-click to put \(camera.name) on air." + following
+    }
+
+    private func handler() -> CameraPictureClicks {
+        if let clicks { return clicks }
+        let id = camera.id, isLocked = locked
+        let made = CameraPictureClicks(
+            single: { p in
+                guard !isLocked else { return }
+                CameraTracking.shared.follow(id, personAt: p, by: OperatorTap(source: "Show"))
+            },
+            double: {
+                guard !isLocked, let c = Store.shared.show.camera(id) else { return }
+                CameraGoLive.run(c)
+            })
+        clicks = made
+        return made
     }
 }
 
