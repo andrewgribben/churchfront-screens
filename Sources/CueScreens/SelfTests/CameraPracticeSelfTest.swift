@@ -49,9 +49,12 @@ extension BugfixSelfTest {
         check("practice.codable", old?.practice == false && old?.enabled == true && round?.practice == true)
 
         // Two pretend cameras.
+        // Links left by an earlier suite are torn down first, and their last stops let through, so they don't land
+        // on the pretend camera after it is reset and count as something this suite sent.
+        links.resetForTests()
+        try? await Task.sleep(nanoseconds: 800_000_000)
         PretendONVIFCamera.reset()
         ONVIFLink.sessionConfiguration = { PretendONVIFCamera.configuration() }
-        links.resetForTests()
         practice.resetForTests()
         links.factory = { c in ONVIFLink(host: c.host, port: UInt16(clamping: c.port), login: { PretendONVIFCamera.login }) }
         let cam1 = Camera(name: "Camera 1", host: "127.0.0.1", port: 8080)
