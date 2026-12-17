@@ -93,6 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             GoLiveScheduler.shared.start()           // going live by the clock, from this library's own schedule
             CameraOnAir.startWatching()              // which camera is on air, fades included
             CameraLinks.shared.startWatching()       // one connection per camera while camera control is on
+            CameraTracking.shared.attach()           // Stop all camera movement also ends Follow a person
             if !Store.readOnly { CameraPresetPictures.sweep(Store.shared.show) }   // preset pictures nothing refers to any more
             if !ProcessInfo.processInfo.environment.keys.contains(where: { $0.hasPrefix("CUESCREENS_") && $0.hasSuffix("TEST") }) {
                 Backups.shared.start()               // slides and settings, daily
@@ -121,6 +122,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             BugfixSelfTest.cameraCuesRunIfAsked()
             BugfixSelfTest.showCamerasRunIfAsked()
             BugfixSelfTest.cameraPracticeRunIfAsked()
+            BugfixSelfTest.trackingRunIfAsked()
+            BugfixSelfTest.trackingCPURunIfAsked()
             BugfixSelfTest.cameraPresetProbeRunIfAsked()
             BugfixSelfTest.cameraProbeRunIfAsked()
             MacKeysSelfTest.runIfAsked()
@@ -132,6 +135,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             CameraSetupShots.runIfAsked()
             CamerasTabShots.runIfAsked()
             ShowCamerasShots.runIfAsked()
+            CameraTrackingShots.runIfAsked()
             EditTabsShots.runIfAsked()
             MessageStylesShots.runIfAsked()
             AskClaudeShots.runIfAsked()
@@ -562,7 +566,8 @@ struct ShowModeMenuItem: View {
 
 /// The Cameras menu: the Cameras tab, and Stop All Camera Movement on Command-period, the Mac's own "stop" key.
 /// While camera control is off it holds only the way to turn it on, and Command-period stays free for cancelling
-/// elsewhere. Follow a person joins it once it exists. (The menu itself stays put: a whole menu that comes and goes
+/// elsewhere. Stop Following a Person is there while a camera follows someone; starting is Show's buttons only. (The
+/// menu itself stays put: a whole menu that comes and goes
 /// with a setting isn't redrawn reliably, its items are.)
 struct CamerasMenuItems: View {
     var store = Store.shared
@@ -572,6 +577,7 @@ struct CamerasMenuItems: View {
             Divider()
             Button(CameraStopAll.title) { CameraStopAll.fromMenu() }
                 .keyboardShortcut(".", modifiers: .command)
+            Button("Stop Following a Person") { CameraTracking.shared.stopAll(why: "the operator stopped it") }
         } else {
             Button("Turn On Camera Control…") { UIState.shared.openSettings(.cameras) }
         }

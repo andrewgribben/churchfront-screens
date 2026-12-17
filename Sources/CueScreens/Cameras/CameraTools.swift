@@ -9,7 +9,7 @@ enum CameraTools {
 
     nonisolated(unsafe) static let definitions: [[String: Any]] = [
         ["name": "get_cameras",
-         "description": "The PTZ cameras Screens can move (Settings, Video inputs, Camera control): whether camera control is on, whether practice is on (practice: nothing is sent to any camera, and every camera command is logged as what would have been sent instead; switching to a camera still happens; only the operator turns it on or off, in Edit > Cameras), and for each camera its name, id, address, the video input that shows it, the macro that puts it on air, its travel time and speed, whether its login is saved, its presets (the camera's own numbered slots, shared with the joystick: number, name, whether the camera has it, travel time; camera_preset changes them) and whether it is on air now (its video input showing on an audience screen or the stream, fading included; a camera with no video input picked can't be told and counts as on air). Reads only: moves nothing. Change a camera's name, travel time or speed with set_object kind camera. Turning camera control on, adding or removing a camera, its address, its video input, its switch macro and its login are the operator's, in Settings, Video inputs.",
+         "description": "The PTZ cameras Screens can move (Settings, Video inputs, Camera control): whether camera control is on, whether practice is on (practice: nothing is sent to any camera, and every camera command is logged as what would have been sent instead; switching to a camera still happens; only the operator turns it on or off, in Edit > Cameras), and for each camera its name, id, address, the video input that shows it, the macro that puts it on air, its travel time and speed, whether its login is saved, its presets (the camera's own numbered slots, shared with the joystick: number, name, whether the camera has it, travel time; camera_preset changes them), whether it is following a person (camera_tracking) and whether it is on air now (its video input showing on an audience screen or the stream, fading included; a camera with no video input picked can't be told and counts as on air). Reads only: moves nothing. Change a camera's name, travel time or speed with set_object kind camera. Turning camera control on, adding or removing a camera, its address, its video input, its switch macro and its login are the operator's, in Settings, Video inputs.",
          "input_schema": ["type": "object", "properties": [String: Any](), "required": [String]()]],
     ]
 
@@ -39,6 +39,7 @@ enum CameraTools {
             if let m = show.macros.first(where: { $0.id == c.switchMacroID }) { o["switch_macro"] = m.name }
             o["picture_stream"] = c.pictureStream ?? c.defaultPictureStream
             CameraPresetTools.add(to: &o, c)
+            o["follow_a_person"] = CameraTrackingTool.report(c).filter { $0.key != "camera" }
             return o
         }
         return d

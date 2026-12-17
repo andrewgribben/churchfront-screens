@@ -6,13 +6,42 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- Cameras: Follow a person (auto tracking) in Show. Under each camera's presets in Show > Cameras, Close, Waist and
+  Full start the camera following whoever is nearest the middle of its picture, framed shoulders up, waist up or full
+  length the way a broadcast operator would (eyes near the upper third, lead room when they walk, a dead zone so it
+  doesn't chase small moves, slow zooms that hold the size); pressing another size reframes them, and the person
+  followed is outlined on the picture. It works from the camera's small picture (`/live/av1`) with Apple's Vision
+  framework on this Mac, and turns the camera on the speed curve measured on the church's cameras, at most 25°/s
+  (a fifth of the camera's full speed) and speeding up by at most 20°/s each second. The cameras can't say how far
+  they are zoomed, so it works out the angle of view while following: from how the picture moves as the camera turns,
+  and from how much the person grows or shrinks when it zooms; until it has measured it, it doesn't take the camera's
+  own turning for the person walking, and a camera that starts hunting back and forth calms itself. Brought over from
+  Churchfront Video's tracker (our fork, branch onvif/all-together, Tracker.swift and Identity.swift), without its
+  stage scan, following by name or framing changes (the church's decision). Only the operator starts it, with those
+  buttons, and because they did it may move the camera that is on air; no slide, macro, remote command or Claude can
+  start it (`ptz follow <camera>` says so). Anything can stop it: Stop following, Stop all camera movement
+  (Command-period), Cameras > Stop Following a Person, `ptz stop`, the new `ptz follow off [<camera>]`, moving or
+  zooming that camera by hand, sending it to a preset or home, Claude's camera_stop, turning camera control off, and
+  leaving Show mode (its Stop button lives there). Practice (Edit > Cameras) keeps it off: Close, Waist and Full
+  can't start following while practising, turning practice on ends following at once and stops the camera, and no
+  move from following reaches the camera or the practice log. The cameras can't say where they point, so it keeps a dead-man
+  check on the picture: no new picture for 0.6 s holds the camera still and 3 s ends following; a picture that stops
+  changing while the camera pans, tilts or zooms ends it; out of sight for 0.3 s holds it still; no one found in 4 s,
+  or out of sight for 30 s, ends it. Vision reads the decoded picture directly on a lower-priority queue (no
+  conversion on the main thread), and works out what people look like only every third picture; on this Mac (M4)
+  following one camera's 720p picture costs about 4% of one core. The card says what it is doing and why it stopped. Claude gets
+  camera_tracking: read what each camera is doing (status) and stop it (stop), never start or reframe it; get_cameras
+  reports it too. Practice mode will block it once practice mode is in. Tuning on the real cameras with someone on
+  stage is still to do. Debug builds add the TRACKING suite (also in BUGFIX, with a scripted person in a pretend world
+  in place of Vision), CUESCREENS_TRACKINGSHOTSTEST screenshots and CUESCREENS_TRACKINGCPUTEST, which measures what
+  following costs this Mac.
 - Cameras: a Cameras tab in Show's right column, beside Messages, Timers, Props and Macros, there only while camera
   control is on (mockup 04). Each camera has its small live picture, its state in plain words ("Going to Piano", "At
   Piano · on air in 2 s", "Not answering: check its address…") and its presets as buttons, the one Screens last sent
   it to marked. A camera that is on air carries the red On air tag and a red ring round its picture, and its presets
   still work (the church's decision). Stop all camera movement sits at the foot of the tab and is also Command-period
   and Cameras > Stop All Camera Movement: every camera stops, a preset on its way stops short, a switch waiting for a
-  camera is dropped, and Follow a person (when it comes) ends too; it works whatever the Show profile locks. The tab
+  camera is dropped, and Follow a person ends too; it works whatever the Show profile locks. The tab
   drags like the others, opens with `show cameras` (also `show ptz`), and the Show profile can lock it (never hide it);
   moving by hand, saving presets and camera setup stay in Edit, Cameras. A new Cameras menu holds the tab and Stop
   all; with camera control off it offers only to turn it on, and Command-period stays free. Command-period still
