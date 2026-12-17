@@ -54,6 +54,14 @@ extension BugfixSelfTest {
 
         init(view: Double = 40, size40: Double = 0.21) { self.view = view; self.size40 = size40 }
 
+        /// The time this world goes by: the clock, or a test's stepped one (`useClock`).
+        private var clock: () -> Date = { Date() }
+        func useClock(_ c: @escaping () -> Date) {
+            lock.lock(); defer { lock.unlock() }
+            clock = c
+            at = c()
+        }
+
         var seen: Int { lock.lock(); defer { lock.unlock() }; return pictures }
         var realView: Double { lock.lock(); defer { lock.unlock() }; return view }
 
@@ -89,7 +97,7 @@ extension BugfixSelfTest {
         }
 
         private func advance() {
-            let now = Date(), dt = now.timeIntervalSince(at)
+            let now = clock(), dt = now.timeIntervalSince(at)
             at = now
             camX += panSpeed * dt; camY += tiltSpeed * dt
             view = max(3, min(65, view * exp(-zoomSpeed * 0.5 * dt)))
@@ -380,29 +388,43 @@ extension BugfixSelfTest {
 
         // Zoomed in tight (10°): the start guess of 20° is too wide, which would overshoot; it learns the view and
         // brings them to the middle without hunting.
+        // Stepped: 24 pictures a second (an idle Mac's rate from the pretend camera) on a test clock, fed straight to the tracker, so what it learns doesn't
+        // depend on how many pictures a busy Mac (the whole suite running) gets through.
+        final class StepClock: @unchecked Sendable { var t = Date() }
         for (name, view) in [("tele", 10.0), ("wide", 55.0)] {
+            let clock = StepClock()
+            CameraTracking.clockForTests = { clock.t }
+            CameraTracking.feedPausedForTests = true
             // Sized to need no zoom at Waist, so only the turning teaches the view.
             let w = ScriptedPeople(view: view, size40: 0.21 * view / 40)
+            w.useClock { clock.t }
             use(w)
             w.place(CGPoint(x: 0.5, y: 0.29))
             tracking.start(cam.id, size: .waist, by: .forTests)
-            _ = await wait(4) { tracking.states[cam.id]?.phase == .following }
+            func step(_ n: Int, each: () -> Void = {}) async {
+                for _ in 0..<n {
+                    clock.t = clock.t.addingTimeInterval(1.0 / 24)
+                    tracking.stepForTests(cam.id, w.people())
+                    each()
+                    await Task.yield()
+                }
+            }
+            await step(48)
+            let found = tracking.states[cam.id]?.phase == .following
             tracking.sentForTests = []
             w.place(CGPoint(x: 0.75, y: 0.29))
             var lowest = 1.0, flips = 0, lastSign = 0
             var xs: [Double] = []
-            // At least eight seconds, and enough pictures to learn from: a busy Mac (the whole suite running) sends
-            // fewer pictures a second, and what is learned depends on how many were seen.
-            let seenAtMove = w.seen
-            for i in 0..<64 where i < 32 || w.seen - seenAtMove < 110 {
-                try? await Task.sleep(nanoseconds: 250_000_000)
+            // Ten seconds: 240 pictures, looked at every quarter of a second.
+            for _ in 0..<40 {
+                await step(6)
                 if let o = tracking.states[cam.id]?.outline { let x = Double(o.midX); xs.append(x); lowest = min(lowest, x) }
                 let p = tracking.sentForTests.last?.pan ?? 0
                 let sign = p > 0 ? 1 : (p < 0 ? -1 : 0)
                 if sign != 0, lastSign != 0, sign != lastSign { flips += 1 }
                 if sign != 0 { lastSign = sign }
             }
-            let settled = xs.suffix(4).allSatisfy { abs($0 - 0.5) < 0.1 }
+            let settled = found && xs.suffix(4).allSatisfy { abs($0 - 0.5) < 0.1 }
             let learned = tracking.viewForTests(cam.id) ?? 0
             note("view \(name) real \(view) now \(String(format: "%.1f", w.realView)) learned \(String(format: "%.1f", learned)) lowest \(String(format: "%.2f", lowest)) flips \(flips) last \(xs.suffix(3).map { String(format: "%.2f", $0) })")
             check("tracking.view.\(name).settles", settled)
@@ -412,6 +434,8 @@ extension BugfixSelfTest {
             let rightWay = view < CameraTracking.startView ? learned < CameraTracking.startView - 1 : learned > CameraTracking.startView + 1
             check("tracking.view.\(name).learned", rightWay && learned > w.realView / 2 && learned < w.realView * 2)
             tracking.stop(cam.id, why: "the operator stopped it")
+            CameraTracking.clockForTests = nil
+            CameraTracking.feedPausedForTests = false
         }
 
         // MARK: Leaving Show ends it

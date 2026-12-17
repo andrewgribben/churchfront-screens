@@ -17,8 +17,10 @@ struct Camera: Codable, Hashable, Identifiable {
     /// The camera's ONVIF port (8080 on Tenveo cameras, 80 on many others).
     var port = Camera.defaultPort
     /// The video input that shows this camera on the screens: a video input source's path (`MediaRef.path`), such
-    /// as "camera:<device id>" for a capture card input or "ndi:<source>". This is how Screens knows when the camera
-    /// is on air (`CameraOnAir`). Nil until the operator picks one.
+    /// as "camera:<device id>" for a capture card input or "ndi:<source>". Only the fallback for telling when the
+    /// camera is on air (`CameraOnAir`): the input its switch macro plays counts first, and this one only when it has
+    /// no switch macro or the macro plays no live source. Also what a switch puts up when there is no switch macro.
+    /// Nil until the operator picks one.
     var inputID: String?
     /// The macro that puts this camera on air ("Camera 1"). Nil: put its video input on the video input layer.
     var switchMacroID: UUID?

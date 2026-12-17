@@ -41,6 +41,23 @@ extension BugfixSelfTest {
         store.editShow { s in s.macros += [inner, outer, looped] }
         check("onAir.rules.nestedLast", CameraOnAir.input(ofMacro: outer.id, in: store.show) == three)
         check("onAir.rules.selfLoopEnds", CameraOnAir.input(ofMacro: loop.id, in: store.show) == two)
+        // A background NDI or window source on the media layer is never the camera: the video input layer's wins,
+        // wherever it comes in the macro; with none there, a live source on the media layer counts.
+        let backdrop = MediaRef(path: "ndi:test:onair-rules-backdrop", kind: .ndi)
+        let withBackdrop = Macro(name: "Camera with backdrop", actions: [.playVideoInput(ref(one)), .playMedia(backdrop)])
+        let backdropInner = Macro(name: "Backdrop", actions: [.playMedia(MediaRef(path: "window:test|App|Slides", kind: .window))])
+        let nestedBackdrop = Macro(name: "Camera, then backdrop macro", actions: [.playVideoInput(ref(two)), .macro(backdropInner.id)])
+        let mediaOnly = Macro(name: "Camera on the media layer", actions: [.playMedia(ref(three))])
+        store.editShow { s in s.macros += [withBackdrop, backdropInner, nestedBackdrop, mediaOnly] }
+        check("onAir.rules.videoInputBeatsMediaLayer", CameraOnAir.input(ofMacro: withBackdrop.id, in: store.show) == one
+              && CameraOnAir.input(ofMacro: nestedBackdrop.id, in: store.show) == two)
+        check("onAir.rules.mediaLayerWhenNoVideoInput", CameraOnAir.input(ofMacro: mediaOnly.id, in: store.show) == three)
+
+        // A fade's end always tells the views, even when a read in between has already dropped the fade.
+        let changesBefore = CameraOnAir.Changes.shared.count
+        CameraOnAir.fadeEnded(now: Date())
+        check("onAir.rules.fadeEndAlwaysRedraws", CameraOnAir.Changes.shared.count == changesBefore + 1)
+
         let noPicture = Macro(name: "Lights", actions: [.wait(1)])
         var c4 = Camera(name: "Camera 4", inputID: three); c4.switchMacroID = noPicture.id
         store.editShow { s in s.macros.append(noPicture); s.cameras.append(c4) }

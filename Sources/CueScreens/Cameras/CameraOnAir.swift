@@ -38,24 +38,30 @@ enum CameraOnAir {
         Changes.shared.count += 1
     }
 
-    /// The live source (camera, NDI or window) a macro puts up: the last one it plays, through the macros it runs.
+    /// The live source (camera, NDI or window) a macro puts up on the video input layer: the last one it plays there,
+    /// through the macros it runs. Only when it plays none there does a live source it plays on the media layer
+    /// count, so a background NDI or window source on the media layer is never taken for the camera.
     static func input(ofMacro id: UUID, in show: ShowConfig) -> String? {
         var seen = Set<UUID>()
-        func walk(_ id: UUID) -> String? {
-            guard seen.insert(id).inserted, let m = show.macros.first(where: { $0.id == id }) else { return nil }
-            var last: String?
+        func walk(_ id: UUID) -> (input: String?, media: String?) {
+            guard seen.insert(id).inserted, let m = show.macros.first(where: { $0.id == id }) else { return (nil, nil) }
+            var input: String?, media: String?
+            let live: [MediaKind] = [.camera, .ndi, .window]
             for a in m.actions {
                 switch a {
-                case .playVideoInput(let r), .playMedia(let r):
-                    if [.camera, .ndi, .window].contains(r.kind) { last = r.path }
+                case .playVideoInput(let r): if live.contains(r.kind) { input = r.path }
+                case .playMedia(let r): if live.contains(r.kind) { media = r.path }
                 case .macro(let inner):
-                    if let p = walk(inner) { last = p }
+                    let found = walk(inner)
+                    if let p = found.input { input = p }
+                    if let p = found.media { media = p }
                 default: break
                 }
             }
-            return last
+            return (input, media)
         }
-        return walk(id)
+        let found = walk(id)
+        return found.input ?? found.media
     }
 
     /// The source that shows the camera: what its switch macro plays, else its linked video input.
@@ -122,12 +128,11 @@ enum CameraOnAir {
         leaving = leaving.filter { $0.value > time && !now.contains($0.key) }
     }
 
-    /// A fade-out's time is up: drop it and tell the views.
-    private static func fadeEnded() {
-        let now = Date()
-        let before = leaving.count
+    /// A fade-out's time is up: drop it and tell the views. Always tells them, even when a read in between (which
+    /// settles too) has already dropped it: that read left nothing for the views to watch, so they'd keep the old mark.
+    static func fadeEnded(now: Date = Date()) {
         leaving = leaving.filter { $0.value > now }
-        if leaving.count != before { Changes.shared.count += 1 }
+        Changes.shared.count += 1
     }
 
     /// The longest fade anything on the audience screens uses: the media fade (with each screen's own), the words'

@@ -156,6 +156,13 @@ final class CameraTracking {
     @ObservationIgnored var sentForTests: [(camera: UUID, pan: Double, tilt: Double, zoom: Double)] = []
     /// For tests: told each pan and tilt speed sent, as it is sent.
     @ObservationIgnored nonisolated(unsafe) static var onSendForTests: ((Double, Double, Double) -> Void)?
+    /// For tests: the time the tracker goes by, so a test can feed pictures at fixed steps instead of as fast as a
+    /// busy Mac decodes them. Nil: the clock.
+    @ObservationIgnored nonisolated(unsafe) static var clockForTests: (() -> Date)?
+    /// For tests: the picture stream's frames are ignored; only `stepForTests` feeds the tracker.
+    @ObservationIgnored nonisolated(unsafe) static var feedPausedForTests = false
+    /// The time now, as the tracker reads it.
+    nonisolated static var now: Date { clockForTests?() ?? Date() }
 
     private init() {}
 
@@ -322,6 +329,7 @@ final class CameraTracking {
     /// A new picture: looked at on the tracking queue, straight from the decoder's buffer (no conversion on the main
     /// thread). The look of each person, the costliest part, is worked out every third picture.
     private func frame(_ pb: CVPixelBuffer, _ id: UUID) {
+        guard !Self.feedPausedForTests else { return }
         guard sessions[id] != nil, !busy.contains(id) else { return }  // still on the last picture: skip this one
         busy.insert(id)
         sessions[id]?.pictures += 1
@@ -340,9 +348,16 @@ final class CameraTracking {
         }
     }
 
+    /// For tests: one picture with these people in it, looked at now, on this thread (with `feedPausedForTests`).
+    func stepForTests(_ id: UUID, _ people: [TrackedPerson]) {
+        guard sessions[id] != nil else { return }
+        sessions[id]?.pictures += 1
+        update(id, people)
+    }
+
     private func update(_ id: UUID, _ people: [TrackedPerson]) {
         guard var s = sessions[id] else { return }
-        let now = Date()
+        let now = Self.now
         s.lastFrame = now
         s.seen = people
         // A picture that shows exactly what the last one did: a frozen stream, if the camera is meant to be turning.
@@ -551,7 +566,7 @@ final class CameraTracking {
         // A picture looked at as practice came on: nothing goes out, not even to the practice log.
         guard !CameraPractice.isOn else { return }
         let link = CameraLinks.shared.link(for: s.camera)
-        let now = Date()
+        let now = Self.now
         let wasStill = s.sentPan == 0 && s.sentTilt == 0 && s.sentZoom == 0
         if pan != s.sentPan || tilt != s.sentTilt {
             s.sentPan = pan; s.sentTilt = tilt
@@ -617,7 +632,7 @@ final class CameraTracking {
     /// Four times a second: holds a camera whose picture has stopped, and ends following when the picture has gone,
     /// frozen while the camera turns, no one was found, they've been out of sight too long, or the camera can't be
     /// followed any more (camera control off, the camera removed or not answering).
-    func tick(now: Date = Date()) {
+    func tick(now: Date = CameraTracking.now) {
         let show = Store.shared.show
         for id in Array(sessions.keys) {
             guard var s = sessions[id] else { continue }
@@ -758,5 +773,7 @@ final class CameraTracking {
         sentForTests = []
         Self.detectorForTests = nil
         Self.onSendForTests = nil
+        Self.clockForTests = nil
+        Self.feedPausedForTests = false
     }
 }
