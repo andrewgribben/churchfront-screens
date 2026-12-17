@@ -50,6 +50,16 @@ extension BugfixSelfTest {
         } else {
             check("upsideDown.stillTurned", false)
         }
+        // A preset's picture is kept as the camera sent it and turned when shown, so switching Upside down later
+        // turns old pictures too; what Claude is handed is turned already.
+        if let img = quadrantImage(), let c = store.show.camera(id) {
+            let preset = CameraStill.kept(img, c, rightWayUp: false), snapshot = CameraStill.kept(img, c, rightWayUp: true)
+            check("upsideDown.presetPictureKeptAsSent", pixel(preset, 0, 0) == pixel(img, 0, 0)
+                  && pixel(snapshot, 0, 0) == pixel(img, img.width - 1, img.height - 1)
+                  && CameraPresetPicture(path: nil, slot: 1, upsideDown: true).upsideDown)
+        } else {
+            check("upsideDown.presetPictureKeptAsSent", false)
+        }
 
         // The connector: get_cameras says it, set_object may change it, and the operator's fields stay theirs.
         let report = CameraTools.report()

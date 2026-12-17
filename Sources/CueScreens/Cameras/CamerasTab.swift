@@ -233,9 +233,10 @@ private struct CameraLivePicture: View {
                 if let p = CameraWords.picture(camera) {
                     CameraPictureView(url: p.url, name: camera.name, upsideDown: camera.upsideDown, login: p.login)
                 } else {
+                    // No address yet: an empty frame with a faint camera, and where to type it in the tooltip.
                     Signal.surfaceSunken.aspectRatio(16 / 9, contentMode: .fit)
-                        .overlay(Text("Type \(camera.name)'s address on the right to see its picture.")
-                            .font(Signal.sans(13)).foregroundStyle(Signal.inkMuted).padding())
+                        .overlay(Image(systemName: "video.slash").font(.system(size: 22)).foregroundStyle(Signal.inkSubtle.opacity(0.6)))
+                        .help("Type \(camera.name)'s address on the right to see its picture")
                 }
                 HStack(spacing: 6) {
                     Text(camera.name).font(Signal.sans(12, .semibold)).foregroundStyle(.white)
@@ -244,16 +245,6 @@ private struct CameraLivePicture: View {
                     if onAir { OnAirTag() }
                 }
                 .padding(10)
-                // While the picture has the keys, the keys it takes, on the picture itself rather than in a caption.
-                if focused {
-                    Text("Arrow keys move · + − zoom · Esc")
-                        .font(Signal.sans(12, .semibold)).foregroundStyle(.white)
-                        .padding(.horizontal, 8).frame(height: 22)
-                        .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(Signal.accent.opacity(0.9)))
-                        .padding(10)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                        .allowsHitTesting(false)
-                }
             }
             .clipShape(RoundedRectangle(cornerRadius: Signal.rMD))
             .background(CameraKeyHoldAnchor(hold: hold))

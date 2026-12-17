@@ -201,6 +201,7 @@ private struct ShowCameraCard: View {
             .font(Signal.sans(12))
             .foregroundStyle(s.tone == .problem ? Signal.warning : s.tone == .moving ? Signal.ink : Signal.inkMuted)
             .lineLimit(2).multilineTextAlignment(.trailing)
+            .help(s.text)
     }
 
     @ViewBuilder private var presets: some View {

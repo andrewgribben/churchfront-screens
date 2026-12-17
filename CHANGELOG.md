@@ -8,7 +8,8 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ### Added
 - Cameras: Upside down, in each camera's setup (Edit > Cameras, under Picture), for a camera hung upside down. Screens
   turns its picture the right way up wherever it shows it: Edit > Cameras' picture and camera cards, Show > Cameras,
-  preset pictures taken from now on, camera_snapshot, and the picture Follow a person looks at (Vision is given the
+  preset pictures (kept as the camera sent them and turned when shown, so pictures saved before it was switched on
+  turn too), camera_snapshot, and the picture Follow a person looks at (Vision is given the
   picture turned, so the person found and the outline drawn are where they show on screen). Moves are sent as they
   are: Camera 2 already reverses its own pan and tilt, so with its picture turned the move pad, arrow keys and Follow
   a person go the way the picture looks (tried on the camera: turning them round in Screens as well sent it the wrong
@@ -246,10 +247,12 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   Joystick instead of a second copy of the number and a "saved on the camera or joystick" line; the preset's
   settings drop the empty picture tile and its captions; the last preset request's result shows once, not twice;
   "Read from the camera" is a refresh button; the practice switch says Practice (its tooltip says the rest); the
-  picture shows the keys it takes on itself while it has them, instead of a caption under it. Show > Cameras shows
+  keys the picture takes, the login sheet's Keychain note, the save sheet's joystick note and the no-address note on
+  an empty picture are tooltips, not captions; a long camera state line in Show > Cameras shows in full as its
+  tooltip. Show > Cameras shows
   each camera's picture across the column with smaller preset buttons under it, and "Presets and camera setup in Edit
   mode…" is a real button, Camera setup. Preset rows in Edit > Cameras highlight on hover, have a right-click menu
-  (Go, Show Settings) and can be picked with VoiceOver and Full Keyboard Access.
+  (Go) and can be picked with VoiceOver and Full Keyboard Access.
 
 ### Fixed
 - A video input another app is holding no longer quits Screens: the capture session is left stopped and the activity

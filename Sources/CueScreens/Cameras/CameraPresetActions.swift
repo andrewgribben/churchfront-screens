@@ -58,7 +58,7 @@ final class CameraPresetActions {
 
     /// How a still for a preset's picture is taken (tests give their own). A picture that can't be taken never stops
     /// a save: the preset is kept without one.
-    @ObservationIgnored var takeStill: (Camera) async -> Result<Data, CameraProblem> = { await CameraStill.takeJPEG($0, width: 320) }
+    @ObservationIgnored var takeStill: (Camera) async -> Result<Data, CameraProblem> = { await CameraStill.takeJPEG($0, width: 320, rightWayUp: false) }
 
     private init() {}
 
@@ -286,6 +286,6 @@ final class CameraPresetActions {
     /// For tests: forgets what happened and puts the picture taker back.
     func resetForTests() {
         busy = [:]; note = [:]; tails = [:]; sentTo = [:]; stops = [:]
-        takeStill = { await CameraStill.takeJPEG($0, width: 320) }
+        takeStill = { await CameraStill.takeJPEG($0, width: 320, rightWayUp: false) }
     }
 }

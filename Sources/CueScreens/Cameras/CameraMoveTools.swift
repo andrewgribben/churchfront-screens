@@ -72,7 +72,7 @@ enum CameraMoveTools {
         let c = try camera(input["camera"] as? String)
         if name == "camera_snapshot" {
             let width = min(1280, max(160, (input["width"] as? NSNumber)?.intValue ?? 640))
-            switch await CameraStill.takeJPEG(c, width: width) {
+            switch await CameraStill.takeJPEG(c, width: width, rightWayUp: true) {
             case .failure(let p): throw ToolError(message: p.description)
             case .success(let jpeg):
                 var o = Outcome(text: "\(c.name) now\(onAir(c) ? " (on air)" : ""): a \(width) pixel wide picture.", summary: "Looked at \(c.name)")

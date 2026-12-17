@@ -62,8 +62,6 @@ struct CameraLoginSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Login for \(camera.name)").font(Signal.heading)
-            Text("Kept in this Mac's Keychain.")
-                .font(Signal.sans(12)).foregroundStyle(Signal.inkMuted)
                 .help("The camera's own ONVIF user name and password. Kept in this Mac's Keychain, never in the library, its backups or anything Claude can read.")
             FieldRow("User name") { TextField("admin", text: $user).textFieldStyle(.roundedBorder) }
             FieldRow("Password") { SecureField("", text: $password).textFieldStyle(.roundedBorder) }

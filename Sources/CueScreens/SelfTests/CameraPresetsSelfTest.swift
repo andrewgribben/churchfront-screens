@@ -361,14 +361,14 @@ extension BugfixSelfTest {
         let rtsp = PretendRTSPCamera(codec: .h264)
         if await rtsp.start() {
             let streamCam = Camera(name: "Camera 2", host: "127.0.0.1", pictureStream: rtsp.url)
-            let shot = await CameraStill.takeJPEG(streamCam, width: 320)
+            let shot = await CameraStill.takeJPEG(streamCam, width: 320, rightWayUp: false)
             let img = (try? shot.get()).flatMap { NSImage(data: $0) }
             check("cameraPresets.stillFromStream", img != nil && RTSPFeedHub.shared.users(rtsp.url) == 0)
             rtsp.stop()
         } else {
             check("cameraPresets.stillFromStream", false)
         }
-        let nowhere = await CameraStill.takeJPEG(Camera(name: "Camera 3"), width: 320)
+        let nowhere = await CameraStill.takeJPEG(Camera(name: "Camera 3"), width: 320, rightWayUp: false)
         check("cameraPresets.stillNoAddress", (try? nowhere.get()) == nil)
 
         // MARK: The views draw

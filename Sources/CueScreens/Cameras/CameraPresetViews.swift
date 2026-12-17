@@ -95,7 +95,7 @@ private struct CameraPresetRowView: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            CameraPresetPicture(path: row.preset?.picture, slot: row.slot, showsNumber: false)
+            CameraPresetPicture(path: row.preset?.picture, slot: row.slot, showsNumber: false, upsideDown: camera?.upsideDown == true)
                 .frame(width: 96, height: 54)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
@@ -126,7 +126,6 @@ private struct CameraPresetRowView: View {
         .help(detail)
         .contextMenu {
             Button("Go") { go() }.disabled(!online || row.onCamera != true)
-            Button("Show Settings") { pick() }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Preset \(row.slot)" + (row.hasOwnName ? ", \(row.name)" : ""))
@@ -168,6 +167,9 @@ struct CameraPresetPicture: View {
     let slot: PresetSlot
     /// The number on the dark tile when there is no picture; off where the number is already beside it.
     var showsNumber = true
+    /// The camera hangs upside down: its pictures are kept as the camera sent them and turned here, so switching
+    /// Upside down on or off turns every preset's picture, old and new alike.
+    var upsideDown = false
     @State private var image: NSImage?
 
     var body: some View {
@@ -175,6 +177,7 @@ struct CameraPresetPicture: View {
             Signal.surfaceSunken
             if let image {
                 Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+                    .rotationEffect(.degrees(upsideDown ? 180 : 0))
             } else if showsNumber {
                 Text("\(slot)").font(Signal.sans(18, .semibold).monospacedDigit()).foregroundStyle(Signal.inkSubtle)
             } else {
@@ -240,9 +243,7 @@ struct CameraPresetSaveSheet: View {
         let takenName = slot.flatMap { s in rows.first { $0.slot == s }?.name }
         VStack(alignment: .leading, spacing: 14) {
             Text("Save \(camera?.name ?? "the camera")'s position").font(Signal.heading)
-            Text("The joystick's numbers: preset 2 is button 2.")
-                .font(Signal.sans(12)).foregroundStyle(Signal.inkMuted)
-                .help("Presets are the camera's own numbers, shared with the joystick. Every preset is kept for every service.")
+                .help("Presets are the camera's own numbers, shared with the joystick: preset 2 is button 2. Every preset is kept for every service.")
 
             SectionLabel("Joystick buttons")
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(64), spacing: 6), count: 5), alignment: .leading, spacing: 6) {
@@ -354,7 +355,7 @@ struct CameraPresetInspector: View {
                     // Its picture only when it has one: a preset saved on the joystick has none, and an empty tile
                     // with a note under it said nothing the list doesn't.
                     if row.preset?.picture != nil {
-                        CameraPresetPicture(path: row.preset?.picture, slot: s)
+                        CameraPresetPicture(path: row.preset?.picture, slot: s, upsideDown: camera.upsideDown)
                             .aspectRatio(16 / 9, contentMode: .fit)
                             .help(pictureCaption(row))
                     }
@@ -414,9 +415,9 @@ struct CameraPresetInspector: View {
         }
     }
 
+    /// The picture's date as its tooltip; none when the date isn't known.
     private func pictureCaption(_ row: CameraPresetRow) -> String {
-        if let d = row.preset?.savedAt { return "Picture taken when it was saved, \(CameraPresetPictureCaption.when(d))" }
-        return "Picture taken when it was saved"
+        row.preset?.savedAt.map { "Picture taken when it was saved, \(CameraPresetPictureCaption.when($0))" } ?? ""
     }
 }
 
