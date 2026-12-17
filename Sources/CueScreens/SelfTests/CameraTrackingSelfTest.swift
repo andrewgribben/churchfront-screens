@@ -332,6 +332,9 @@ extension BugfixSelfTest {
         check("tracking.stillOnMarkCarriesOn", tracking.isFollowing(cam.id))
         tracking.stop(cam.id, why: "the operator stopped it")
 
+        // Show's clicks and toggles (CameraTrackingClicksSelfTest).
+        await trackingClicks(check, cam: cam)
+
         /// Follows with a pretend world of its own (its own angle of view and person).
         func use(_ sc: ScriptedPeople) {
             CameraTracking.detectorForTests = { _ in sc.people() }

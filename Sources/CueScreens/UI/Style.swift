@@ -763,12 +763,15 @@ struct SecondaryButtonStyle: ButtonStyle {
     var height: CGFloat = Signal.controlSM
     var active = false
     var fill = false
-    func makeBody(configuration: Configuration) -> some View { Styled(configuration: configuration, height: height, active: active, fill: fill) }
+    /// An on toggle drawn in the strong selection colour (filled), not the soft wash.
+    var strong = false
+    func makeBody(configuration: Configuration) -> some View { Styled(configuration: configuration, height: height, active: active, fill: fill, strong: strong) }
     private struct Styled: View {
         let configuration: Configuration
         let height: CGFloat
         let active: Bool
         let fill: Bool
+        let strong: Bool
         @Environment(\.isEnabled) private var enabled
         @Environment(\.controlSize) private var controlSize
         @State private var hovering = false
@@ -777,12 +780,12 @@ struct SecondaryButtonStyle: ButtonStyle {
             configuration.label
                 .font(Signal.sans(h < Signal.controlSM ? 11 : 12, .medium))
                 .lineLimit(1)
-                .foregroundStyle(active ? Signal.accent : Signal.ink)
+                .foregroundStyle(active ? (strong ? Signal.onAction : Signal.accent) : Signal.ink)
                 .padding(.horizontal, h < Signal.controlSM ? 8 : 12)
                 .frame(minHeight: h)
                 .frame(minWidth: 28, maxWidth: fill ? .infinity : nil)
                 .background(RoundedRectangle(cornerRadius: Signal.rMD)
-                    .fill(active ? Signal.accentSoft : (hovering && enabled ? Signal.surfaceRaised : .clear)))
+                    .fill(active ? (strong ? Signal.accentStrong : Signal.accentSoft) : (hovering && enabled ? Signal.surfaceRaised : .clear)))
                 .overlay(RoundedRectangle(cornerRadius: Signal.rMD)
                     .strokeBorder(active ? .clear : (hovering && enabled ? Signal.inkSubtle : Signal.lineStrong), lineWidth: Signal.border))
                 .opacity(enabled ? (configuration.isPressed ? 0.75 : 1) : 0.4)
@@ -847,6 +850,10 @@ extension ButtonStyle where Self == SecondaryButtonStyle {
     static var signalSecondary: SecondaryButtonStyle { SecondaryButtonStyle() }
     static func signalSecondary(height: CGFloat = Signal.controlSM, active: Bool = false, fill: Bool = false) -> SecondaryButtonStyle {
         SecondaryButtonStyle(height: height, active: active, fill: fill)
+    }
+    /// A toggle that stays lit while on, in the strong selection colour.
+    static func signalToggle(height: CGFloat = Signal.controlSM, on: Bool, fill: Bool = false) -> SecondaryButtonStyle {
+        SecondaryButtonStyle(height: height, active: on, fill: fill, strong: true)
     }
 }
 extension ButtonStyle where Self == QuietButtonStyle {

@@ -118,6 +118,89 @@ extension BugfixSelfTest {
         CameraMotion.stop(cam2.id)
         check("showCameras.words.handMoveForgets", actions.sentTo[cam2.id] == nil && CameraShowWords.state(cam2).text == "Ready")
 
+        // MARK: The card's words and its picture's clicks
+
+        // A preset is said by its name, else just its number, never "Preset 5".
+        cues.run(camera: cam1.id, preset: 5, thenSwitch: false, after: nil, source: "Show")
+        _ = await presetWait(3) { actions.sentTo[cam1.id]?.slot == 5 }
+        let five = CameraShowWords.state(cam1).text
+        check("showCameras.words.presetNumber", (five == "Going to 5" || five == "At 5") && CameraShowWords.presetWord(cam1.id, 2) == "Piano"
+              && CameraShowWords.presetWord(cam1.id, 5) == "5")
+        check("showCameras.words.detail", CameraShowWords.state(cam1).detail.contains("5"))
+
+        // Double-click: the camera's switch macro runs, as its own button would, and puts it on air.
+        let switchMacro = Macro(name: "Camera 1 shot", actions: [.playVideoInput(MediaRef(path: "camera:test:show-cameras-one", kind: .camera, loop: true, muted: true))])
+        store.editShow { s in
+            s.macros.append(switchMacro)
+            if let i = s.cameras.firstIndex(where: { $0.id == cam1.id }) { s.cameras[i].switchMacroID = switchMacro.id }
+        }
+        var singles: [CGPoint] = [], doubles = 0
+        let clicks = CameraPictureClicks(single: { singles.append($0) }, double: {
+            doubles += 1
+            if let c = store.show.camera(cam1.id) { CameraGoLive.run(c) }
+        })
+        clicks.interval = { 0.25 }
+        // The two clicks of a double-click: the first never acts as a single click.
+        clicks.click(at: CGPoint(x: 0.4, y: 0.5), count: 1)
+        clicks.click(at: CGPoint(x: 0.4, y: 0.5), count: 2)
+        let wentLive = await presetWait(3) { CameraOnAir.state(cam1) == .onAir }
+        await settled(0.5)
+        check("showCameras.doubleClick.goesLive", wentLive && live.lastMacroID == switchMacro.id && doubles == 1)
+        check("showCameras.doubleClick.logged", live.activity.suffix(20).contains { $0.contains("Show: ") })
+        check("showCameras.doubleClick.noSingle", singles.isEmpty)
+        // A single click acts once the double-click interval has passed, where it landed.
+        clicks.click(at: CGPoint(x: 0.7, y: 0.2), count: 1)
+        await settled(0.1)
+        let early = singles.isEmpty
+        await settled(0.4)
+        check("showCameras.click.waitsForDoubleClick", early && singles == [CGPoint(x: 0.7, y: 0.2)] && doubles == 1)
+        check("showCameras.click.interval", CameraPictureClicks(single: { _ in }, double: {}).interval() == NSEvent.doubleClickInterval)
+        check("showCameras.click.unit", CameraPictureClicks.unit(CGPoint(x: 95, y: 53.5), in: CGSize(width: 380, height: 214)) == CGPoint(x: 0.25, y: 0.25)
+              && CameraPictureClicks.unit(CGPoint(x: 500, y: -4), in: CGSize(width: 380, height: 214)) == CGPoint(x: 1, y: 0))
+        // A triple-click runs the switch macro once, and never acts as a single click.
+        live.playVideoInput(MediaRef(path: "camera:test:show-cameras-two", kind: .camera, loop: true, muted: true))
+        _ = await presetWait(3) { CameraOnAir.state(cam2) == .onAir }
+        let doublesBefore = doubles, singlesBefore = singles.count
+        clicks.click(at: CGPoint(x: 0.4, y: 0.5), count: 1)
+        clicks.click(at: CGPoint(x: 0.4, y: 0.5), count: 2)
+        clicks.click(at: CGPoint(x: 0.4, y: 0.5), count: 3)
+        await settled(0.5)
+        check("showCameras.tripleClick.once", doubles == doublesBefore + 1 && singles.count == singlesBefore)
+
+        // The Show profile locking the tab after the picture's handler was made: read on every click, so nothing runs.
+        ui.mode = .operate
+        live.playVideoInput(MediaRef(path: "camera:test:show-cameras-two", kind: .camera, loop: true, muted: true))
+        // Camera 1 fades out with the video input's transition first.
+        _ = await presetWait(4) { CameraOnAir.state(cam2) == .onAir && CameraOnAir.state(cam1) != .onAir }
+        live.lastMacroID = nil
+        store.editShow { $0.showProfile.set(.cameras, .locked) }
+        let lockedDouble = CameraPictureClickLayer.double(cam1.id)
+        await settled(0.3)
+        check("showCameras.doubleClick.lockedNothing", CameraPictureClickLayer.lockedNow() && !lockedDouble
+              && live.lastMacroID == nil && CameraOnAir.state(cam1) != .onAir)
+        store.editShow { $0.showProfile.set(.cameras, .open) }
+        let openDouble = CameraPictureClickLayer.double(cam1.id)
+        check("showCameras.doubleClick.unlockedRuns", !CameraPictureClickLayer.lockedNow() && openDouble && live.lastMacroID == switchMacro.id)
+        _ = await presetWait(4) { CameraOnAir.state(cam1) == .onAir && CameraOnAir.state(cam2) != .onAir }
+
+        // Practice: the card's state says so.
+        store.editShow { $0.cameraSettings.practice = true }
+        let practising = store.show.camera(cam1.id).flatMap { CameraFollowWords.state($0, onAir: false) }
+        check("showCameras.words.practice", practising?.text == "Practice" && practising?.detail.contains("Practice is on") == true)
+        store.editShow { $0.cameraSettings.practice = false }
+
+        // No switch macro: nothing happens but a word in the tooltip and the activity log.
+        let macroBefore = live.lastMacroID
+        if let c2 = store.show.camera(cam2.id) {
+            let why = CameraGoLive.run(c2)
+            check("showCameras.doubleClick.noMacro", why?.contains("no switch macro") == true && live.lastMacroID == macroBefore
+                  && CameraOnAir.state(cam2) != .onAir)
+        } else {
+            check("showCameras.doubleClick.noMacro", false)
+        }
+        live.playVideoInput(MediaRef(path: "camera:test:show-cameras-two", kind: .camera, loop: true, muted: true))
+        _ = await presetWait(3) { CameraOnAir.state(cam2) == .onAir }
+
         // MARK: Stop all camera movement
 
         var followStopped = 0
