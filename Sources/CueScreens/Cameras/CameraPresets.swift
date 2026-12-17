@@ -100,6 +100,9 @@ struct CameraPresetRow: Identifiable, Hashable {
     }
 
     var hasOwnName: Bool { name != "Preset \(slot)" }
+
+    /// What a preset button and list row say: its own name, else just its number ("2"), with no "Preset" in front.
+    var label: String { hasOwnName ? name : "\(slot)" }
 }
 
 extension ShowConfig {

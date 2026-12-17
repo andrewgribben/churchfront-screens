@@ -273,8 +273,9 @@ final class CameraTracking {
         sessions[id]?.pictures += 1
         let looks = (sessions[id]?.pictures ?? 0) % 3 == 1
         let detector = Self.detectorForTests
+        let upsideDown = Store.shared.show.camera(id)?.upsideDown == true
         vision.async {
-            let people = detector?(pb) ?? PeopleFinder.detect(pb, looks: looks)
+            let people = detector?(pb) ?? PeopleFinder.detect(pb, looks: looks, upsideDown: upsideDown)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     let t = CameraTracking.shared

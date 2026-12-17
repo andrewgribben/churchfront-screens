@@ -8,24 +8,19 @@ struct CameraControlSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                LabelText("Camera control", size: 11)
-                Text("PTZ cameras over ONVIF").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
-            }
+            LabelText("Camera control", size: 11)
             HStack(spacing: 12) {
                 RowSwitch(isOn: Binding(get: { store.show.cameraSettings.enabled },
                                         set: { on in store.editShow { $0.cameraSettings.enabled = on } }))
                     .accessibilityLabel("Control PTZ cameras from Screens")
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Control PTZ cameras from Screens").font(Signal.sans(13, .semibold))
-                    Text(store.show.cameraSettings.enabled
-                         ? "On: Edit has a Cameras tab, where each camera is added, set up and moved. Screens only talks to the addresses typed there."
-                         : "Off: Screens sends nothing to any camera, and Edit has no Cameras tab.")
-                        .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
-                }
+                Text("Control PTZ cameras from Screens").font(Signal.sans(13, .semibold))
+                    .help(store.show.cameraSettings.enabled
+                          ? "PTZ cameras over ONVIF. Edit has a Cameras tab, where each camera is added, set up and moved. Screens only talks to the addresses typed there."
+                          : "PTZ cameras over ONVIF. While off, Screens sends nothing to any camera, and Edit has no Cameras tab.")
                 Spacer()
                 if store.show.cameraSettings.enabled {
-                    Button(store.show.cameras.isEmpty ? "Add cameras in Edit…" : "Set up in Edit, Cameras…") { CamerasTabState.open(nil) }
+                    Button(store.show.cameras.isEmpty ? "Add cameras" : "Camera setup") { CamerasTabState.open(nil) }
+                        .help("Edit mode's Cameras tab")
                 }
             }
             .padding(14)
@@ -67,8 +62,9 @@ struct CameraLoginSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Login for \(camera.name)").font(Signal.heading)
-            Text("The camera's own user name and password (ONVIF). Kept in this Mac's Keychain, never in the library, its backups or anything Claude can read.")
-                .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
+            Text("Kept in this Mac's Keychain.")
+                .font(Signal.sans(12)).foregroundStyle(Signal.inkMuted)
+                .help("The camera's own ONVIF user name and password. Kept in this Mac's Keychain, never in the library, its backups or anything Claude can read.")
             FieldRow("User name") { TextField("admin", text: $user).textFieldStyle(.roundedBorder) }
             FieldRow("Password") { SecureField("", text: $password).textFieldStyle(.roundedBorder) }
             if let problem {

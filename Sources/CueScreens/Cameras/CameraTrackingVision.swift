@@ -97,9 +97,13 @@ enum PeopleFinder {
         detect(width: img.width, height: img.height, looks: looks) { VNImageRequestHandler(cgImage: img) }
     }
 
-    /// The same, straight from a decoded camera picture: no conversion to a CGImage on the way.
-    static func detect(_ pb: CVPixelBuffer, looks: Bool = true) -> [TrackedPerson] {
-        detect(width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb), looks: looks) { VNImageRequestHandler(cvPixelBuffer: pb) }
+    /// The same, straight from a decoded camera picture: no conversion to a CGImage on the way. `upsideDown`: the
+    /// camera hangs upside down, so Vision turns the picture round first and every place it finds is where it shows
+    /// on screen (people upside down are also found far less reliably).
+    static func detect(_ pb: CVPixelBuffer, looks: Bool = true, upsideDown: Bool = false) -> [TrackedPerson] {
+        detect(width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb), looks: looks) {
+            VNImageRequestHandler(cvPixelBuffer: pb, orientation: upsideDown ? .down : .up)
+        }
     }
 
     /// `looks`: also work out what the biggest few people look like (the costliest part, so the tracker asks for it

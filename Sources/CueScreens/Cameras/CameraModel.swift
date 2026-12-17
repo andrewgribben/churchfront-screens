@@ -28,6 +28,11 @@ struct Camera: Codable, Hashable, Identifiable {
     var travelSeconds = Camera.defaultTravel
     /// How fast the joystick and arrow keys move it, 0.05 to 1.
     var speed = Camera.defaultSpeed
+    /// The camera hangs upside down: Screens turns its picture (the Cameras tabs, preset pictures, stills for
+    /// Claude, what Follow a person looks at) the right way up. Nothing on the camera itself changes. Moves are sent
+    /// as they are: a camera hung upside down reverses its own pan and tilt (Camera 2 does, as tried on the camera),
+    /// so they already go the way the turned picture looks; turning them round here as well sent them backwards.
+    var upsideDown = false
 
     static let defaultPort = 8080
     static let defaultTravel = 1.0
@@ -36,9 +41,11 @@ struct Camera: Codable, Hashable, Identifiable {
     static let speedRange = 0.05...1.0
 
     init(id: UUID = UUID(), name: String = "Camera", host: String = "", port: Int = Camera.defaultPort, inputID: String? = nil,
-         switchMacroID: UUID? = nil, pictureStream: String? = nil, travelSeconds: Double = Camera.defaultTravel, speed: Double = Camera.defaultSpeed) {
+         switchMacroID: UUID? = nil, pictureStream: String? = nil, travelSeconds: Double = Camera.defaultTravel, speed: Double = Camera.defaultSpeed,
+         upsideDown: Bool = false) {
         self.id = id; self.name = name; self.host = host; self.port = port; self.inputID = inputID
         self.switchMacroID = switchMacroID; self.pictureStream = pictureStream; self.travelSeconds = travelSeconds; self.speed = speed
+        self.upsideDown = upsideDown
         settle()
         tidyTyped()
     }
@@ -54,6 +61,7 @@ struct Camera: Codable, Hashable, Identifiable {
         pictureStream = c.lenient(String.self, "pictureStream")
         travelSeconds = c.lenient(Double.self, "travelSeconds") ?? Self.defaultTravel
         speed = c.lenient(Double.self, "speed") ?? Self.defaultSpeed
+        upsideDown = c.lenient(Bool.self, "upsideDown") ?? false
         settle()
         tidyTyped()
     }

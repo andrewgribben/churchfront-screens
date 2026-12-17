@@ -4,7 +4,7 @@ import SwiftUI
 // strip runs across the operator window in every mode (Show and Edit alike) with the newest thing that would have
 // been sent, and Edit > Cameras lists the recent ones. Only a person turns it on or off.
 
-/// Edit > Cameras' switch: "Practice: don't send anything to the cameras".
+/// Edit > Cameras' switch: "Practice". Its tooltip says what it does.
 struct CameraPracticeSwitch: View {
     var store = Store.shared
 
@@ -20,10 +20,10 @@ struct CameraPracticeSwitch: View {
         .padding(.horizontal, 10).frame(height: 30)
         .background(RoundedRectangle(cornerRadius: Signal.rMD).fill(on ? Signal.warningSoft : Color.clear))
         .overlay(RoundedRectangle(cornerRadius: Signal.rMD).stroke(on ? Signal.warning : Signal.line))
-        .help("While on, Screens sends nothing to any camera. Every camera command (buttons, presets, slides, macros, remotes, Claude) is written to the activity log as what would have been sent. Switching to a camera still happens.")
+        .help("Practice: don't send anything to the cameras. While on, Screens sends nothing to any camera. Every camera command (buttons, presets, slides, macros, remotes, Claude) is written to the activity log as what would have been sent. Switching to a camera still happens.")
     }
 
-    static let title = "Practice: don't send anything to the cameras"
+    static let title = "Practice"
 }
 
 /// Under Edit > Cameras' header while practising: what it means, and the recent things that would have been sent.

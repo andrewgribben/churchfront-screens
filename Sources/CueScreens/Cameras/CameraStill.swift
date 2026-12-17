@@ -33,11 +33,25 @@ enum CameraStill {
         let before = feed.latest(after: .max)?.1 ?? 0
         let until = Date().addingTimeInterval(timeout)
         while Date() < until {
-            if feed.live, let (pb, n) = feed.latest(after: before), n != before, let img = RTSPFeed.image(pb) { return .success(img) }
+            if feed.live, let (pb, n) = feed.latest(after: before), n != before, let img = RTSPFeed.image(pb) {
+                return .success(c.upsideDown ? (turned(img) ?? img) : img)
+            }
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
         if case .offline(let why) = feed.status { return .failure(CameraProblem("No picture from \(c.name): \(why)")) }
         return .failure(CameraProblem("No picture from \(c.name) within \(Int(timeout)) seconds."))
+    }
+
+    /// The picture turned half round, for a camera that hangs upside down, so a still shows what the Cameras tabs
+    /// show.
+    static func turned(_ img: CGImage) -> CGImage? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let ctx = CGContext(data: nil, width: img.width, height: img.height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        ctx.translateBy(x: CGFloat(img.width), y: CGFloat(img.height))
+        ctx.rotate(by: .pi)
+        ctx.draw(img, in: CGRect(x: 0, y: 0, width: img.width, height: img.height))
+        return ctx.makeImage()
     }
 
     /// The picture as a JPEG `width` pixels wide.

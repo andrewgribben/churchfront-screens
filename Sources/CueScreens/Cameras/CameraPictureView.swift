@@ -18,14 +18,18 @@ struct CameraPictureView: View {
     var compact = false
     /// Whether the live picture's size and rate show on it (a thumbnail too small for them leaves them off).
     var showsLiveSize = true
+    /// The camera hangs upside down: the picture is turned half round so it shows the right way up.
+    var upsideDown = false
     @ObservedObject private var feed: RTSPFeed
     private let login: (() -> RTSPLogin?)?
 
-    init(url: String, name: String, compact: Bool = false, showsLiveSize: Bool = true, login: (() -> RTSPLogin?)? = nil) {
+    init(url: String, name: String, compact: Bool = false, showsLiveSize: Bool = true, upsideDown: Bool = false,
+         login: (() -> RTSPLogin?)? = nil) {
         self.url = url
         self.name = name
         self.compact = compact
         self.showsLiveSize = showsLiveSize
+        self.upsideDown = upsideDown
         self.login = login
         feed = RTSPFeedHub.shared.feed(url, login: login)
     }
@@ -33,7 +37,7 @@ struct CameraPictureView: View {
     var body: some View {
         ZStack {
             Signal.surfaceSunken
-            RTSPVideo(feed: feed)
+            RTSPVideo(feed: feed).rotationEffect(.degrees(upsideDown ? 180 : 0))
             if case .offline(let why) = feed.status {
                 CameraPictureOffline(why: why, compact: compact)
             } else if !feed.live {
