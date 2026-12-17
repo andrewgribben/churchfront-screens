@@ -1,8 +1,9 @@
 import SwiftUI
 import AppKit
 
-// Show > Cameras: the right column's camera tab, there only while camera control is on. Per camera a small live
-// picture, its state in words ("At Piano · on air in 2 s") and its presets as buttons; under them all, Stop all camera
+// Show > Cameras: the right column's camera tab, there only while camera control is on. Per camera its live picture
+// across the column's width, its state in words ("At Piano · on air in 2 s") and its presets as small buttons (the
+// number, or the name when it has one); under them all, Stop all camera
 // movement (also Command-period and Cameras > Stop All Camera Movement). A camera that is on air is marked On air in red
 // and its presets still work: the church decided a person may move the live camera. Under the presets, Follow a person
 // (Close, Waist, Full: CameraFollowViews), which only the operator starts. Moving by hand, saving presets
@@ -101,6 +102,12 @@ enum CameraShowWords {
 
 /// The Cameras tab in Show's right column.
 struct ShowCamerasTab: View {
+    /// Camera setup: Edit mode, Cameras tab.
+    static func openSetup() {
+        Live.shared.perform(.showMode(false), source: "operator")
+        CamerasTabState.open(nil)
+    }
+
     /// The Show profile locks the preset buttons; Stop all camera movement still works.
     var locked = false
     var store = Store.shared
@@ -117,13 +124,11 @@ struct ShowCamerasTab: View {
                     ForEach(store.show.cameras) { c in
                         ShowCameraCard(camera: c, onAir: CameraOnAir.state(c, showing: showing) == .onAir, locked: locked)
                     }
-                    Button("Presets and camera setup in Edit mode…") {
-                        Live.shared.perform(.showMode(false), source: "operator")
-                        CamerasTabState.open(nil)
-                    }
-                    .buttonStyle(.plain).font(Signal.sans(12)).foregroundStyle(Signal.inkMuted)
-                    .help("Opens Edit mode's Cameras tab, where presets are saved and cameras moved by hand and set up")
-                    .padding(.top, 2)
+                    Button { ShowCamerasTab.openSetup() } label: { Label("Camera setup", systemImage: "slider.horizontal.3") }
+                        .buttonStyle(.signalSecondary(height: Signal.controlSM))
+                        .font(Signal.sans(12, .medium))
+                        .help("Edit mode's Cameras tab: save presets, move the cameras by hand and set them up")
+                        .padding(.top, 2)
                 }
                 .padding(.horizontal, 12).padding(.bottom, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -135,7 +140,7 @@ struct ShowCamerasTab: View {
     }
 }
 
-/// One camera: its picture, name, On air, state in words and preset buttons.
+/// One camera: its picture across the card, name, On air, state in words and preset buttons.
 private struct ShowCameraCard: View {
     var camera: Camera
     var onAir: Bool
@@ -143,26 +148,27 @@ private struct ShowCameraCard: View {
     var actions = CameraPresetActions.shared
     var links = CameraLinks.shared
 
-    private let columns = [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)]
+    /// As many small buttons to a row as fit: a number needs little room, a name gets more.
+    private var columns: [GridItem] {
+        let named = actions.rows(camera.id).contains { $0.hasOwnName }
+        return [GridItem(.adaptive(minimum: named ? 72 : 40), spacing: 5)]
+    }
 
     var body: some View {
         let c = camera
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 10) {
-                picture
-                    .overlay(CameraFollowOutline(camera: c.id))
-                    .frame(width: 112, height: 63)
-                    .clipShape(RoundedRectangle(cornerRadius: Signal.rSM))
-                    .overlay(RoundedRectangle(cornerRadius: Signal.rSM).stroke(onAir ? Signal.program : Signal.line, lineWidth: onAir ? 2 : 1))
-                    .allowsHitTesting(false)
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 6) {
-                        Text(c.name).font(Signal.sans(14, .semibold)).foregroundStyle(Signal.ink).lineLimit(1)
-                        Spacer(minLength: 4)
-                        if onAir { OnAirTag() }
-                    }
-                    stateLine
-                }
+        VStack(alignment: .leading, spacing: 8) {
+            picture
+                .overlay(CameraFollowOutline(camera: c.id))
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .frame(maxWidth: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: Signal.rSM))
+                .overlay(RoundedRectangle(cornerRadius: Signal.rSM).stroke(onAir ? Signal.program : Signal.line, lineWidth: onAir ? 2 : 1))
+                .overlay(alignment: .topTrailing) { if onAir { OnAirTag().padding(6) } }
+                .allowsHitTesting(false)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(c.name).font(Signal.sans(14, .semibold)).foregroundStyle(Signal.ink).lineLimit(1).layoutPriority(1)
+                Spacer(minLength: 4)
+                stateLine
             }
             presets
             // Follow a person, under the presets (CameraFollowViews).
@@ -176,7 +182,7 @@ private struct ShowCameraCard: View {
 
     @ViewBuilder private var picture: some View {
         if let p = CameraWords.picture(camera) {
-            CameraPictureView(url: p.url, name: camera.name, compact: true, showsLiveSize: false, login: p.login)
+            CameraPictureView(url: p.url, name: camera.name, compact: true, showsLiveSize: false, upsideDown: camera.upsideDown, login: p.login)
         } else {
             Signal.surfaceSunken.overlay(Image(systemName: "video.slash").foregroundStyle(Signal.inkSubtle))
         }
@@ -194,7 +200,8 @@ private struct ShowCameraCard: View {
         Text(s.text)
             .font(Signal.sans(12))
             .foregroundStyle(s.tone == .problem ? Signal.warning : s.tone == .moving ? Signal.ink : Signal.inkMuted)
-            .lineLimit(5).fixedSize(horizontal: false, vertical: true)
+            .lineLimit(2).multilineTextAlignment(.trailing)
+            .help(s.text)
     }
 
     @ViewBuilder private var presets: some View {
@@ -203,21 +210,18 @@ private struct ShowCameraCard: View {
         // Where Screens last sent it, marked only while it answers: a camera that has gone quiet may be anywhere.
         let at = links.status[camera.id]?.online == true ? actions.sentTo[camera.id]?.slot : nil
         if rows.isEmpty {
-            Text(known ? "No presets yet. Save them in Edit mode, Cameras." : "The presets show once \(camera.name) answers.")
-                .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
+            Text(known ? "No presets yet" : "Not connected")
+                .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle)
+                .help(known ? "Save presets in Edit mode, Cameras" : "The presets show once \(camera.name) answers")
         } else {
-            LazyVGrid(columns: columns, spacing: 6) {
+            LazyVGrid(columns: columns, spacing: 5) {
                 ForEach(rows) { r in
                     Button { recall(r) } label: {
-                        HStack(spacing: 5) {
-                            Text(r.name).lineLimit(1).truncationMode(.tail)
-                            if r.hasOwnName {
-                                Text("\(r.slot)").font(Signal.mono(10)).foregroundStyle(Signal.inkSubtle)
-                            }
-                        }
-                        .frame(maxWidth: .infinity)
+                        Text(r.label).monospacedDigit().lineLimit(1).truncationMode(.tail)
+                            .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.signalSecondary(height: 32, active: r.slot == at, fill: true))
+                    .buttonStyle(.signalSecondary(height: 26, active: r.slot == at, fill: true))
+                    .font(Signal.sans(12.5, .medium))
                     .disabled(locked || !known)
                     .help(help(r))
                     .accessibilityLabel("\(camera.name) to \(r.name)" + (onAir ? ", on air" : ""))
@@ -228,7 +232,7 @@ private struct ShowCameraCard: View {
 
     private func help(_ r: CameraPresetRow) -> String {
         if locked { return "Locked by the Show profile" }
-        let base = "Send \(camera.name) to \(r.name) (preset \(r.slot))"
+        let base = r.hasOwnName ? "Send \(camera.name) to \(r.name) (preset \(r.slot))" : "Send \(camera.name) to preset \(r.slot)"
         return onAir ? base + ". \(camera.name) is on air: the screens show it moving." : base
     }
 

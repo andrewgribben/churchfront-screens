@@ -224,7 +224,7 @@ extension BugfixSelfTest {
         // The banner's words.
         check("practice.words", CameraPracticeBanner.sentence("would have sent Camera 1 to Piano") == "Would have sent Camera 1 to Piano"
               && CameraPractice.direction(pan: 0.3, tilt: -0.2) == "down and right" && CameraPractice.direction(pan: 0, tilt: 0) == nil
-              && CameraPracticeSwitch.title == "Practice: don't send anything to the cameras")
+              && CameraPracticeSwitch.title == "Practice")
 
         // Off again: commands reach the camera.
         store.editShow { $0.cameraSettings.practice = false }

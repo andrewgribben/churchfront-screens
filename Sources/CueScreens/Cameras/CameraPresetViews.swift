@@ -6,7 +6,8 @@ import AppKit
 // three; everything they do goes through `CameraPresetActions`, as the connector's camera_preset does.
 
 /// The picked camera's presets, by number: the camera's own slots, shared with the joystick (0 to 9 are its dialpad).
-/// Each row has its picture, number, name and travel time, and Go. Clicking a row picks it for the right column.
+/// Each row has its picture, its name or else its number, travel time, and Go. Clicking a row picks it for the right
+/// column. Explanations live in tooltips, not in captions.
 struct CameraPresetsList: View {
     let cameraID: UUID
     @Binding var selection: PresetSlot?
@@ -24,28 +25,32 @@ struct CameraPresetsList: View {
         let rows = actions.rows(cameraID)
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Text("\(camera?.name ?? "Camera") presets").font(Signal.sans(13, .semibold))
+                Text("Presets").font(Signal.sans(13, .semibold))
                 if !rows.isEmpty { Text("\(rows.count)").font(Signal.sans(12).monospacedDigit()).foregroundStyle(Signal.inkSubtle) }
-                Spacer()
                 if status?.online == true {
-                    Button("Read from the camera") { Task { await actions.refresh(cameraID) } }
-                        .buttonStyle(.signalLink).font(Signal.sans(12))
-                        .help("Read the camera's presets again, after one was saved or deleted on the joystick.")
+                    Button { Task { await actions.refresh(cameraID) } } label: {
+                        Image(systemName: "arrow.clockwise").font(.system(size: 11, weight: .semibold))
+                    }
+                    .buttonStyle(.signalQuiet)
+                    .help("Read \(camera?.name ?? "the camera")'s presets again, after one was saved or deleted on the joystick")
+                    .accessibilityLabel("Read presets from the camera")
                 }
+                Spacer()
                 Text("Travel").font(Signal.caption).foregroundStyle(Signal.inkSubtle).frame(width: 64, alignment: .trailing)
+                    .help("How long a slide waits after recalling the preset before it switches to the camera")
                 Color.clear.frame(width: 64, height: 1)
             }
             .padding(.horizontal, 4)
 
             if let why = unreadReason(camera, status) {
-                Text(why).font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle)
-                    .fixedSize(horizontal: false, vertical: true)
+                Label(why.text, systemImage: why.icon).font(Signal.sans(12.5)).foregroundStyle(Signal.inkMuted)
+                    .help(why.help ?? "")
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                     .background(RoundedRectangle(cornerRadius: Signal.rMD).fill(Signal.surface))
             }
             if rows.isEmpty, status?.online == true {
-                Text("No presets on \(camera?.name ?? "this camera") yet. Point it, then Save this position as a preset.")
-                    .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle)
+                Text("No presets yet").font(Signal.sans(12.5)).foregroundStyle(Signal.inkMuted)
+                    .help("Point \(camera?.name ?? "the camera"), then Save as preset")
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                     .background(RoundedRectangle(cornerRadius: Signal.rMD).fill(Signal.surface))
             }
@@ -56,7 +61,8 @@ struct CameraPresetsList: View {
                     Task { await actions.recall(cameraID, slot: r.slot) }
                 }
             }
-            CameraPresetNoteLine(cameraID: cameraID)
+            // The last request's result shows once: here, or beside the picked preset's buttons on the right.
+            if selection == nil { CameraPresetNoteLine(cameraID: cameraID) }
         }
         .task(id: cameraID) {
             // Read the list once when shown; the link reads it again every half minute by itself.
@@ -64,18 +70,20 @@ struct CameraPresetsList: View {
         }
     }
 
-    private func unreadReason(_ c: Camera?, _ s: CameraLinks.Status?) -> String? {
-        guard let c else { return "Pick a camera." }
-        if !store.show.cameraSettings.enabled { return "Camera control is off. Turn it on in Settings, Video inputs." }
-        if !c.hasAddress { return "\(c.name) has no address yet. Add it in Settings, Video inputs." }
-        guard let s else { return "Connecting to \(c.name)…" }
+    /// Why the list is empty, in a few words; the whole reason is the tooltip.
+    private func unreadReason(_ c: Camera?, _ s: CameraLinks.Status?) -> (text: String, icon: String, help: String?)? {
+        guard let c else { return ("Pick a camera", "video", nil) }
+        if !store.show.cameraSettings.enabled { return ("Camera control is off", "video.slash", "Turn it on in Settings, Video inputs") }
+        if !c.hasAddress { return ("No address yet", "network.slash", "Type \(c.name)'s address on the right") }
+        guard let s else { return ("Connecting…", "ellipsis", nil) }
         if s.online { return nil }
-        if let p = s.problem { return "\(c.name) isn't answering: \(p) Its presets show here once it answers." }
-        return "Connecting to \(c.name)… Its presets show here once it answers."
+        if let p = s.problem { return ("Not answering", "exclamationmark.triangle", "\(c.name) isn't answering: \(p) Its presets show here once it answers.") }
+        return ("Connecting…", "ellipsis", "Its presets show here once \(c.name) answers")
     }
 }
 
-/// One preset in the list.
+/// One preset in the list: its picture, its name or else its number, Joystick for the joystick's buttons, and a
+/// warning only when the camera no longer has it. Where it was saved is the row's tooltip.
 private struct CameraPresetRowView: View {
     let row: CameraPresetRow
     let camera: Camera?
@@ -83,17 +91,21 @@ private struct CameraPresetRowView: View {
     let online: Bool
     let pick: () -> Void
     let go: () -> Void
+    @State private var hovered = false
 
     var body: some View {
         HStack(spacing: 12) {
-            CameraPresetPicture(path: row.preset?.picture, slot: row.slot)
+            CameraPresetPicture(path: row.preset?.picture, slot: row.slot, showsNumber: false, upsideDown: camera?.upsideDown == true)
                 .frame(width: 96, height: 54)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
-                    Text(row.name).font(Signal.sans(13, .semibold)).lineLimit(1)
-                    if row.slot <= 9 { KindTag("Joystick \(row.slot)", tint: Signal.inkMuted) }
+                    Text(row.label).font(Signal.sans(13, .semibold).monospacedDigit()).lineLimit(1)
+                    if row.hasOwnName { Text("\(row.slot)").font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle) }
+                    if row.slot <= 9 { KindTag("Joystick", tint: Signal.inkMuted) }
                 }
-                Text(detail).font(Signal.sans(11)).foregroundStyle(row.onCamera == false ? Signal.warning : Signal.inkSubtle).lineLimit(1)
+                if row.onCamera == false {
+                    Label("Not on the camera", systemImage: "exclamationmark.triangle").font(Signal.sans(12)).foregroundStyle(Signal.warning)
+                }
             }
             Spacer(minLength: 8)
             Text(CameraPresetActions.seconds(row.preset?.travelSeconds ?? camera?.travelSeconds ?? Camera.defaultTravel))
@@ -102,24 +114,31 @@ private struct CameraPresetRowView: View {
                 .buttonStyle(.signalSecondary)
                 .frame(width: 64)
                 .disabled(!online || row.onCamera != true)
-                .help(row.onCamera == true ? "Move \(camera?.name ?? "the camera") to \(row.name)." : "The camera doesn't have this preset.")
+                .help(row.onCamera == true ? "Move \(camera?.name ?? "the camera") to \(row.label)" : "The camera doesn't have this preset")
                 .accessibilityLabel("Go to \(row.name)")
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: Signal.rMD).fill(selected ? Signal.accentSoft : Signal.surface))
-        .overlay(RoundedRectangle(cornerRadius: Signal.rMD).stroke(selected ? Signal.accent : Signal.line))
+        .background(RoundedRectangle(cornerRadius: Signal.rMD).fill(selected ? Signal.accentSoft : (hovered ? Signal.surfaceRaised : Signal.surface)))
+        .overlay(RoundedRectangle(cornerRadius: Signal.rMD).stroke(selected ? Signal.accent : Signal.line, lineWidth: selected ? 1.5 : 1))
         .contentShape(Rectangle())
         .onTapGesture(perform: pick)
+        .onHover { hovered = $0 }
+        .help(detail)
+        .contextMenu {
+            Button("Go") { go() }.disabled(!online || row.onCamera != true)
+        }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Preset \(row.slot), \(row.name)")
+        .accessibilityLabel("Preset \(row.slot)" + (row.hasOwnName ? ", \(row.name)" : ""))
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+        .accessibilityAction(.default, pick)
     }
 
+    /// Where the preset was saved, for the row's tooltip.
     private var detail: String {
-        let number = "Preset \(row.slot)"
-        if row.onCamera == false { return "\(number) · not on the camera now (deleted on the joystick?)" }
-        if let d = row.preset?.savedAt { return "\(number) · saved in Screens \(CameraPresetPictureCaption.when(d))" }
-        return "\(number) · saved on the camera or joystick"
+        let number = "Preset \(row.slot)" + (row.slot <= 9 ? ", joystick button \(row.slot)" : "")
+        if row.onCamera == false { return "\(number): not on the camera now (deleted on the joystick?)" }
+        if let d = row.preset?.savedAt { return "\(number): saved in Screens \(CameraPresetPictureCaption.when(d))" }
+        return "\(number): saved on the camera or the joystick"
     }
 }
 
@@ -146,6 +165,11 @@ private struct CameraPresetNoteLine: View {
 struct CameraPresetPicture: View {
     let path: String?
     let slot: PresetSlot
+    /// The number on the dark tile when there is no picture; off where the number is already beside it.
+    var showsNumber = true
+    /// The camera hangs upside down: its pictures are kept as the camera sent them and turned here, so switching
+    /// Upside down on or off turns every preset's picture, old and new alike.
+    var upsideDown = false
     @State private var image: NSImage?
 
     var body: some View {
@@ -153,8 +177,11 @@ struct CameraPresetPicture: View {
             Signal.surfaceSunken
             if let image {
                 Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
-            } else {
+                    .rotationEffect(.degrees(upsideDown ? 180 : 0))
+            } else if showsNumber {
                 Text("\(slot)").font(Signal.sans(18, .semibold).monospacedDigit()).foregroundStyle(Signal.inkSubtle)
+            } else {
+                Image(systemName: "video").font(.system(size: 14)).foregroundStyle(Signal.inkSubtle.opacity(0.6))
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: Signal.rSM))
@@ -178,7 +205,7 @@ enum CameraPresetPictureCaption {
 
 // MARK: Saving
 
-/// "Save this position as a preset…": opens a sheet to pick a number (the joystick's 0 to 9 first, then the next
+/// "Save as preset…": opens a sheet to pick a number (the joystick's 0 to 9 first, then the next
 /// free) and a name. A number the camera already has is saved over only after a second yes.
 struct CameraPresetSaveButton: View {
     let cameraID: UUID
@@ -188,7 +215,7 @@ struct CameraPresetSaveButton: View {
 
     var body: some View {
         let online = CameraLinks.shared.status[cameraID]?.online == true
-        Button("Save this position as a preset…") { open = true }
+        Button("Save as preset…") { open = true }
             .buttonStyle(.signalPrimary)
             .disabled(!online || CameraPresetActions.shared.busy[cameraID] != nil)
             .help(online ? "Keep where the camera points now as a numbered preset, the same number as the joystick's button." : "The camera isn't answering.")
@@ -216,8 +243,7 @@ struct CameraPresetSaveSheet: View {
         let takenName = slot.flatMap { s in rows.first { $0.slot == s }?.name }
         VStack(alignment: .leading, spacing: 14) {
             Text("Save \(camera?.name ?? "the camera")'s position").font(Signal.heading)
-            Text("Presets are the camera's own numbers, shared with the joystick: preset 2 here is button 2 on the joystick. Every preset is kept for every service.")
-                .font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
+                .help("Presets are the camera's own numbers, shared with the joystick: preset 2 is button 2. Every preset is kept for every service.")
 
             SectionLabel("Joystick buttons")
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(64), spacing: 6), count: 5), alignment: .leading, spacing: 6) {
@@ -317,39 +343,44 @@ struct CameraPresetInspector: View {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Preset \(s) · \(camera.name)").font(Signal.caption).foregroundStyle(Signal.inkSubtle)
-                            Text(row.name).font(Signal.heading).lineLimit(2)
+                            Text(camera.name + (s <= 9 ? " · Joystick \(s)" : "")).font(Signal.caption).foregroundStyle(Signal.inkSubtle)
+                            Text(row.hasOwnName ? row.name : "Preset \(s)").font(Signal.heading).lineLimit(2)
                         }
                         Spacer()
-                        Button("Go to it now") { Task { await actions.recall(cameraID, slot: s) } }
+                        Button("Go") { Task { await actions.recall(cameraID, slot: s) } }
                             .buttonStyle(.signalSecondary)
                             .disabled(!online || busy || row.onCamera != true)
+                            .help("Move \(camera.name) to this preset now")
                     }
-                    CameraPresetPicture(path: row.preset?.picture, slot: s)
-                        .aspectRatio(16 / 9, contentMode: .fit)
-                    Text(pictureCaption(row)).font(Signal.caption).foregroundStyle(Signal.inkSubtle)
-                        .fixedSize(horizontal: false, vertical: true)
+                    // Its picture only when it has one: a preset saved on the joystick has none, and an empty tile
+                    // with a note under it said nothing the list doesn't.
+                    if row.preset?.picture != nil {
+                        CameraPresetPicture(path: row.preset?.picture, slot: s, upsideDown: camera.upsideDown)
+                            .aspectRatio(16 / 9, contentMode: .fit)
+                            .help(pictureCaption(row))
+                    }
 
                     VStack(alignment: .leading, spacing: 6) {
                         SectionLabel("Name")
-                        CommitField(placeholder: "Preset \(s)", text: row.preset?.name ?? "") { v in actions.rename(cameraID, slot: s, to: v) }
-                        Text(s <= 9 ? "The same preset as joystick button \(s). The name is kept in Screens; the camera keeps the number."
-                                    : "The camera keeps it as preset \(s). The name is kept in Screens.")
-                            .font(Signal.caption).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
+                        CommitField(placeholder: "Name", text: row.preset?.name ?? "") { v in actions.rename(cameraID, slot: s, to: v) }
                     }
+                    .help(s <= 9 ? "The same preset as joystick button \(s). The name is kept in Screens; the camera keeps the number."
+                                 : "The camera keeps it as preset \(s). The name is kept in Screens.")
 
                     CameraPresetTravelField(cameraID: cameraID, camera: camera, slot: s, travel: row.preset?.travelSeconds)
 
                     if row.onCamera == false {
-                        Text("\(camera.name) doesn't list this preset now. It may have been deleted on the joystick. Save over puts the camera's current position in it again.")
-                            .font(Signal.sans(12)).foregroundStyle(Signal.warning).fixedSize(horizontal: false, vertical: true)
+                        Label("Not on the camera", systemImage: "exclamationmark.triangle")
+                            .font(Signal.sans(12.5)).foregroundStyle(Signal.warning)
+                            .help("\(camera.name) doesn't list this preset now. It may have been deleted on the joystick. Save over puts the camera's current position in it again.")
                     }
 
-                    VStack(alignment: .leading, spacing: 8) {
-                        Button("Save over with where it is now…") { confirmOver = true }
+                    HStack(spacing: 8) {
+                        Button("Save over…") { confirmOver = true }
                             .buttonStyle(.signalSecondary)
                             .disabled(!online || busy)
-                        Button("Delete this preset…") { confirmDelete = true }
+                            .help("Save where \(camera.name) points now as this preset")
+                        Button("Delete…") { confirmDelete = true }
                             .buttonStyle(.signalLink)
                             .disabled(busy || (row.onCamera != false && !online))
                     }
@@ -379,16 +410,14 @@ struct CameraPresetInspector: View {
                      : "Preset \(s) is removed from \(camera.name)\(s <= 9 ? ", so joystick button \(s) does nothing until something is saved there again" : ""). Undo can't bring it back.")
             }
         } else {
-            Text("Pick a preset.").font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle)
+            Text("Pick a preset").font(Signal.sans(12.5)).foregroundStyle(Signal.inkSubtle)
                 .padding(16).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
+    /// The picture's date as its tooltip; none when the date isn't known.
     private func pictureCaption(_ row: CameraPresetRow) -> String {
-        if let d = row.preset?.savedAt {
-            return row.preset?.picture != nil ? "Picture taken when it was saved, \(CameraPresetPictureCaption.when(d))." : "Saved \(CameraPresetPictureCaption.when(d)); no picture could be taken then."
-        }
-        return "No picture: it was saved on the camera or the joystick. Save over keeps one."
+        row.preset?.savedAt.map { "Picture taken when it was saved, \(CameraPresetPictureCaption.when($0))" } ?? ""
     }
 }
 
@@ -411,14 +440,12 @@ private struct CameraPresetTravelField: View {
                 }
                 .accessibilityLabel("Time to get there, \(CameraPresetActions.seconds(value))")
                 if travel != nil {
-                    Button("Use \(camera.name)'s \(CameraPresetActions.seconds(camera.travelSeconds))") { actions.setTravel(cameraID, slot: slot, seconds: nil) }
+                    Button("Reset") { actions.setTravel(cameraID, slot: slot, seconds: nil) }
                         .buttonStyle(.signalLink).font(Signal.sans(12))
-                } else {
-                    Text("\(camera.name)'s usual time").font(Signal.caption).foregroundStyle(Signal.inkSubtle)
+                        .help("Use \(camera.name)'s usual time, \(CameraPresetActions.seconds(camera.travelSeconds))")
                 }
             }
-            Text("A slide waits this long after recalling it before it switches to \(camera.name).")
-                .font(Signal.caption).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
         }
+        .help("A slide waits this long after recalling the preset before it switches to \(camera.name)" + (travel == nil ? ". Now \(camera.name)'s usual time." : "."))
     }
 }

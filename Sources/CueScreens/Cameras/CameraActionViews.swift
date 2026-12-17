@@ -67,7 +67,7 @@ struct CameraActionFields: View {
             }
             row("Go to") {
                 HStack(spacing: 8) {
-                    CameraPresetPicture(path: show.cameraPreset(camera, slot: preset)?.picture, slot: preset).frame(width: 48, height: 27)
+                    CameraPresetPicture(path: show.cameraPreset(camera, slot: preset)?.picture, slot: preset, upsideDown: cam?.upsideDown == true).frame(width: 48, height: 27)
                     Picker("", selection: Binding(get: { preset }, set: { set(.cameraPreset(camera: camera, preset: $0, thenSwitch: thenSwitch, after: after)) })) {
                         ForEach(rows) { Text($0.slot <= 9 ? "\($0.name) (button \($0.slot))" : $0.name).tag($0.slot) }
                         if !rows.contains(where: { $0.slot == preset }) { Text("Preset \(preset)").tag(preset) }

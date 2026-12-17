@@ -152,6 +152,9 @@ final class CameraCapture: NSObject, @unchecked Sendable, AVCaptureVideoDataOutp
     var format: String? { lock.lock(); defer { lock.unlock() }; return activeFormat }
     var isRunning: Bool { session.isRunning }
 
+    /// Whether a session with these may start: it needs its camera and somewhere to send the pictures.
+    static func canStart(inputs: Int, outputs: Int) -> Bool { inputs > 0 && outputs > 0 }
+
     func retain() {
         lock.lock(); users += 1; let first = users == 1; lock.unlock()
         if deviceID.hasPrefix("test:") { return }          // the self-tests' made-up cameras: counted, never opened
@@ -204,6 +207,12 @@ final class CameraCapture: NSObject, @unchecked Sendable, AVCaptureVideoDataOutp
         if fmt == nil { session.sessionPreset = session.canSetSessionPreset(.hd1920x1080) ? .hd1920x1080 : .high }
         session.commitConfiguration()
         lock.lock(); activeFormat = fmt; configured = true; lock.unlock()
+        // A device another app holds can't be added; starting a session with an output and no input throws and
+        // quit the app, so it is left stopped and said instead.
+        guard Self.canStart(inputs: session.inputs.count, outputs: session.outputs.count) else {
+            Task { @MainActor in Live.shared.log("That video input couldn't be opened. Another app may be using it.") }
+            return
+        }
         if !session.isRunning { session.startRunning() }
         // Starting can put the preset's format back on some devices: set it once more while running.
         if fmt != nil {

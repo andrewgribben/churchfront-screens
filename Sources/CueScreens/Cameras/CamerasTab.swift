@@ -161,7 +161,7 @@ private struct CameraList: View {
                 HStack(spacing: 10) {
                     Group {
                         if let p = CameraWords.picture(c) {
-                            CameraPictureView(url: p.url, name: c.name, compact: true, showsLiveSize: false, login: p.login)
+                            CameraPictureView(url: p.url, name: c.name, compact: true, showsLiveSize: false, upsideDown: c.upsideDown, login: p.login)
                         } else {
                             Signal.surfaceSunken.overlay(Image(systemName: "video.slash").foregroundStyle(Signal.inkSubtle))
                         }
@@ -231,11 +231,12 @@ private struct CameraLivePicture: View {
         VStack(alignment: .leading, spacing: 8) {
             ZStack(alignment: .topLeading) {
                 if let p = CameraWords.picture(camera) {
-                    CameraPictureView(url: p.url, name: camera.name, login: p.login)
+                    CameraPictureView(url: p.url, name: camera.name, upsideDown: camera.upsideDown, login: p.login)
                 } else {
+                    // No address yet: an empty frame with a faint camera, and where to type it in the tooltip.
                     Signal.surfaceSunken.aspectRatio(16 / 9, contentMode: .fit)
-                        .overlay(Text("Type \(camera.name)'s address on the right to see its picture.")
-                            .font(Signal.sans(13)).foregroundStyle(Signal.inkMuted).padding())
+                        .overlay(Image(systemName: "video.slash").font(.system(size: 22)).foregroundStyle(Signal.inkSubtle.opacity(0.6)))
+                        .help("Type \(camera.name)'s address on the right to see its picture")
                 }
                 HStack(spacing: 6) {
                     Text(camera.name).font(Signal.sans(12, .semibold)).foregroundStyle(.white)
@@ -269,9 +270,7 @@ private struct CameraLivePicture: View {
             .onDisappear { hold?.end(); hold = nil }
             .accessibilityLabel("\(camera.name) picture")
             .accessibilityHint("Click, then use the arrow keys to move the camera")
-            Text(focused ? "Arrow keys move \(camera.name), + and − zoom. Escape lets go."
-                         : "Click the picture to move \(camera.name) with the arrow keys.")
-                .font(Signal.sans(11.5)).foregroundStyle(focused ? Signal.accent : Signal.inkSubtle)
+            .help("Click, then move \(camera.name) with the arrow keys; + and − zoom, Escape lets go")
         }
     }
 
@@ -328,8 +327,9 @@ private struct CameraControlsBox: View {
             }
             CameraPresetSaveButton(cameraID: camera.id)
             if !online {
-                Text(camera.hasAddress ? "\(camera.name) isn't connected, so these do nothing yet." : "Type \(camera.name)'s address on the right first.")
-                    .font(Signal.sans(11.5)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
+                Label(camera.hasAddress ? "Not connected" : "No address", systemImage: "exclamationmark.triangle")
+                    .font(Signal.sans(12)).foregroundStyle(Signal.inkMuted)
+                    .help(camera.hasAddress ? "\(camera.name) isn't connected, so these do nothing yet" : "Type \(camera.name)'s address on the right first")
             }
         }
         .padding(16)

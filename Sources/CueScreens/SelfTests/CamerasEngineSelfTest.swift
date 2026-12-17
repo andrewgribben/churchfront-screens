@@ -320,6 +320,9 @@ extension BugfixSelfTest {
         check("cameras.speedCurve", [0.05, 0.1, 0.2, 0.4, 1.0].allSatisfy { abs(ONVIFLink.velocity(degrees: degrees($0)) - $0) < 1e-9 && abs(ONVIFLink.velocity(degrees: -degrees($0)) + $0) < 1e-9 }
               && ONVIFLink.velocity(degrees: 0) == 0 && ONVIFLink.velocity(degrees: 10_000) == 1 && ONVIFLink.velocity(degrees: .infinity) == 0)
         PretendONVIFCamera.reset()
+
+        // A camera hung upside down, and the camera screens' words (CameraUpsideDownSelfTest).
+        await camerasUpsideDown(check)
     }
 
     /// Lets the main queue run (the link answers there) until `done` or the time is up.

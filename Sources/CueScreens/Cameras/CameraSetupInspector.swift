@@ -23,8 +23,10 @@ struct CamerasInspector: View {
 }
 
 /// A camera's settings: name, whether it answers (Check camera), address and port, login, the video input that shows
-/// it, the macro that puts it on air, its picture stream, travel time, and Remove. Only a person sets these here; the
-/// connector can rename a camera and change its travel time and speed, never its address, input, macro or login.
+/// it, the macro that puts it on air, its picture stream and whether it hangs upside down, travel time, and Remove.
+/// Each field is a short label over its control; what a field is for is in its tooltip, not in a caption under it.
+/// Only a person sets the address, input, macro and login here; the connector can rename a camera and change its
+/// travel time, speed and Upside down.
 struct CameraSetupInspector: View {
     var camera: Camera
     var store = Store.shared
@@ -51,7 +53,7 @@ struct CameraSetupInspector: View {
             field("Name") {
                 CommitField(placeholder: "Camera 1", text: c.name) { v in edit { $0.name = v; $0.tidyTyped() } }
             }
-            field("Address", note: "Screens only talks to the address typed here. It never searches the network.") {
+            field("Address", help: "Screens only talks to the address typed here. It never searches the network.") {
                 HStack(spacing: 8) {
                     CommitField(placeholder: "192.168.1.20", text: c.host) { v in edit { $0.host = v; $0.tidyTyped() } }
                     Text("Port").font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle)
@@ -65,35 +67,42 @@ struct CameraSetupInspector: View {
             }
             field("Login") {
                 HStack(spacing: 8) {
-                    Text(login ? "Saved in the Keychain" : "None yet").font(Signal.sans(12.5))
+                    Text(login ? "Saved" : "None").font(Signal.sans(12.5))
                         .foregroundStyle(login ? Signal.ink : Signal.inkSubtle)
                     Spacer(minLength: 0)
                     Button(login ? "Change…" : "Set login…") { loginFor = c }.buttonStyle(.signalSecondary)
+                        .help("The camera's ONVIF user name and password, kept in this Mac's Keychain")
                     if login {
                         Button("Clear") { CameraLogin.clear(c.id); loginTick += 1 }.buttonStyle(.signalLink)
                     }
                 }
             }
-            field("Video input", note: onAir == .noInput ? "Pick one so Screens can tell when this camera is on air." : "The input this camera comes into the Mac on. It tells Screens when the camera is on air.") {
+            field("Video input", help: "The input this camera comes into the Mac on. It tells Screens when the camera is on air.") {
                 Picker("", selection: Binding(get: { c.inputID ?? "" }, set: { v in edit { $0.inputID = v.isEmpty ? nil : v } })) {
                     Text("None picked").tag("")
                     ForEach(inputChoices(c), id: \.path) { i in Text(i.name).tag(i.path) }
                 }
                 .labelsHidden()
             }
-            field("Put on air by") {
+            field("Put on air by", help: "What a slide or macro runs to put this camera on air: a macro, or else just its video input on the video input layer.") {
                 Picker("", selection: Binding(get: { c.switchMacroID?.uuidString ?? "" },
                                               set: { v in edit { $0.switchMacroID = UUID(uuidString: v) } })) {
-                    Text("Its video input, on the video input layer").tag("")
-                    ForEach(store.show.macros) { m in Text("The \(m.name) macro").tag(m.id.uuidString) }
+                    Text(Self.inputOnly).tag("")
+                    Divider()
+                    ForEach(store.show.macros) { m in Text(m.name).tag(m.id.uuidString) }
                 }
                 .labelsHidden()
             }
-            field("Picture", note: "The camera's small picture stream, for this tab. Leave it empty for the usual one.") {
-                CommitField(placeholder: c.defaultPictureStream.isEmpty ? "rtsp://address:554/live/av1" : c.defaultPictureStream,
-                            text: c.pictureStream ?? "") { v in edit { $0.pictureStream = v } }
+            field("Picture", help: "The camera's small picture stream, for the Cameras tabs. Leave it empty for the usual one.") {
+                VStack(alignment: .leading, spacing: 8) {
+                    CommitField(placeholder: c.defaultPictureStream.isEmpty ? "rtsp://address:554/live/av1" : c.defaultPictureStream,
+                                text: c.pictureStream ?? "") { v in edit { $0.pictureStream = v } }
+                    Toggle("Upside down", isOn: Binding(get: { c.upsideDown }, set: { v in edit { $0.upsideDown = v } }))
+                        .toggleStyle(.checkbox).font(Signal.sans(12.5))
+                        .help("The camera hangs upside down: Screens shows its picture the right way up. Nothing on the camera changes.")
+                }
             }
-            field("Travel time", note: "How long a preset is given to get there before switching to this camera.") {
+            field("Travel time", help: "How long a preset is given to get there before switching to this camera.") {
                 HStack(spacing: 8) {
                     Slider(value: Binding(get: { c.travelSeconds }, set: { v in edit { $0.travelSeconds = (v * 2).rounded() / 2 } }),
                            in: Camera.travelRange)
@@ -129,9 +138,6 @@ struct CameraSetupInspector: View {
                 Text(state.text).font(Signal.sans(12.5)).foregroundStyle(Signal.ink).fixedSize(horizontal: false, vertical: true)
                     .help(links.status[c.id]?.problem ?? "")
             }
-            if let n = links.status[c.id]?.presets.count, links.status[c.id]?.online == true {
-                Text("\(n) preset\(n == 1 ? "" : "s") on the camera").font(Signal.sans(11.5)).foregroundStyle(Signal.inkSubtle)
-            }
             Button("Check camera") { CameraLinks.shared.restart(c.id) }
                 .buttonStyle(.signalSecondary)
                 .disabled(!c.hasAddress)
@@ -139,15 +145,16 @@ struct CameraSetupInspector: View {
         }
     }
 
-    /// A label over its control, with an optional note under it, for the narrow column.
-    private func field<V: View>(_ label: String, note: String? = nil, @ViewBuilder _ content: () -> V) -> some View {
+    /// Put on air by's first choice: no macro, just the camera's video input.
+    static let inputOnly = "Video input only"
+
+    /// A label over its control, for the narrow column. What the field is for is its tooltip.
+    private func field<V: View>(_ label: String, help: String? = nil, @ViewBuilder _ content: () -> V) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label).font(Signal.sans(12, .medium)).foregroundStyle(Signal.inkMuted)
             content()
-            if let note {
-                Text(note).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
-            }
         }
+        .help(help ?? "")
     }
 
     private func edit(_ body: @escaping (inout Camera) -> Void) {
