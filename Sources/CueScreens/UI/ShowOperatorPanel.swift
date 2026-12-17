@@ -18,8 +18,9 @@ struct ShowOperatorPanel: View {
             ShowTabBar(selection: $ui.showTab)
                 .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 8)
             GateChips(gates: UIState.ShowTab.allCases.map(\.gate) + [.stage])
-            // A tab that has left the row (Cameras, once camera control is off; Sync, once hidden) shows Messages.
-            let tab = ui.showTab.available ? ui.showTab : .messages
+            // A tab that has left the row (Cameras, once camera control is off; Sync, once hidden) shows the first
+            // tab in the row.
+            let tab = ui.showTab.available ? ui.showTab : (UIState.ShowTab.visible.first ?? .messages)
             let locked = ui.gate(tab.gate) != .open
             Group {
                 if tab == .cameras {

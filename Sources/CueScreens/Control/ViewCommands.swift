@@ -79,6 +79,7 @@ enum ViewCommands {
         d["panel_tabs"] = UIState.shared.lowerTabOrder.map { $0.rawValue.lowercased() }
         d["edit_tab"] = UIState.shared.editTab.rawValue.lowercased()
         d["edit_tabs"] = UIState.shared.editTabOrder.map { $0.rawValue.lowercased() }
+        d["show_tab"] = UIState.shared.showTab.rawValue.lowercased()
         d["show_tabs"] = UIState.shared.showTabOrder.map { $0.rawValue.lowercased() }
         d["design_folded"] = DesignSection.allCases.filter { !DesignSection.isOpen($0) }.map(\.rawValue)
         return d

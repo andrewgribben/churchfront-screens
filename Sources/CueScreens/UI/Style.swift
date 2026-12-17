@@ -542,8 +542,27 @@ final class UIState {
             if w == "camera" || w == "ptz" || w == "ptz cameras" { return .cameras }
             return allCases.first { $0.rawValue.lowercased() == w }
         }
+        /// Where the tab last picked is kept between launches, by its name, so it follows the tab wherever the
+        /// operator drags it.
+        static let savedKey = "showTab"
+        /// The tab to open on at launch: the one saved, if it is in the row now, else the first in the row.
+        static func restored(_ saved: String?, visible: [ShowTab]) -> ShowTab? {
+            if let t = saved.flatMap(ShowTab.init(rawValue:)), visible.contains(t) { return t }
+            return visible.first
+        }
     }
-    var showTab: ShowTab = .messages
+    /// Show's operator tab now. Kept between launches; `restoreShowTab()` checks it is still in the row once the
+    /// library has loaded.
+    var showTab: ShowTab = ShowTab(rawValue: UserDefaults.standard.string(forKey: ShowTab.savedKey) ?? "") ?? .messages {
+        didSet { UserDefaults.standard.set(showTab.rawValue, forKey: ShowTab.savedKey) }
+    }
+    /// At launch: Show's tab as the operator left it, or the first in the row when that one is not there now
+    /// (Cameras with camera control off, Sync hidden by the Show profile).
+    func restoreShowTab() {
+        if let t = ShowTab.restored(UserDefaults.standard.string(forKey: ShowTab.savedKey), visible: ShowTab.visible), t != showTab {
+            showTab = t
+        }
+    }
     /// What the operator typed into each message's blanks, by message: kept while the app runs.
     var messageValues: [UUID: [String: String]] = [:]
     /// The macro open in Edit mode's Macros tab.

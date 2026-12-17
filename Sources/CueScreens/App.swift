@@ -78,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(AppLaunch.isTestCopy(ProcessInfo.processInfo.environment) ? .accessory : .regular)
         MainActor.assumeIsolated {
             _ = Store.shared
+            UIState.shared.restoreShowTab()          // Show's right-column tab as the operator left it
             ScreensEngineLink.shared.start()        // before the outputs: the engine draws them
             OutputWindows.shared.sync()
             AudioOutput.shared.start()              // the sound on the chosen output (Dante Virtual Soundcard)
