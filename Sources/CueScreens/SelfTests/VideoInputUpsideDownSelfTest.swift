@@ -26,7 +26,7 @@ extension BugfixSelfTest {
 
     @MainActor static func videoInputUpsideDown(_ check: (String, Bool) -> Void, note: (String, Any) -> Void = { _, _ in }) async {
         let store = Store.shared, live = Live.shared
-        let wasShow = store.show, undoCount = store.connectorUndoCount
+        let wasShow = store.show, undoCount = store.connectorUndoCount, changeCount = store.changes.count
         guard let screen = store.show.screens.first(where: { $0.role == .audience }),
               let li = store.show.looks.firstIndex(where: { $0.id == store.currentLook.id }) else {
             check("upside.setup", false); return
@@ -40,6 +40,8 @@ extension BugfixSelfTest {
             live.perform(.clear(.videoInput), source: "test")
             capA.setTestFrame(nil); capB.setTestFrame(nil)
             store.dropConnectorUndo(since: undoCount)
+            // The connector's changes leave the day's list as it was, so later suites count from where they expect.
+            if store.changes.count > changeCount { store.changes.removeSubrange(changeCount...) }
             store.editShow { $0 = wasShow }
         }
 

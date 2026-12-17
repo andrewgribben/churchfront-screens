@@ -78,7 +78,7 @@ extension BugfixSelfTest {
         let back = await run("undo", ["change": 2])
         check("audit.undo.change", !back.isError && !store.show.timers.contains { $0.name == "Audit Timer One" }
               && store.show.props.contains { $0.name == "Audit Prop Two" })
-        let again = await run("undo", ["change": 99])
+        let again = await run("undo", ["change": 10_000])   // past the most the list keeps (200)
         check("audit.undo.noSuch", again.isError)
 
         // Descriptions and instructions name the window as it is now.
