@@ -89,6 +89,8 @@ enum CameraMoveTools {
             }
             try connected(c)   // still there after the question
         }
+        // A camera still fading out of the screens after a dissolve isn't moved until the fade ends.
+        await CameraOnAir.untilLeft(c.id)
         await what.run()
         Live.shared.log("Claude: \(what.done) \(c.name)")
         return Outcome(text: "\(what.done.prefix(1).uppercased() + what.done.dropFirst()) \(c.name)." + (onAir(c) ? " It is on air." : "") + practice,

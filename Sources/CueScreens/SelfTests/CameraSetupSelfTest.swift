@@ -108,9 +108,48 @@ extension BugfixSelfTest {
         let now = ConnectorTools.now()["cameras"] as? [String: Any]
         check("cameras.getNow", now?["on_air"] as? [String] == ["Camera 1"] && now?["not_known"] as? [String] == ["Camera 3"])
 
-        // Cutting to Camera 2: Camera 1 stays on air while it fades out, then is free.
+        // A dissolve to Camera 2: only Camera 2 is on air from the first frame, everywhere it is read; Camera 1 is
+        // quietly leaving until the fade ends, then not.
+        func getCameras() -> [String: String] {
+            let rows = CameraTools.report()["cameras"] as? [[String: Any]] ?? []
+            return Dictionary(uniqueKeysWithValues: rows.compactMap { o in (o["name"] as? String).map { ($0, o["on_air"] as? String ?? "") } })
+        }
+        let wasTransition = store.show.mediaTransition
+        store.editShow { $0.mediaTransition = Transition(kind: .dissolve, duration: 0.8) }
         live.playVideoInput(MediaRef(path: in2, kind: .camera, loop: true, muted: true))
-        check("cameras.onAir.fading", CameraOnAir.state(cams[0]) == .onAir && CameraOnAir.state(cams[1]) == .onAir)
+        let dissolveNow = ConnectorTools.now()["cameras"] as? [String: Any]
+        let dissolveCams = getCameras()
+        check("cameras.dissolve.onlyIncoming", CameraOnAir.state(cams[0]) == .free && CameraOnAir.state(cams[1]) == .onAir
+              && CameraOnAir.onAir().map(\.id) == [cams[1].id])
+        check("cameras.dissolve.getNow", dissolveNow?["on_air"] as? [String] == ["Camera 2"])
+        check("cameras.dissolve.getCameras", dissolveCams["Camera 1"] == "free" && dissolveCams["Camera 2"] == "on air")
+        check("cameras.dissolve.outgoingLeaving", CameraOnAir.isLeaving(cams[0]) && !CameraOnAir.isLeaving(cams[1])
+              && CameraOnAir.leavingUntil(cams[0]).map { $0 > Date() } == true)
+        try? await Task.sleep(nanoseconds: UInt64((CameraOnAir.fadeSeconds + 0.5) * 1_000_000_000))
+        check("cameras.dissolve.leftAtFadeEnd", CameraOnAir.state(cams[0]) == .free && CameraOnAir.state(cams[1]) == .onAir
+              && !CameraOnAir.isLeaving(cams[0]) && CameraOnAir.leaving.isEmpty)
+
+        // A quick back-and-forth mid-dissolve (2 to 1 to 2): only the camera up last is on air, only the one it
+        // replaced is leaving, and nothing is left leaving once the fades are over.
+        live.playVideoInput(MediaRef(path: in1, kind: .camera, loop: true, muted: true))
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        live.playVideoInput(MediaRef(path: in2, kind: .camera, loop: true, muted: true))
+        let quickNow = ConnectorTools.now()["cameras"] as? [String: Any]
+        check("cameras.quickSwitch.onlyLast", CameraOnAir.state(cams[1]) == .onAir && CameraOnAir.state(cams[0]) == .free
+              && quickNow?["on_air"] as? [String] == ["Camera 2"])
+        check("cameras.quickSwitch.leaving", CameraOnAir.isLeaving(cams[0]) && !CameraOnAir.isLeaving(cams[1]))
+        try? await Task.sleep(nanoseconds: UInt64((CameraOnAir.fadeSeconds + 0.5) * 1_000_000_000))
+        check("cameras.quickSwitch.clears", !CameraOnAir.isLeaving(cams[0]) && !CameraOnAir.isLeaving(cams[1]) && CameraOnAir.leaving.isEmpty)
+
+        // A cut: the old camera is gone at once, so it is neither on air nor leaving.
+        store.editShow { $0.mediaTransition = Transition(kind: .cut, duration: 0) }
+        live.playVideoInput(MediaRef(path: in1, kind: .camera, loop: true, muted: true))
+        let cutCams = getCameras()
+        check("cameras.cut.onlyIncoming", CameraOnAir.state(cams[0]) == .onAir && CameraOnAir.state(cams[1]) == .free
+              && cutCams["Camera 1"] == "on air" && cutCams["Camera 2"] == "free")
+        check("cameras.cut.notLeaving", Live.shared.mediaOverlap == 0 && !CameraOnAir.isLeaving(cams[1]))
+        live.playVideoInput(MediaRef(path: in2, kind: .camera, loop: true, muted: true))
+        store.editShow { $0.mediaTransition = wasTransition }
         try? await Task.sleep(nanoseconds: UInt64((CameraOnAir.fadeSeconds + 0.5) * 1_000_000_000))
         check("cameras.onAir.faded", CameraOnAir.state(cams[0]) == .free && CameraOnAir.state(cams[1]) == .onAir)
 
@@ -125,11 +164,11 @@ extension BugfixSelfTest {
         store.editShow { $0.props.append(pip) }
         live.props.insert(pip.id)
         check("cameras.onAir.prop", CameraOnAir.state(cams[1]) == .onAir)
-        // A prop taken down keeps showing while it fades out.
+        // A prop taken down keeps showing while it fades out: not on air, but leaving until the fade ends.
         live.props.remove(pip.id)
-        check("cameras.onAir.propFading", CameraOnAir.state(cams[1]) == .onAir)
+        check("cameras.onAir.propFading", CameraOnAir.state(cams[1]) == .free && CameraOnAir.isLeaving(cams[1]))
         try? await Task.sleep(nanoseconds: UInt64((CameraOnAir.fadeSeconds + 0.5) * 1_000_000_000))
-        check("cameras.onAir.propGone", CameraOnAir.state(cams[1]) == .free)
+        check("cameras.onAir.propGone", CameraOnAir.state(cams[1]) == .free && !CameraOnAir.isLeaving(cams[1]))
 
         // Inside the slide layer: a picture-in-picture box, a shape filled with the camera, the theme's background.
         let cam1 = MediaRef(path: in1, kind: .camera, loop: true, muted: true), cam2 = MediaRef(path: in2, kind: .camera, loop: true, muted: true)
@@ -185,9 +224,9 @@ extension BugfixSelfTest {
         live.playVideoInput(cam1)
         check("cameras.onAir.beforeLook", CameraOnAir.state(cams[0]) == .onAir)
         live.perform(.setLook(noInput.id), source: "test")
-        check("cameras.onAir.lookFading", CameraOnAir.state(cams[0]) == .onAir)
+        check("cameras.onAir.lookFading", CameraOnAir.state(cams[0]) == .free && CameraOnAir.isLeaving(cams[0]))
         await waitFade()
-        check("cameras.onAir.lookGone", CameraOnAir.state(cams[0]) == .free)
+        check("cameras.onAir.lookGone", CameraOnAir.state(cams[0]) == .free && !CameraOnAir.isLeaving(cams[0]))
         if let wasLook { live.perform(.setLook(wasLook), source: "test") }
         live.stopVideoInput()
         await waitFade()

@@ -82,6 +82,8 @@ enum CameraPresetTools {
                     return .init(text: "The operator said no. \(cam.name) wasn't moved.", summary: "\(cam.name) not moved")
                 }
             }
+            // A camera still fading out of the screens after a dissolve isn't moved until the fade ends.
+            await CameraOnAir.untilLeft(cam.id)
             return try outcome(await actions.recall(cam.id, slot: s), summary: "\(cam.name) to \(label(s))")
 
         case "save":

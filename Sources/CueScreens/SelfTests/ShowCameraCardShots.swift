@@ -6,7 +6,8 @@ import SwiftUI
 /// CUESCREENS_SHOWCAMERACARDSHOTSTEST=<dir> on a throwaway library: Show > Cameras with one pretend camera (ONVIF
 /// answered in-process, its picture an RTSP stream on 127.0.0.1, a scripted person in place of Vision), drawn on its
 /// own at the right column's width in every state of the card: ready, moving to a preset, at a preset, following at
-/// each shot, can't see them, no one found, not answering, practice on, on air, and locked by the Show profile. Every
+/// each shot, can't see them, no one found, not answering, practice on, on air, locked by the Show profile, and a
+/// second camera mid-dissolve (only the incoming one marked On air) and after it. Every
 /// screen's output is set to none first. Nothing is sent to a real camera. Quits when done. The picture is a video
 /// layer, which drawing a view into a bitmap leaves out, so it shows black here (the followed person's outline shows).
 @MainActor
@@ -43,9 +44,9 @@ enum ShowCameraCardShots {
             ui.showTab = .cameras
             _ = await BugfixSelfTest.presetWait(6) { CameraLinks.shared.status[cam.id]?.online == true }
 
-            @MainActor func card(_ name: String, wait: Double = 1, locked: Bool = false) async {
+            @MainActor func card(_ name: String, wait: Double = 1, locked: Bool = false, height: CGFloat = 470) async {
                 try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
-                let size = NSSize(width: 380, height: 470)
+                let size = NSSize(width: 380, height: height)
                 let host = NSHostingView(rootView: ShowCamerasTab(locked: locked)
                     .frame(width: size.width, height: size.height, alignment: .topLeading)
                     .background(Signal.surface).environment(\.colorScheme, .dark))
@@ -96,6 +97,18 @@ enum ShowCameraCardShots {
             await card("11-on-air-following")
             await card("12-locked", locked: true)
             tracking.resetForTests()
+
+            // A second camera, and a long dissolve to it: from its first frame only Camera 2 shows On air.
+            store.editShow { s in
+                s.addCamera(host: "127.0.0.1")
+                s.cameras[1].name = "Camera 2"
+                s.cameras[1].inputID = "camera:test:card-shots-two"
+                s.mediaTransition = Transition(kind: .dissolve, duration: 4)
+            }
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            live.playVideoInput(MediaRef(path: "camera:test:card-shots-two", kind: .camera, loop: true, muted: true))
+            await card("13-dissolve-only-incoming-on-air", wait: 0.2, height: 940)
+            await card("14-after-dissolve", wait: 4.5, height: 940)
             live.stopVideoInput()
             pic.stop()
             exit(0)

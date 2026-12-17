@@ -252,6 +252,16 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   request back. The connector's own calls from Claude Desktop and Claude Code are unchanged.
 
 ### Changed
+- Cameras: during a dissolve only the incoming camera shows On air, from the dissolve's first frame, on the Show and
+  Edit camera cards, in get_now and in get_cameras; the outgoing camera shows not on air at once (owner's decision:
+  no second where two cameras show On air). The outgoing camera is still partly on the screens until the fade ends,
+  so Screens keeps it as quietly leaving, with no mark anywhere: a slide or macro camera action recalling a preset on
+  it, and Claude moving it (camera_move, camera_focus, camera_home, camera_preset recall), wait until the fade ends.
+  Nothing the operator does waits: their preset presses, arrow moves and a Follow a person they started go at once.
+  A quick switch back and forth mid-dissolve leaves only the camera it replaced leaving, and that always clears when
+  its fade ends. A cut leaves nothing leaving. A prop taken down or a look change likewise shows not on air at once
+  and holds those moves until its fade ends. Debug builds add checks to SHOWCAMERAS and CAMERAS, and a mid-dissolve
+  card to CUESCREENS_SHOWCAMERACARDSHOTSTEST (issue #120).
 - Show > Cameras: Close, Waist and Full are toggles, and the Stop following button is gone. The shot the camera is
   following with is lit, pressing the lit one stops following and pressing another changes the shot. Stop all camera
   movement, Command-period, Cameras > Stop Following a Person and practice still stop it. The camera card was reworked

@@ -13,12 +13,17 @@ import Observation
 /// A camera is on air when its video input shows on an enabled audience screen, in any layer that screen's live look
 /// draws: the video input layer, the media layer (a canvas's media included), the live slide or announcement (a
 /// picture-in-picture box, a shape filled with the source, or its theme's background), or a prop that is up (its
-/// boxes and filled shapes); or is the stream's own input while the stream is live; or is fading out of any of those
-/// (a cut to another camera, a prop taken down, a look or slide change). A camera with no linked input can't be told
-/// apart, so it counts as on air until one is picked (`State.noInput`).
+/// boxes and filled shapes); or is the stream's own input while the stream is live. A camera with no linked input
+/// can't be told apart, so it counts as on air until one is picked (`State.noInput`).
 ///
-/// A dissolve shows both pictures for its length, so both cameras are on air until it ends; then only the new one is.
-/// The fade's end changes nothing a view watches, so `Changes` is bumped then and every view that asked redraws.
+/// A dissolve shows both pictures for its length, but only the incoming camera is said to be on air, from its first
+/// frame: the cards, get_now and get_cameras never show two cameras on air at once (the owner's decision). The
+/// outgoing camera is still partly on the screens until the fade ends, so it is quietly kept as leaving
+/// (`isLeaving`), with no mark anywhere. Only the automatic moves that would treat it as free wait for the fade to
+/// end (`untilLeft`): a slide or macro camera action recalling a preset on it, and Claude moving it. Nothing the
+/// operator does waits: their preset presses, arrow moves and a Follow a person they started go at once. Anything fading out
+/// without a new camera coming in (a prop taken down, a look or slide change) is leaving the same way. The fade's
+/// end changes nothing a view watches, so `Changes` is bumped then and every view that asked redraws.
 /// When two cameras play the same source, the one whose switch macro ran last is the one on air.
 @MainActor
 enum CameraOnAir {
@@ -89,6 +94,11 @@ enum CameraOnAir {
     private(set) static var leaving: [String: Date] = [:]
     /// The sources showing at the last look, to tell which ones have just gone.
     private static var lastShowing: Set<String> = []
+    /// Of those, the ones shown only on the video input or media layer, and every one on those layers. A source there
+    /// that another live source replaces (a camera switch) fades with the media transition alone, so after a cut it is
+    /// gone at once and never leaving; one that goes some other way (a look change, a clear) keeps the longest fade.
+    private static var lastLayersOnly: Set<String> = []
+    private static var lastLayers: Set<String> = []
     private static var watching = false
 
     /// Follows the screens from launch, so a source that stops showing is remembered for its fade even when nobody
@@ -101,7 +111,7 @@ enum CameraOnAir {
 
     private static func observe() {
         // With camera control off or no cameras there is nothing to follow; only those two are watched then.
-        let now = withObservationTracking { watchingCameras ? showingNow() : [] } onChange: {
+        let now = withObservationTracking { watchingCameras ? sources() : Sources() } onChange: {
             DispatchQueue.main.async { MainActor.assumeIsolated { observe() } }
         }
         settle(now, at: Date())
@@ -114,18 +124,31 @@ enum CameraOnAir {
     }
 
     /// Records what has stopped showing since the last look, as leaving until its fade ends.
-    private static func settle(_ now: Set<String>, at time: Date) {
+    private static func settle(_ found: Sources, at time: Date) {
+        let now = found.all
         let gone = lastShowing.subtracting(now)
+        var latest: Date?
         if !gone.isEmpty {
-            let until = time.addingTimeInterval(fadeSeconds + 0.15)
-            for p in gone { leaving[p] = until }
-            // Once the fade is over, whatever showed it as on air draws again without it.
-            DispatchQueue.main.asyncAfter(deadline: .now() + until.timeIntervalSince(time) + 0.05) {
-                MainActor.assumeIsolated { fadeEnded() }
+            let longest = fadeSeconds, media = Live.shared.mediaOverlap
+            let replaced = !found.layers.subtracting(lastLayers).isEmpty
+            for p in gone {
+                let secs = replaced && lastLayersOnly.contains(p) ? media : longest
+                guard secs > 0 else { continue }
+                let until = time.addingTimeInterval(secs + 0.15)
+                leaving[p] = max(until, leaving[p] ?? until)
+                latest = max(until, latest ?? until)
             }
         }
         lastShowing = now
+        lastLayersOnly = found.layersOnly
+        lastLayers = found.layers
         leaving = leaving.filter { $0.value > time && !now.contains($0.key) }
+        // Once the fade is over, the moves waiting for it go, and every view reading on air draws again.
+        if let latest {
+            DispatchQueue.main.asyncAfter(deadline: .now() + latest.timeIntervalSince(time) + 0.05) {
+                MainActor.assumeIsolated { fadeEnded() }
+            }
+        }
     }
 
     /// A fade-out's time is up: drop it and tell the views. Always tells them, even when a read in between (which
@@ -145,17 +168,26 @@ enum CameraOnAir {
     }
 
     /// Every live source path showing on the audience screens or the stream at this moment, fades not counted.
-    static func showingNow() -> Set<String> {
+    static func showingNow() -> Set<String> { sources().all }
+
+    /// The live sources showing now: all of them, and those shown only on the video input or media layer.
+    struct Sources: Equatable {
+        var all: Set<String> = []
+        var layers: Set<String> = []
+        var layersOnly: Set<String> = []
+    }
+
+    private static func sources() -> Sources {
         let store = Store.shared, live = Live.shared
-        var paths = Set<String>()
+        var paths = Set<String>(), layers = Set<String>()
         func add(_ elements: [SlideElement]) { for m in FillFeeds.sources(elements) { paths.insert(m.path) } }
         func addTheme(_ t: Theme) { if let m = t.media { paths.insert(m.path) } }
         let props = store.show.props.filter { live.props.contains($0.id) }
         for sc in store.show.screens where sc.role == .audience && sc.enabled {
             let look = store.liveLook(for: sc.id)
             let bottom = live.bottomLayers(forScreen: sc.id)
-            if let m = bottom.input { paths.insert(m.path) }
-            if let m = bottom.media { paths.insert(m.path) }
+            if let m = bottom.input { layers.insert(m.path) }
+            if let m = bottom.media { layers.insert(m.path) }
             if let s = ShownSlide.live(look: look) { add(s.slide.elements); if s.lowerThird == nil { addTheme(s.theme) } }
             if look.layers.contains(.announcements), let ps = live.playSlide(live.announcement), let p = live.presentation(for: live.announcement) {
                 add(ps.slide.elements); addTheme(store.theme(for: p))
@@ -163,15 +195,45 @@ enum CameraOnAir {
             if look.layers.contains(.props) { for p in props { add(p.elements) } }
         }
         if Broadcast.shared.enabled, Broadcast.shared.streaming, let m = Broadcast.shared.input { paths.insert(m.path) }
-        return paths
+        return Sources(all: paths.union(layers), layers: layers, layersOnly: layers.subtracting(paths))
     }
 
-    /// Every video input source path showing now or still fading out, as above.
+    /// Every live source path showing now, as above, fades not counted: what On air shows.
     static func showingPaths(now: Date = Date()) -> Set<String> {
         _ = Changes.shared.count
-        let showing = showingNow()
-        settle(showing, at: now)
+        let found = sources()
+        settle(found, at: now)
+        return found.all
+    }
+
+    /// Every live source path showing now or still fading out: what may still be seen on the screens.
+    static func showingOrLeavingPaths(now: Date = Date()) -> Set<String> {
+        let showing = showingPaths(now: now)
         return showing.union(leaving.filter { $0.value > now }.keys)
+    }
+
+    /// The camera is not on air but its picture is still fading out of the screens. Never shown; moves wait for it.
+    static func isLeaving(_ c: Camera, now: Date = Date()) -> Bool {
+        let showing = showingPaths(now: now)
+        guard state(c, showing: showing) == .free else { return false }
+        return state(c, showing: showing.union(leaving.filter { $0.value > now }.keys)) == .onAir
+    }
+
+    /// When the camera's picture will have faded out, or nil when it isn't leaving.
+    static func leavingUntil(_ c: Camera, now: Date = Date()) -> Date? {
+        guard isLeaving(c, now: now), let input = airInput(c) else { return nil }
+        return leaving[input]
+    }
+
+    /// Waits while the camera is leaving, so a move never shows on the screens during a dissolve. Returns at once when
+    /// it isn't. Each wait is bounded by the fade, and it looks again after it (a quick switch back and away again
+    /// starts a new fade); the whole wait never goes past a few fades, so nothing waits for ever.
+    static func untilLeft(_ id: UUID) async {
+        let giveUp = Date().addingTimeInterval(fadeSeconds * 4 + 1)
+        while Date() < giveUp, let c = Store.shared.show.camera(id), let until = leavingUntil(c) {
+            let wait = min(until, giveUp).timeIntervalSinceNow + 0.02
+            if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+        }
     }
 
     static func state(_ c: Camera, showing: Set<String>) -> State {
