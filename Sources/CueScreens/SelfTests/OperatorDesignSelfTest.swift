@@ -24,7 +24,7 @@ extension BugfixSelfTest {
         // Show profile may hide.
         let five = UIState.ShowTab.allCases.filter { $0 != .sync && $0 != .cameras }
         check("m1.tabs.order", UIState.ShowTab.allCases.map(\.rawValue) == ["Messages", "Timers", "Props", "Macros", "Cameras", "Sync"])
-        check("m1.tabs.default", UIState().showTab == .messages)
+        check("m1.tabs.default", UIState.ShowTab.restored(nil, visible: UIState.ShowTab.allCases) == .messages)
         check("m1.tabs.gates", five.map(\.gate) == [.messages, .timers, .overlays, .macros] && UIState.ShowTab.sync.gate == .sync)
         // Lock, never hide: each of the five tabs' gates has no hidden state, a saved "hidden" reads as locked, and
         // the standard profile leaves all five open. Sync hides in Show mode unless the church opens it.

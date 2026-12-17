@@ -110,6 +110,7 @@ enum BugfixSelfTest {
             await removedLiveItem(check)
             await liveLayersReported(check)
             cameraPictureParts(check)
+            tabsKeptBetweenLaunches(check)
             r["failed"] = r.filter { ($0.value as? Bool) == false }.map(\.key).sorted()
             Store.shared.saveNow()
             if let d = try? JSONSerialization.data(withJSONObject: r, options: [.prettyPrinted, .sortedKeys]) {
@@ -2343,6 +2344,57 @@ enum BugfixSelfTest {
 
     // The UX review's quick wins: ProPresenter 7's clear keys, Show mode's locked controls, the renamed words
     // with the old ones still working, plain errors, and test copies that never open ports.
+    /// Show's right-column tab, Edit's tab and Show's lower panel tab reopen as the operator left them. A relaunch
+    /// is a fresh UIState reading what the last one saved, then the launch step that checks Show's tab is still in
+    /// the row.
+    private static func tabsKeptBetweenLaunches(_ check: (String, Bool) -> Void) {
+        let ui = UIState.shared, store = Store.shared
+        let wasTab = ui.showTab, wasOrder = ui.showTabOrder, wasEdit = ui.editTab, wasBottom = ui.bottom
+        let wasCameras = store.show.cameraSettings.enabled
+        defer {
+            store.editShow { $0.cameraSettings.enabled = wasCameras }
+            ui.showTabOrder = wasOrder; ui.showTab = wasTab; ui.editTab = wasEdit; ui.bottom = wasBottom
+        }
+        func relaunch() -> UIState { let u = UIState(); u.restoreShowTab(); return u }
+        ui.showTabOrder = UIState.ShowTab.allCases
+
+        // Restored: the tab picked last, not Messages.
+        ui.showTab = .timers
+        check("tabsKept.show.restored", relaunch().showTab == .timers)
+        ui.showTab = .macros
+        check("tabsKept.show.restoredAgain", relaunch().showTab == .macros)
+        check("tabsKept.show.noSavedOpensFirst", UIState.ShowTab.restored(nil, visible: [.props, .messages]) == .props
+              && UIState.ShowTab.restored("Nonsense", visible: [.timers, .messages]) == .timers)
+
+        // Fallback: Cameras saved, camera control off at launch: the first tab in the operator's order.
+        store.editShow { $0.cameraSettings.enabled = true }
+        ui.showTab = .cameras
+        check("tabsKept.show.camerasRestored", relaunch().showTab == .cameras)
+        store.editShow { $0.cameraSettings.enabled = false }
+        ui.showTabOrder = TabOrder.move(.props, onto: .messages, in: UIState.ShowTab.allCases)
+        ui.showTab = .cameras
+        let fell = relaunch()
+        check("tabsKept.show.missingFallsBackToFirst", fell.showTab == .props && UIState.ShowTab.visible.first == .props)
+        check("tabsKept.show.restoredHelper", UIState.ShowTab.restored("Cameras", visible: [.timers, .messages]) == .timers)
+        store.editShow { $0.cameraSettings.enabled = true }
+
+        // Reorder, then relaunch: the choice follows the tab, not its place in the row.
+        ui.showTabOrder = UIState.ShowTab.allCases
+        ui.showTab = .timers   // second in the row
+        ui.showTabOrder = TabOrder.move(.timers, onto: .sync, in: ui.showTabOrder)   // dragged to the end
+        let moved = relaunch()
+        check("tabsKept.show.reorderFollowsTab", moved.showTab == .timers && moved.showTabOrder.last == .timers
+              && moved.showTabOrder.firstIndex(of: .timers) != 1)
+        ui.showTabOrder = TabOrder.move(.macros, onto: .messages, in: ui.showTabOrder)   // another tab takes the front
+        check("tabsKept.show.reorderKeepsChoice", relaunch().showTab == .timers)
+
+        // Edit's tab and the lower panel's tab were kept already; they still are.
+        ui.editTab = .props
+        check("tabsKept.edit.restored", UIState().editTab == .props)
+        ui.bottom = .bibles
+        check("tabsKept.lower.restored", UIState().bottom == .bibles)
+    }
+
     private static func quickWins(_ check: (String, Bool) -> Void) {
         // Clear keys on ProPresenter 7's layout (its public "Keyboard Shortcuts in ProPresenter" article).
         let keys = KeyControl.clearKeys

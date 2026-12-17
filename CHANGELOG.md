@@ -290,6 +290,13 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   (Go) and can be picked with VoiceOver and Full Keyboard Access.
 
 ### Fixed
+- Show's right-column tab (Messages, Timers, Props, Macros, Cameras, Sync) reopens on the one last picked, between
+  launches, for each Mac user. It always opened on Messages before: the tab was a fixed default that was never saved.
+  The choice is kept by the tab's name, so dragging tabs to a new order keeps it. When the saved tab is not in the row at
+  launch (Cameras with camera control off, Sync hidden), Show opens on the first tab in the operator's order, and a tab
+  that leaves the row while open now shows that first tab too, not always Messages. get_now's view reports it as
+  show_tab. Edit's tab and Show's lower panel tab were already kept between launches and are unchanged. Debug builds add
+  tabsKept checks to BUGFIX.
 - Cameras: on air now follows each camera's switch macro. A camera is on air when the input its switch macro plays is
   showing; the video input linked in setup is used only for a camera with no switch macro (or one that plays no live
   source). A live source the macro plays on the video input layer counts first; one it plays on the media layer
