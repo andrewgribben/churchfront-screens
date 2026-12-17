@@ -39,7 +39,7 @@ extension BugfixSelfTest {
         let macro1 = Macro(name: "Camera 1", actions: [.playVideoInput(ref(i2))])
         let macro2 = Macro(name: "Camera 2", actions: [.playVideoInput(ref(i1))])
         store.editShow { s in
-            s.mediaTransition = Transition(kind: .dissolve, duration: 0.8)
+            s.mediaTransition = Transition(kind: .dissolve, duration: 1.6)
             s.macros += [macro1, macro2]
             if let i = s.cameras.firstIndex(where: { $0.id == id1 }) { s.cameras[i].switchMacroID = macro1.id }
             if let i = s.cameras.firstIndex(where: { $0.id == id2 }) { s.cameras[i].switchMacroID = macro2.id }
@@ -58,12 +58,55 @@ extension BugfixSelfTest {
         let ran = CameraPictureClickLayer.double(id1)
         let up = await presetWait(1) { live1() }
         check("showCameras.crossed.doubleClickRuns", ran && up && live.videoInput?.path == i2 && CameraOnAir.lastSwitched == id1)
-        // During the dissolve both pictures show, so both count as on air (moving either would show).
-        check("showCameras.crossed.duringDissolve", live1() && live2())
         // A view drawing the cards reads on air; nothing it watches changes when the dissolve ends, so it is told then.
         final class Flag: @unchecked Sendable { var on = false }
         let redraw = Flag()
         withObservationTracking { _ = CameraOnAir.Changes.shared.count } onChange: { redraw.on = true }
+        // From the dissolve's first frame only the incoming camera is on air, on the cards and to Claude.
+        func states() -> [String: String] {
+            let cams = CameraTools.report()["cameras"] as? [[String: Any]] ?? []
+            return Dictionary(uniqueKeysWithValues: cams.compactMap { o in (o["name"] as? String).map { ($0, o["on_air"] as? String ?? "") } })
+        }
+        func cards() -> [Bool] {
+            let showing = CameraOnAir.showingPaths()
+            return [id1, id2].map { id in cam(id).map { CameraOnAir.state($0, showing: showing) == .onAir } ?? false }
+        }
+        func leaving(_ id: UUID) -> Bool { cam(id).map { CameraOnAir.isLeaving($0) } ?? false }
+        check("showCameras.dissolve.onlyIncoming", live1() && !live2() && onAirNames() == ["Camera 1"] && cards() == [true, false])
+        check("showCameras.dissolve.getNow", CameraOnAir.report()?["on_air"] as? [String] == ["Camera 1"])
+        check("showCameras.dissolve.getCameras", states()["Camera 1"] == "on air" && states()["Camera 2"] == "free")
+        // Camera 2 is still partly on the screens: quietly leaving.
+        check("showCameras.dissolve.outgoingLeaving", leaving(id2) && !leaving(id1))
+
+        // The operator is never held: a preset press on the leaving camera goes at once.
+        let gotoBefore = PretendONVIFCamera.sent("GotoPreset").count
+        CameraCues.shared.run(camera: id2, preset: 4, thenSwitch: false, after: nil, source: "Show")
+        let operatorPreset = await presetWait(0.5) { PretendONVIFCamera.sent("GotoPreset").count == gotoBefore + 1 }
+        // So does an arrow move (its stop also drops anything already waiting on the camera, as a stop always does).
+        let movesBefore = PretendONVIFCamera.sent("ContinuousMove").count
+        CameraMotion.drive(id2, pan: 1, tilt: 0)
+        CameraMotion.stop(id2)
+        let operatorArrow = await presetWait(0.3) { PretendONVIFCamera.sent("ContinuousMove").count == movesBefore + 1 }
+        // A slide's camera action and Claude's move on it wait for the fade; Claude's question doesn't say on air.
+        live.perform(.cameraPreset(camera: id2, preset: 4, thenSwitch: false, after: nil), source: "macro")
+        final class Box: @unchecked Sendable { var done = false; var asked = "" }
+        let claude = Box()
+        Task { @MainActor in
+            _ = try? await CameraMoveTools.run("camera_move", ["camera": "Camera 2", "direction": "left", "seconds": 0.1],
+                                               confirm: { q in claude.asked = q; return true })
+            claude.done = true
+        }
+        try? await Task.sleep(nanoseconds: 150_000_000)
+        let stillLeaving = leaving(id2)
+        check("showCameras.leaving.operatorNotHeld", operatorPreset && operatorArrow)
+        check("showCameras.leaving.slideAndClaudeHeld", stillLeaving && PretendONVIFCamera.sent("GotoPreset").count == gotoBefore + 1
+              && PretendONVIFCamera.sent("ContinuousMove").count == movesBefore + 1 && !claude.done)
+        check("showCameras.leaving.askSaysNotOnAir", UIState.shared.mode != .operate || (!claude.asked.isEmpty && !claude.asked.contains("on air")))
+        let released = await presetWait(CameraOnAir.fadeSeconds + 2) {
+            PretendONVIFCamera.sent("GotoPreset").count == gotoBefore + 2 && claude.done
+        }
+        check("showCameras.leaving.goesAtFadeEnd", released && !leaving(id2)
+              && PretendONVIFCamera.sent("ContinuousMove").count > movesBefore + 1)
         let fadeEnd = Date().addingTimeInterval(CameraOnAir.fadeSeconds + 0.6)
         while Date() < fadeEnd { try? await Task.sleep(nanoseconds: 100_000_000) }
         check("showCameras.crossed.redrawnAfterDissolve", redraw.on)
@@ -71,10 +114,8 @@ extension BugfixSelfTest {
 
         // The same answer wherever on air is read: get_now, get_cameras, Follow a person's report.
         let now = CameraOnAir.report()?["on_air"] as? [String]
-        let cams = CameraTools.report()["cameras"] as? [[String: Any]] ?? []
-        let states = Dictionary(uniqueKeysWithValues: cams.compactMap { o in (o["name"] as? String).map { ($0, o["on_air"] as? String ?? "") } })
         check("showCameras.crossed.getNow", now == ["Camera 1"])
-        check("showCameras.crossed.getCameras", states["Camera 1"] == "on air" && states["Camera 2"] == "free")
+        check("showCameras.crossed.getCameras", states()["Camera 1"] == "on air" && states()["Camera 2"] == "free")
         check("showCameras.crossed.setupWarns", cam(id1).flatMap { CameraSetupInspector.inputWarning($0, in: store.show) } != nil
               && cam(id2).flatMap { CameraSetupInspector.inputWarning($0, in: store.show) } != nil)
 
@@ -82,6 +123,33 @@ extension BugfixSelfTest {
         _ = CameraPictureClickLayer.double(id2)
         let back = await presetWait(CameraOnAir.fadeSeconds + 2) { live2() && !live1() }
         check("showCameras.crossed.backToCamera2", back && onAirNames() == ["Camera 2"])
+        _ = await presetWait(CameraOnAir.fadeSeconds + 2) { !leaving(id1) }
+
+        // A quick back-and-forth mid-dissolve (2 to 1 to 2): only Camera 2 is on air, only Camera 1 is leaving, and
+        // nothing is left leaving once the fades are over.
+        _ = CameraPictureClickLayer.double(id1)
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        _ = CameraPictureClickLayer.double(id2)
+        let quickUp = await presetWait(1) { live2() }
+        check("showCameras.quickSwitch.onlyLast", quickUp && !live1() && onAirNames() == ["Camera 2"] && cards() == [false, true]
+              && CameraOnAir.report()?["on_air"] as? [String] == ["Camera 2"])
+        check("showCameras.quickSwitch.leaving", leaving(id1) && !leaving(id2))
+        try? await Task.sleep(nanoseconds: UInt64((CameraOnAir.fadeSeconds + 0.5) * 1_000_000_000))
+        check("showCameras.quickSwitch.clears", !leaving(id1) && !leaving(id2) && CameraOnAir.leaving.isEmpty)
+
+        // A cut: Camera 1 is on air at once, Camera 2 is neither on air nor leaving, and a slide's move on it goes now.
+        store.editShow { $0.mediaTransition = .cut }
+        _ = CameraPictureClickLayer.double(id1)
+        let cutUp = await presetWait(1) { live1() }
+        check("showCameras.cut.onlyIncoming", cutUp && !live2() && onAirNames() == ["Camera 1"] && cards() == [true, false]
+              && CameraOnAir.report()?["on_air"] as? [String] == ["Camera 1"])
+        check("showCameras.cut.notLeaving", live.mediaOverlap == 0 && !leaving(id2))
+        let cutBefore = PretendONVIFCamera.sent("GotoPreset").count
+        live.perform(.cameraPreset(camera: id2, preset: 4, thenSwitch: false, after: nil), source: "macro")
+        check("showCameras.cut.slideNotHeld", await presetWait(0.5) { PretendONVIFCamera.sent("GotoPreset").count == cutBefore + 1 })
+        _ = CameraPictureClickLayer.double(id2)
+        _ = await presetWait(1) { live2() }
+        store.editShow { $0.mediaTransition = Transition(kind: .dissolve, duration: 1.6) }
 
         // With no switch macros, the linked inputs say: Camera 1's input up means Camera 1 is on air.
         store.editShow { s in for i in s.cameras.indices where [id1, id2].contains(s.cameras[i].id) { s.cameras[i].switchMacroID = nil } }

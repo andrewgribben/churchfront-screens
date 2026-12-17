@@ -40,6 +40,10 @@ final class CameraCues {
 
     // MARK: Running
 
+    /// Whether an action from this source waits for its camera to finish fading out of the screens: slides and macros
+    /// (their actions run as "macro") and Claude ("assistant"). The operator's own presses never wait.
+    nonisolated static func waitsForFade(_ source: String) -> Bool { source == "macro" || source == "assistant" }
+
     /// Runs one camera action. Returns at once; the recall, the wait and the switch happen after.
     func run(camera id: UUID, preset slot: PresetSlot, thenSwitch: Bool, after: Double?, source: String) {
         let live = Live.shared
@@ -58,7 +62,13 @@ final class CameraCues {
         let generation = switchGeneration
         // A stop between now and the recall's turn drops it.
         let mark = CameraPresetActions.shared.stopMark(id)
+        let holds = Self.waitsForFade(source)
         Task { @MainActor in
+            // A slide, macro or Claude never moves a camera still fading out of the screens; it waits for the fade.
+            if holds {
+                await CameraOnAir.untilLeft(id)
+                guard self.latest[id] == token else { return }
+            }
             let r = await CameraPresetActions.shared.recall(id, slot: slot, mark: mark)
             let cam = Store.shared.show.camera(id)
             let name = cam?.name ?? "The camera"
