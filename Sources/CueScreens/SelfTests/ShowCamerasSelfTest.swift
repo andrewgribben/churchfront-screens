@@ -157,6 +157,38 @@ extension BugfixSelfTest {
         check("showCameras.click.interval", CameraPictureClicks(single: { _ in }, double: {}).interval() == NSEvent.doubleClickInterval)
         check("showCameras.click.unit", CameraPictureClicks.unit(CGPoint(x: 95, y: 53.5), in: CGSize(width: 380, height: 214)) == CGPoint(x: 0.25, y: 0.25)
               && CameraPictureClicks.unit(CGPoint(x: 500, y: -4), in: CGSize(width: 380, height: 214)) == CGPoint(x: 1, y: 0))
+        // A triple-click runs the switch macro once, and never acts as a single click.
+        live.playVideoInput(MediaRef(path: "camera:test:show-cameras-two", kind: .camera, loop: true, muted: true))
+        _ = await presetWait(3) { CameraOnAir.state(cam2) == .onAir }
+        let doublesBefore = doubles, singlesBefore = singles.count
+        clicks.click(at: CGPoint(x: 0.4, y: 0.5), count: 1)
+        clicks.click(at: CGPoint(x: 0.4, y: 0.5), count: 2)
+        clicks.click(at: CGPoint(x: 0.4, y: 0.5), count: 3)
+        await settled(0.5)
+        check("showCameras.tripleClick.once", doubles == doublesBefore + 1 && singles.count == singlesBefore)
+
+        // The Show profile locking the tab after the picture's handler was made: read on every click, so nothing runs.
+        ui.mode = .operate
+        live.playVideoInput(MediaRef(path: "camera:test:show-cameras-two", kind: .camera, loop: true, muted: true))
+        // Camera 1 fades out with the video input's transition first.
+        _ = await presetWait(4) { CameraOnAir.state(cam2) == .onAir && CameraOnAir.state(cam1) != .onAir }
+        live.lastMacroID = nil
+        store.editShow { $0.showProfile.set(.cameras, .locked) }
+        let lockedDouble = CameraPictureClickLayer.double(cam1.id)
+        await settled(0.3)
+        check("showCameras.doubleClick.lockedNothing", CameraPictureClickLayer.lockedNow() && !lockedDouble
+              && live.lastMacroID == nil && CameraOnAir.state(cam1) != .onAir)
+        store.editShow { $0.showProfile.set(.cameras, .open) }
+        let openDouble = CameraPictureClickLayer.double(cam1.id)
+        check("showCameras.doubleClick.unlockedRuns", !CameraPictureClickLayer.lockedNow() && openDouble && live.lastMacroID == switchMacro.id)
+        _ = await presetWait(4) { CameraOnAir.state(cam1) == .onAir && CameraOnAir.state(cam2) != .onAir }
+
+        // Practice: the card's state says so.
+        store.editShow { $0.cameraSettings.practice = true }
+        let practising = store.show.camera(cam1.id).flatMap { CameraFollowWords.state($0, onAir: false) }
+        check("showCameras.words.practice", practising?.text == "Practice" && practising?.detail.contains("Practice is on") == true)
+        store.editShow { $0.cameraSettings.practice = false }
+
         // No switch macro: nothing happens but a word in the tooltip and the activity log.
         let macroBefore = live.lastMacroID
         if let c2 = store.show.camera(cam2.id) {

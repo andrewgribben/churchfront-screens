@@ -84,6 +84,9 @@ enum CameraFollowWords {
             case .lost: return ("Lost them", "Lost sight of them: holding still until they're back.", true)
             }
         }
+        if CameraPractice.isOn {
+            return ("Practice", "Practice is on (Edit > Cameras): nothing is sent to the cameras and none can follow a person.", false)
+        }
         if let r = tracking.refused[c.id], now.timeIntervalSince(r.at) < shownFor {
             return ("Couldn't follow", "Couldn't start following: \(r.text)", true)
         }
@@ -150,10 +153,12 @@ final class CameraPictureClicks {
     }
 
     /// A click at `p` (0 to 1 from the top left of the picture as shown). `count` is the click's count from the
-    /// mouse event: 2 or more is the second click of a double-click.
+    /// mouse event: 2 is the second click of a double-click; a third click (3 and on) does nothing, so a
+    /// triple-click never runs the switch macro twice.
     func click(at p: CGPoint, count: Int) {
         generation += 1
-        if count >= 2 { double(); return }
+        if count == 2 { double(); return }
+        if count > 2 { return }
         let g = generation, wait = interval()
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(max(0, wait) * 1_000_000_000))
@@ -216,18 +221,28 @@ struct CameraPictureClickLayer: View {
 
     private func handler() -> CameraPictureClicks {
         if let clicks { return clicks }
-        let id = camera.id, isLocked = locked
-        let made = CameraPictureClicks(
-            single: { p in
-                guard !isLocked else { return }
-                CameraTracking.shared.follow(id, personAt: p, by: OperatorTap(source: "Show"))
-            },
-            double: {
-                guard !isLocked, let c = Store.shared.show.camera(id) else { return }
-                CameraGoLive.run(c)
-            })
+        let id = camera.id
+        let made = CameraPictureClicks(single: { Self.single(id, at: $0) }, double: { Self.double(id) })
         clicks = made
         return made
+    }
+
+    /// Whether the Show profile locks the Cameras tab now. Read on every click, since the click handler outlives a
+    /// change of profile.
+    static func lockedNow() -> Bool { UIState.shared.gate(.cameras) != .open }
+
+    /// A single click, once the double-click interval has passed: while following, follow the person under it.
+    @discardableResult
+    static func single(_ id: UUID, at p: CGPoint) -> Bool {
+        guard !lockedNow() else { return false }
+        return CameraTracking.shared.follow(id, personAt: p, by: OperatorTap(source: "Show"))
+    }
+
+    /// A double-click: the camera's switch macro. Returns whether it ran.
+    @discardableResult
+    static func double(_ id: UUID) -> Bool {
+        guard !lockedNow(), let c = Store.shared.show.camera(id) else { return false }
+        return CameraGoLive.run(c) == nil
     }
 }
 

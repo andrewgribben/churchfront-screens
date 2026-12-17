@@ -13,7 +13,7 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   picture follows that person instead and keeps the shot. The camera learns the new person afresh from that picture, as
   it does at first sight. A click on empty picture, or on a camera that isn't following anyone, does nothing (owner's
   decision). A click acts only once the Mac's double-click interval has passed, so the first click of a double-click
-  never picks a person. Clicks are the operator's, like the shot buttons: no slide, macro, remote or Claude can pick
+  never picks a person, and a triple-click runs the macro only once. The Show profile's lock is read at each click, so locking the Cameras tab stops both clicks at once. Clicks are the operator's, like the shot buttons: no slide, macro, remote or Claude can pick
   who a camera follows. On a camera hung upside down the click lands on the picture as shown, which is the picture
   Vision reads. Debug builds add checks to SHOWCAMERAS and TRACKING, CUESCREENS_SHOWCAMERACARDSHOTSTEST (the
   camera card drawn in every state) and CUESCREENS_CAMERACLICKDEMO (a pretend camera with two scripted people, left
@@ -260,7 +260,7 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   one found", "Stopped following") shows in the card's state, top right, in a few words, with the full sentence in
   its tooltip, and a stop clears itself after a few seconds instead of a yellow sentence under the card; the state
   says "At 1" or the preset's name, never "At Preset 1"; "Not answering" and a preset that didn't move are said
-  short, with the reason in the tooltip. The preset the camera is at and the shot it follows with are lit in the
+  short, with the reason in the tooltip; while practice is on the state says "Practice". The preset the camera is at and the shot it follows with are lit in the
   strong selection colour (owner preference: a strong colour for what is selected, red only for on air), and while
   it follows someone no preset is lit. Preset buttons and the shot toggles share one height, type size and style.
   The camera_tracking connector description says how the operator now starts, changes and stops following

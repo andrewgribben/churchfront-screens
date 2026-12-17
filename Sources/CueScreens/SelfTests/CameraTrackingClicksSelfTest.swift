@@ -63,6 +63,14 @@ extension BugfixSelfTest {
               && tracking.states[cam.id]?.phase == .following)
         check("tracking.click.logged", Live.shared.activity.suffix(5).contains { $0.contains("following the person clicked") })
 
+        // The Show profile locking the tab: a click on a person does nothing, read at the click itself.
+        Store.shared.editShow { $0.showProfile.set(.cameras, .locked) }
+        let lockedClick = CameraPictureClickLayer.single(cam.id, at: CGPoint(x: TwoPeople.right.x, y: 0.5))
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        check("tracking.click.lockedNothing", !lockedClick
+              && (tracking.states[cam.id]?.outline?.midX).map { abs($0 - TwoPeople.left.x) < 0.1 } == true)
+        Store.shared.editShow { $0.showProfile.set(.cameras, .open) }
+
         // A click on empty picture does nothing.
         check("tracking.click.emptyNothing", !tracking.follow(cam.id, personAt: CGPoint(x: 0.02, y: 0.95), by: .forTests)
               && (tracking.states[cam.id]?.outline?.midX).map { abs($0 - TwoPeople.left.x) < 0.1 } == true)
