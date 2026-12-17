@@ -49,6 +49,7 @@ enum ObjectTools {
         ("remote", "remotes (Companion, Stream Deck): state (off, waiting, connected), who is connected, the last remote commands, whether remotes may go live (allowRemoteGoLive, Settings, Control, Network: the one field set_object takes here; true asks the operator first), how to connect, and every remote command and Presentation API request the app answers"),
         ("shortcuts", "this Mac's menu keys (Settings, Shortcuts; not in the show file): each command with its key, its default (ProPresenter 7's where it has the same command) and whether it was changed. Set {value: {<command>: \"Control Shift K\"}} to give a command a key (Command or Control with a letter, number or punctuation key; a key another command or the Mac uses is refused), {value: {<command>: \"default\"}} to put one back, or {value: {reset_all: true}} for every default. Also the song sections' single keys (verse1 to verse6, chorus1 to chorus3, bridge1 to bridge3, prechorus, tag, intro, ending, outro; ProPresenter's layout by default): {value: {sections: {verse2: \"Q\", tag: \"default\"}}}, one letter or punctuation key with no modifier"),
         ("cameraSettings", "camera control (Settings, Video inputs): {enabled, practice}. practice: nothing is sent to any camera, each camera command is logged as what would have been sent (Edit > Cameras). Read only here: only the operator turns camera control or practice on or off"),
+        ("videoInputs", "each video input's own options (Settings, Video inputs), by the input's id (the broadcast tool's cameras give it): get lists the inputs on this Mac and any with an option set, as {inputs: [{id, name, connected, upsideDown}]}. upsideDown: its picture is turned half round wherever it shows (screens, Stream, Stream NDI, Multiview, the program and preview pictures, recordings); nothing on the camera changes. It is separate from a PTZ camera's upsideDown (kind camera), which turns only that camera's picture in the camera panels. Set {value: {<input id or name>: {upsideDown: true}}}; false puts it back"),
         ("recording", "this Mac's recording options (not in the show file): {value: {recordWithStream (start a recording when a stream starts, stop it when the stream ends), quality (High 1080p 20 Mbps, Standard 1080p 12 Mbps, Small 720p 5 Mbps; the stream's quality is separate), folder (read only here; the broadcast tool's recordings_folder changes it)}}"),
     ]
     nonisolated static let names = ["get_object", "set_object", "delete_object", "undo"]
@@ -278,6 +279,7 @@ enum ObjectTools {
             guard settings.contains(where: { $0.key == ref }) else { throw AssistantTools.ToolError(message: "Settings: \(settings.map(\.key).joined(separator: ", ")).") }
             if ref == "mix" { return .init(text: text(mix())) }
             if ref == "recording" { return .init(text: text(recording())) }
+            if ref == "videoInputs" { return .init(text: text(videoInputs())) }
             if ref == "shortcuts" { return .init(text: text(shortcuts())) }
             if ref == "remote" { return .init(text: text(RemoteCommands.json())) }
             return .init(text: text(redact(ref, show[ref] ?? NSNull())))
@@ -307,6 +309,53 @@ enum ObjectTools {
         let b = Broadcast.shared
         return ["recordWithStream": b.recordWithStream, "quality": b.recordQuality.rawValue, "qualityText": b.recordQuality.text,
                 "qualities": Broadcast.RecordQuality.allCases.map(\.rawValue), "folder": LibraryLocation.recordingsFolder.path]
+    }
+
+    /// Inputs the library names that may not be plugged in now: with an option set, in the media bin, on the video
+    /// input layer or a PTZ camera's video input.
+    private static func knownInputs() -> [String] {
+        let show = Store.shared.show
+        let refs = (show.media + [Live.shared.videoInput, Live.shared.media].compactMap { $0 }).filter { $0.kind == .camera }.map(CameraCaptures.id(of:))
+        let cams = show.cameras.compactMap(\.inputID).map { $0.hasPrefix("camera:") ? String($0.dropFirst(7)) : $0 }
+        var seen = Set<String>()
+        return (Array(show.videoInputs.keys).sorted() + refs + cams).filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+
+    /// The inputs on this Mac, then any the library names that aren't plugged in now.
+    private static func videoInputs() -> [String: Any] {
+        let show = Store.shared.show
+        let names = CameraFeed.displayNames()
+        let here = CameraFeed.devices().map(\.uniqueID)
+        let all = here + knownInputs().filter { !here.contains($0) }
+        return ["inputs": all.map { id -> [String: Any] in
+            ["id": id, "name": names[id] ?? id, "connected": here.contains(id), "upsideDown": show.isUpsideDown(input: id)]
+        }]
+    }
+
+    /// Changes inputs' options from {<id or name>: {upsideDown}}.
+    private static func setVideoInputs(_ patch: Any) throws -> AssistantTools.Outcome {
+        guard let m = patch as? [String: Any], !m.isEmpty else {
+            throw AssistantTools.ToolError(message: "Give {value: {<input id or name>: {upsideDown: true}}}.")
+        }
+        let names = CameraFeed.displayNames()
+        let known = CameraFeed.devices().map(\.uniqueID) + knownInputs()
+        var changes: [(String, Bool)] = []
+        for (ref, v) in m {
+            let want = ref.trimmingCharacters(in: .whitespaces)
+            guard let id = known.first(where: { $0 == want }) ?? known.first(where: { names[$0]?.caseInsensitiveCompare(want) == .orderedSame }) else {
+                throw AssistantTools.ToolError(message: "No video input \(ref). There are: " + known.map { "\(names[$0] ?? $0) (\($0))" }.joined(separator: ", ") + ".")
+            }
+            guard let o = v as? [String: Any], let on = o["upsideDown"] as? Bool, o.count == 1 else {
+                throw AssistantTools.ToolError(message: "Give each input {upsideDown: true or false}.")
+            }
+            changes.append((id, on))
+        }
+        Store.shared.editShow { s in
+            for (id, on) in changes { s.videoInputs[id, default: VideoInputOptions()].upsideDown = on }
+            s.settleVideoInputs()
+        }
+        let what = changes.map { "\(names[$0.0] ?? $0.0) \($0.1 ? "upside down" : "the right way up")" }.joined(separator: ", ")
+        return .init(text: text(videoInputs()), summary: "Video input: " + what)
     }
 
     private static func mix() -> [String: Any] {
@@ -416,6 +465,7 @@ enum ObjectTools {
                 }
                 return .init(text: text(recording()), summary: "Changed the recording options")
             }
+            if ref == "videoInputs" { return try setVideoInputs(patch) }
             if ref == "cameraSettings" {
                 throw AssistantTools.ToolError(message: "Camera control (Settings, Video inputs) and camera practice (Edit > Cameras) are turned on or off by the operator only.")
             }

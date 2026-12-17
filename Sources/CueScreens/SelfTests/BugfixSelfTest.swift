@@ -67,6 +67,7 @@ enum BugfixSelfTest {
             mediaBinInputs(check)
             await videoInputLayer(check)
             await transparentMediaOverInput(check)
+            await videoInputUpsideDown(check)
             await songSearch(check)
             await meTube(check)
             await camerasEngine(check)

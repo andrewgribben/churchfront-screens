@@ -6,6 +6,18 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- Video inputs: Upside down, per input, in Settings > Video inputs (pick an input; under Format). For a camera hung
+  upside down whose HDMI comes in through a capture box (Camera 2, issue #114): Screens turns that input's picture
+  half round wherever it shows: the audience screens, Stream, Stream NDI, Multiview and stage tiles, a camera in a
+  box on a slide or prop, the program and preview pictures, and recordings. Frame outputs turn it with a Core Image
+  transform folded into the frame they already draw, and the views on the screens with a layer transform the window
+  server applies, so nothing is copied (a 1080p frame drew in 1.15 ms turned against 1.05 ms upright in the self-test);
+  inputs without it are untouched. It is kept in show.json under `videoInputs`, by the input's device id as the format
+  and sound channel choices are, so two capture boxes of the same make (both MS2109) keep their own; the key is
+  optional and older shows load without it. The connector reads and sets it with get_object and set_object setting
+  `videoInputs` (by input id or name), and the broadcast tool's status gives each camera's `upside_down`. It is
+  separate from a PTZ camera's own Upside down (Edit > Cameras), which turns only that camera's picture in the camera
+  panels; the checkbox's tooltip says so. Self-tests: VIDEOINPUTS (also in BUGFIX).
 - Cameras: Upside down, in each camera's setup (Edit > Cameras, under Picture), for a camera hung upside down. Screens
   turns its picture the right way up wherever it shows it: Edit > Cameras' picture and camera cards, Show > Cameras,
   preset pictures (kept as the camera sent them and turned when shown, so pictures saved before it was switched on

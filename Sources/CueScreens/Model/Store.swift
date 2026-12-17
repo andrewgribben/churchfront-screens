@@ -17,7 +17,10 @@ final class Store {
         didSet { presentationIndex = Dictionary(presentations.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first }) }
     }
     @ObservationIgnored private var presentationIndex: [UUID: Int] = [:]
-    var show = ShowConfig()
+    var show = ShowConfig() {
+        // The render threads read which inputs are turned from a copy of their own.
+        didSet { if show.videoInputs != oldValue.videoInputs { VideoInputTurn.update(show.videoInputs) } }
+    }
 
     let root: URL
     private var presentationsDir: URL { root.appendingPathComponent("Presentations") }
@@ -350,6 +353,7 @@ final class Store {
         show.settleMessageStyles()
         show.settleMacroKeys()
         show.settleCameras()
+        show.settleVideoInputs()
         if show.softLoops != lastShow.softLoops { SoftLoop.shared.setEnabled(show.softLoops) }
         let before = lastShow
         let ndiSizeChanged = show.screens.contains { screen in

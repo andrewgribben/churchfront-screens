@@ -434,7 +434,7 @@ final class FrameCompositor: @unchecked Sendable {
         case .still(let img): return img
         case .over(let top, let bottom): return image(of: top, at: now).composited(over: image(of: bottom, at: now))
         case .video(let feed): return feed.frame(hostTime: now).map { videoImage($0) } ?? .empty()
-        case .camera(let id): return CameraCaptures.frame(id).map { videoImage($0) } ?? .empty()
+        case .camera(let id): return VideoInputTurn.image(id).map { videoImage($0) } ?? .empty()
         case .ndi(let f): return f.frame().map { videoImage($0) } ?? .empty()
         case .window(let f): return f.frame().map { videoImage($0, fit: true) } ?? .empty()
         case .canvas(let src, let c, let part):
@@ -443,7 +443,7 @@ final class FrameCompositor: @unchecked Sendable {
             case .feed(let f): img = f.frame(hostTime: now).map { CIImage(cvPixelBuffer: $0) }
             case .loop(let path): img = CanvasPlayers.shared.frame(path, hostTime: now).map { CIImage(cvPixelBuffer: $0) }
             case .still(let i): img = i
-            case .camera(let id): img = CameraCaptures.frame(id).map { CIImage(cvPixelBuffer: $0) }
+            case .camera(let id): img = VideoInputTurn.image(id)
             case .ndi(let f): img = f.frame().map { CIImage(cvPixelBuffer: $0) }
             case .window(let f): img = f.frame().map { CIImage(cvPixelBuffer: $0) }
             }
@@ -465,7 +465,7 @@ final class FrameCompositor: @unchecked Sendable {
                     continue
                 }
                 guard let pb = v.frame(now) else { continue }
-                let src = CIImage(cvPixelBuffer: pb)
+                let src = v.camera.map { VideoInputTurn.image(pb, id: $0) } ?? CIImage(cvPixelBuffer: pb)
                 let e = src.extent
                 guard e.width > 0, e.height > 0 else { continue }
                 if v.camera != nil {
@@ -520,7 +520,10 @@ final class FrameCompositor: @unchecked Sendable {
     /// The player's frame, aspect filled into the canvas.
     /// A frame filling the canvas, or fitted inside it (`fit`: an app's window, so nothing is cut off).
     private func videoImage(_ pb: CVPixelBuffer, fit: Bool = false) -> CIImage {
-        let src = CIImage(cvPixelBuffer: pb)
+        videoImage(CIImage(cvPixelBuffer: pb), fit: fit)
+    }
+
+    private func videoImage(_ src: CIImage, fit: Bool = false) -> CIImage {
         let r = fit ? canvasRect : mediaRect
         let e = src.extent
         guard e.width > 0, e.height > 0 else { return .empty() }

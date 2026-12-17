@@ -1707,6 +1707,7 @@ struct ShowConfig: Codable {
     var cameras: [Camera] = []                    // PTZ cameras Screens moves (Settings, Video inputs); their logins are in the Keychain
     var cameraSettings = CameraSettings()         // camera control on or off (operator only)
     var cameraPresets: [CameraPreset] = []        // names, pictures and travel times of the cameras' own preset slots
+    var videoInputs: [String: VideoInputOptions] = [:]  // each video input's own options (Upside down), by its device id
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -1760,8 +1761,10 @@ struct ShowConfig: Codable {
         cameras = c.decodeLossy([Camera].self, forKey: .cameras) ?? []
         cameraSettings = (try? c.decode(CameraSettings.self, forKey: .cameraSettings)) ?? CameraSettings()
         cameraPresets = c.decodeLossy([CameraPreset].self, forKey: .cameraPresets) ?? []
+        videoInputs = (try? c.decode([String: VideoInputOptions].self, forKey: .videoInputs)) ?? [:]
         settleMessageStyles()
         settleCameras()
+        settleVideoInputs()
     }
 
     /// Two macros never share a key (an imported or copied macro brings its own): the first in the list keeps it.

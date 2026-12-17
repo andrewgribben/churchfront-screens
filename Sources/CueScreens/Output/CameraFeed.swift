@@ -371,16 +371,24 @@ enum CanvasCameras {
 }
 
 /// A camera on a screen: a preview layer on that camera's session, filling the box. `holds` keeps the camera
-/// running while the view is up (stage tiles); the media layer and canvases hold theirs already.
+/// running while the view is up (stage tiles); the media layer and canvases hold theirs already. An input set
+/// Upside down (Settings, Video inputs) is turned half round by a transform on the layer holding the preview,
+/// which the window server applies as it draws, so nothing is copied.
 struct CameraLayerView: NSViewRepresentable {
     var deviceID: String
     var holds = false
+    /// Read where the view is made, so a change in Settings redraws the views showing that input.
+    var upsideDown: Bool
 
-    init(media: MediaRef, holds: Bool = false) { deviceID = CameraCaptures.id(of: media); self.holds = holds }
-    init(deviceID: String, holds: Bool = false) { self.deviceID = deviceID; self.holds = holds }
+    init(media: MediaRef, holds: Bool = false) { self.init(deviceID: CameraCaptures.id(of: media), holds: holds) }
+    init(deviceID: String, holds: Bool = false) {
+        self.deviceID = deviceID; self.holds = holds
+        upsideDown = Store.shared.show.isUpsideDown(input: deviceID)
+    }
 
     final class Coordinator {
         var layer: AVCaptureVideoPreviewLayer?
+        var turn: CALayer?
         var held: String?
         deinit { if let h = held { CameraCaptures.existing(h)?.release() } }
     }
@@ -390,12 +398,15 @@ struct CameraLayerView: NSViewRepresentable {
         let v = NSView()
         v.wantsLayer = true
         v.layer?.backgroundColor = NSColor.black.cgColor
+        let turn = Self.turnLayer(in: v)
         let layer = AVCaptureVideoPreviewLayer(session: CameraCaptures.capture(deviceID).session)
         layer.videoGravity = .resizeAspectFill
-        layer.frame = v.bounds
+        layer.frame = turn.bounds
         layer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
-        v.layer?.addSublayer(layer)
+        turn.addSublayer(layer)
+        Self.setTurn(turn, upsideDown)
         context.coordinator.layer = layer
+        context.coordinator.turn = turn
         hold(context.coordinator)
         return v
     }
@@ -405,7 +416,26 @@ struct CameraLayerView: NSViewRepresentable {
         if c.layer?.session !== CameraCaptures.capture(deviceID).session {
             c.layer?.session = CameraCaptures.capture(deviceID).session
         }
+        if let t = c.turn { Self.setTurn(t, upsideDown) }
         hold(c)
+    }
+
+    /// A layer filling the view whose sublayers can be turned about its middle. A view's own layer turns about
+    /// its corner, so the turn is put on this one instead.
+    static func turnLayer(in v: NSView) -> CALayer {
+        let turn = CALayer()
+        turn.frame = v.bounds
+        turn.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+        v.layer?.addSublayer(turn)
+        return turn
+    }
+
+    static func setTurn(_ turn: CALayer, _ upsideDown: Bool) {
+        let t = upsideDown ? CATransform3DMakeRotation(.pi, 0, 0, 1) : CATransform3DIdentity
+        guard !CATransform3DEqualToTransform(turn.sublayerTransform, t) else { return }
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        turn.sublayerTransform = t
+        CATransaction.commit()
     }
 
     private func hold(_ c: Coordinator) {

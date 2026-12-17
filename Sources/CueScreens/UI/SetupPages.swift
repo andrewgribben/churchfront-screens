@@ -136,6 +136,7 @@ struct VideoInPage: View {
                     FieldRow("Used by") { Text(usedBy(s.ref)) }
                     if s.ref.kind == .camera {
                         FieldRow("Format") { CameraFormatPicker(deviceID: CameraCaptures.id(of: s.ref)) }
+                        FieldRow("Picture") { upsideDownToggle(CameraCaptures.id(of: s.ref)) }
                     }
                 }
                 VStack(alignment: .leading, spacing: 8) {
@@ -156,6 +157,16 @@ struct VideoInPage: View {
             }
         }
         .onAppear { refresh() }
+    }
+
+    /// Turns this input's picture half round on air. Kept with the input (by its device id) in the library.
+    private func upsideDownToggle(_ id: String) -> some View {
+        Toggle("Upside down", isOn: Binding(get: { store.show.isUpsideDown(input: id) }, set: { on in
+            store.editShow { $0.videoInputs[id, default: VideoInputOptions()].upsideDown = on; $0.settleVideoInputs() }
+        }))
+        .toggleStyle(.checkbox).font(Signal.sans(12.5))
+        .help("Turns this input's picture on the screens, stream and recordings. A PTZ camera's own Upside down, in Edit > Cameras, turns only its picture in the camera panels.")
+        .accessibilityIdentifier("videoInputUpsideDown")
     }
 
     private func refresh() {

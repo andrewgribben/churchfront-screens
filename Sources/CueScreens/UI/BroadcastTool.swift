@@ -24,7 +24,7 @@ enum BroadcastTools {
             Sound: audio picks the input; audio_channels picks which of its channels both the recording and the stream \
             take (status lists each input's channel count): a stereo pair as "13-14" (left 13, right 14) or "1,4", or \
             mono as "mono 3" or "mono 3,4" (mixed into the middle). Saved with that input. Cameras: status lists each \
-            camera's id, name and the size and rate it runs at; camera with camera_format sets one camera's format, \
+            camera's id, name, the size and rate it runs at and upside_down (set with set_object setting videoInputs); camera with camera_format sets one camera's format, \
             as "1920x1080@60", "1280x720@30" or "best" (the best it has up to 1080p60, the default). \
             Recording settings (kept on this Mac): record_with_stream starts a recording whenever a stream starts and \
             stops it when the stream ends (a recording already running is left alone); record_quality is the file's \
@@ -165,7 +165,8 @@ enum BroadcastTools {
         let names = CameraFeed.displayNames()
         d["cameras"] = CameraFeed.devices().map { c -> [String: Any] in
             var e: [String: Any] = ["id": c.uniqueID, "name": names[c.uniqueID] ?? c.localizedName,
-                                    "format": CameraFormats.choice(for: c.uniqueID)?.text ?? "best"]
+                                    "format": CameraFormats.choice(for: c.uniqueID)?.text ?? "best",
+                                    "upside_down": Store.shared.show.isUpsideDown(input: c.uniqueID)]
             if let cap = CameraCaptures.existing(c.uniqueID), cap.holders > 0, let f = cap.format { e["running_at"] = f }
             return e
         }

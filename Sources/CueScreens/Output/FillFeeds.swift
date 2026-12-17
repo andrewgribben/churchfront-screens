@@ -68,7 +68,8 @@ final class FillFeeds {
     /// The newest frame as a picture, for outputs drawn by `ImageRenderer`.
     func image(_ m: MediaRef) -> CGImage? {
         guard let pb = held[m.path]?.frame() else { return nil }
-        return Self.ci.createCGImage(CIImage(cvPixelBuffer: pb), from: CGRect(x: 0, y: 0, width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb)))
+        let img = m.kind == .camera ? VideoInputTurn.image(pb, id: CameraCaptures.id(of: m)) : CIImage(cvPixelBuffer: pb)
+        return Self.ci.createCGImage(img, from: CGRect(x: 0, y: 0, width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb)))
     }
     private static let ci = CIContext(options: [.cacheIntermediates: false])
 
@@ -90,14 +91,27 @@ struct FeedFillView: NSViewRepresentable {
     final class FrameView: NSView {
         var media: MediaRef?
         private var timer: Timer?
+        /// Holds the picture; a camera input set Upside down is turned by its parent's sublayer transform.
+        let picture = CALayer()
+        private var turn: CALayer?
         override init(frame: NSRect) {
             super.init(frame: frame)
             wantsLayer = true
             layer?.backgroundColor = NSColor.black.cgColor
+            let turn = CameraLayerView.turnLayer(in: self)
+            picture.frame = turn.bounds
+            picture.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+            turn.addSublayer(picture)
+            self.turn = turn
             timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self, let m = self.media, let pb = FillFeeds.shared.frame(m) else { return }
-                    self.layer?.contents = CVPixelBufferGetIOSurface(pb)?.takeUnretainedValue()
+                    CATransaction.begin(); CATransaction.setDisableActions(true)
+                    self.picture.contents = CVPixelBufferGetIOSurface(pb)?.takeUnretainedValue()
+                    CATransaction.commit()
+                    if let t = self.turn {
+                        CameraLayerView.setTurn(t, m.kind == .camera && VideoInputTurn.isUpsideDown(CameraCaptures.id(of: m)))
+                    }
                 }
             }
         }
@@ -110,7 +124,7 @@ struct FeedFillView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> FrameView {
         let v = FrameView(frame: .zero)
-        v.layer?.contentsGravity = media.kind == .window ? .resizeAspect : .resizeAspectFill
+        v.picture.contentsGravity = media.kind == .window ? .resizeAspect : .resizeAspectFill
         v.media = media
         FillFeeds.shared.retain(media)
         context.coordinator.held = media
@@ -123,7 +137,7 @@ struct FeedFillView: NSViewRepresentable {
         FillFeeds.shared.retain(media)
         context.coordinator.held = media
         v.media = media
-        v.layer?.contentsGravity = media.kind == .window ? .resizeAspect : .resizeAspectFill
+        v.picture.contentsGravity = media.kind == .window ? .resizeAspect : .resizeAspectFill
     }
 
     static func dismantleNSView(_ v: FrameView, coordinator: Coordinator) {
