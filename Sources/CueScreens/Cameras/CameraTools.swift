@@ -37,6 +37,11 @@ enum CameraTools {
                                     "on_air": CameraOnAir.state(c, showing: showing).rawValue]
             if let i = c.inputID { o["input"] = ["path": i, "name": inputName(i)] }
             if let m = show.macros.first(where: { $0.id == c.switchMacroID }) { o["switch_macro"] = m.name }
+            // On air goes by the input the switch macro plays; say so when the linked input names another one.
+            if let played = CameraOnAir.macroDisagrees(c, in: show) {
+                o["switch_macro_input"] = ["path": played, "name": inputName(played)]
+                o["input_note"] = "The switch macro plays a different input from the one linked here. On air follows the macro's input. The operator can relink it in Settings, Video inputs."
+            }
             o["picture_stream"] = c.pictureStream ?? c.defaultPictureStream
             CameraPresetTools.add(to: &o, c)
             o["follow_a_person"] = CameraTrackingTool.report(c).filter { $0.key != "camera" }

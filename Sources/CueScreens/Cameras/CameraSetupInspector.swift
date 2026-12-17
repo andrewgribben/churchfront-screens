@@ -77,7 +77,8 @@ struct CameraSetupInspector: View {
                     }
                 }
             }
-            field("Video input", help: "The input this camera comes into the Mac on. It tells Screens when the camera is on air.") {
+            field("Video input", help: "The input this camera comes into the Mac on. With no switch macro, it tells Screens when the camera is on air.",
+                  warning: Self.inputWarning(c, in: store.show)) {
                 Picker("", selection: Binding(get: { c.inputID ?? "" }, set: { v in edit { $0.inputID = v.isEmpty ? nil : v } })) {
                     Text("None picked").tag("")
                     ForEach(inputChoices(c), id: \.path) { i in Text(i.name).tag(i.path) }
@@ -148,13 +149,32 @@ struct CameraSetupInspector: View {
     /// Put on air by's first choice: no macro, just the camera's video input.
     static let inputOnly = "Video input only"
 
-    /// A label over its control, for the narrow column. What the field is for is its tooltip.
-    private func field<V: View>(_ label: String, help: String? = nil, @ViewBuilder _ content: () -> V) -> some View {
+    /// A label over its control, for the narrow column. What the field is for is its tooltip. A warning puts a small
+    /// triangle after the label, its words in the triangle's own tooltip.
+    private func field<V: View>(_ label: String, help: String? = nil, warning: String? = nil, @ViewBuilder _ content: () -> V) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(label).font(Signal.sans(12, .medium)).foregroundStyle(Signal.inkMuted)
+            HStack(spacing: 5) {
+                Text(label).font(Signal.sans(12, .medium)).foregroundStyle(Signal.inkMuted)
+                if let warning {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(Signal.warning)
+                        .help(warning)
+                        .accessibilityLabel("Warning")
+                        .accessibilityValue(warning)
+                }
+            }
             content()
         }
         .help(help ?? "")
+    }
+
+    /// When the camera's switch macro plays another input than the one linked here: what Screens does about it. On
+    /// air follows the macro's input, so nothing has to change; relinking just makes setup say the same thing.
+    static func inputWarning(_ c: Camera, in show: ShowConfig) -> String? {
+        guard let played = CameraOnAir.macroDisagrees(c, in: show) else { return nil }
+        let macro = show.macros.first { $0.id == c.switchMacroID }.map { "The switch macro \u{201C}\($0.name)\u{201D}" } ?? "The switch macro"
+        return "\(macro) plays \(CameraTools.inputName(played)), not this input. Screens uses the macro's input to tell when \(c.name) is on air."
     }
 
     private func edit(_ body: @escaping (inout Camera) -> Void) {

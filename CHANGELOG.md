@@ -280,6 +280,21 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   (Go) and can be picked with VoiceOver and Full Keyboard Access.
 
 ### Fixed
+- Cameras: on air now follows each camera's switch macro. A camera is on air when the input its switch macro plays is
+  showing; the video input linked in setup is used only for a camera with no switch macro (or one that plays no live
+  source). A live source the macro plays on the video input layer counts first; one it plays on the media layer
+  counts only when there is none, so an NDI or window backdrop is never taken for the camera. Double-clicking Camera 1
+  in Show > Cameras marked both cameras live: the two MS2109 dongles show up as "USB
+  Video" and "USB Video 2", the links were crossed against what the (correct) macros play, and the sidebar never
+  redrew when the dissolve ended, so the camera fading out kept its On air mark. On air now draws again as soon as a
+  fade ends, so once a transition is over exactly one camera is live. When two cameras' macros play the same source,
+  the one switched to last is on air. The same rule drives the cards, get_now, get_cameras, Follow a person and
+  Claude asking before moving a camera. Where a camera's linked input differs from what its switch macro plays, Edit >
+  Cameras shows a small warning triangle by Video input (the words in its tooltip), and get_cameras adds
+  `switch_macro_input` and `input_note`. Debug builds add the owner's crossed setup to SHOWCAMERAS (and BUGFIX),
+  on-air rules to CAMERAS, and CUESCREENS_CROSSEDCAMERASHOTSTEST (the tab before, during and after a double-click)
+  (issue #118). TRACKING's angle-of-view checks now feed the tracker pictures at fixed steps on a test clock, so
+  they no longer depend on how many pictures a busy Mac decodes.
 - A video input another app is holding no longer quits Screens: the capture session is left stopped and the activity
   log says the input couldn't be opened (AVFoundation throws when a session starts with no camera in it; found when
   the Camera 2 only macro ran in a test copy while the installed app held the USB input).
