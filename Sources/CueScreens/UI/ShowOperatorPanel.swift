@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 
 /// Show mode's operator tabs in the right column: Messages (with the stage message in its Stage card), Timers,
-/// Props, Macros and Sync, one at a time, under the output previews, in the operator's order (drag a tab to move
+/// Props, Macros, Cameras (while camera control is on) and Sync, one at a time, under the output previews, in the operator's order (drag a tab to move
 /// it). A nursery call, a countdown, a note to the band or a logo goes up from here; each is made and changed in its
 /// own Edit tab. The church's Show profile locks a tab (greyed, with a lock and one line saying why); it never hides
 /// one but Sync, which Show mode hides unless the church opens it. Next, Clear all and the F-keys work whatever is
@@ -18,10 +18,14 @@ struct ShowOperatorPanel: View {
             ShowTabBar(selection: $ui.showTab)
                 .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 8)
             GateChips(gates: UIState.ShowTab.allCases.map(\.gate) + [.stage])
-            let tab = ui.showTab
+            // A tab that has left the row (Cameras, once camera control is off; Sync, once hidden) shows Messages.
+            let tab = ui.showTab.available ? ui.showTab : .messages
             let locked = ui.gate(tab.gate) != .open
             Group {
-                if tab == .macros {
+                if tab == .cameras {
+                    // The cameras scroll themselves, with Stop all camera movement held at the bottom.
+                    ShowCamerasTab(locked: locked)
+                } else if tab == .macros {
                     // The macros panel scrolls itself, with its search above the list.
                     VStack(spacing: 0) {
                         if locked { LockedNote(tab: tab).padding(.horizontal, 12).padding(.bottom, 4) }
@@ -45,7 +49,7 @@ struct ShowOperatorPanel: View {
                                 case .timers: ShowTimersTab(locked: locked)
                                 case .props: ShowPropsTab(locked: locked)
                                 case .sync: SyncTool().disabled(locked)
-                                case .macros: EmptyView()
+                                case .macros, .cameras: EmptyView()
                                 }
                             }
                         }
@@ -68,6 +72,8 @@ struct ShowOperatorPanel: View {
         case .timers: return live.timers.values.contains { $0.running }
         case .props: return !live.props.isEmpty
         case .macros, .sync: return false
+        // A camera on air is the video input's, not this tab's: a dot here would be red all service.
+        case .cameras: return false
         }
     }
 
@@ -125,6 +131,7 @@ struct LockedNote: View {
         case .stage: "A stage message stays up until Edit mode clears it."
         case .overlays: "Props on air stay up, and F4 still clears them."
         case .macros: "Their keys still run them."
+        case .cameras: "Stop all camera movement and Command-period still work, and slides still move the cameras."
         case .sync: "Slides keep following what Sync is set to follow."
         default: "What is on air stays up."
         }

@@ -503,14 +503,24 @@ final class UIState {
         didSet { TabOrder.save(showTabOrder, key: TabOrder.showKey) }
     }
     /// Show mode's operator panel: one tab at a time. Messages first: a nursery call is the commonest interruption.
-    /// Messages holds the stage message too (its Stage card), so Stage is no longer a tab of its own.
+    /// Messages holds the stage message too (its Stage card), so Stage is no longer a tab of its own. Cameras is
+    /// there only while camera control is on.
     enum ShowTab: String, CaseIterable, Identifiable {
-        case messages = "Messages", timers = "Timers", props = "Props", macros = "Macros", sync = "Sync"
+        case messages = "Messages", timers = "Timers", props = "Props", macros = "Macros", cameras = "Cameras", sync = "Sync"
         var id: String { rawValue }
-        /// The tabs on show, in the operator's order: all four always (a Show profile locks them, never hides
-        /// them), and Sync unless the Show profile hides it, as it does by default in Show mode.
+        /// The tabs on show, in the operator's order: the first four always (a Show profile locks them, never hides
+        /// them), Cameras while camera control is on, and Sync unless the Show profile hides it, as it does by
+        /// default in Show mode.
         @MainActor static var visible: [ShowTab] {
-            UIState.shared.showTabOrder.filter { $0 != .sync || UIState.shared.shows(.sync) }
+            UIState.shared.showTabOrder.filter(\.available)
+        }
+        /// Whether the tab is in the row now.
+        @MainActor var available: Bool {
+            switch self {
+            case .sync: UIState.shared.shows(.sync)
+            case .cameras: Store.shared.show.cameraSettings.enabled
+            default: true
+            }
         }
         var gate: ShowGate {
             switch self {
@@ -518,6 +528,7 @@ final class UIState {
             case .timers: .timers
             case .props: .overlays
             case .macros: .macros
+            case .cameras: .cameras
             case .sync: .sync
             }
         }
@@ -528,6 +539,7 @@ final class UIState {
             if w == "message" || w == "stage" || w == "stage message" || w == "stage messages" { return .messages }
             if w == "timer" { return .timers }
             if w == "macro" { return .macros }
+            if w == "camera" || w == "ptz" || w == "ptz cameras" { return .cameras }
             return allCases.first { $0.rawValue.lowercased() == w }
         }
     }

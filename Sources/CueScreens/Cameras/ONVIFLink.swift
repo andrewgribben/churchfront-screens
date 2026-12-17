@@ -91,6 +91,13 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
     /// The move and focus requests on their way, so a teardown's stops go out after them.
     private var moveTask: Task<Void, Never>?
     private var focusTask: Task<Void, Never>?
+    /// A preset recall or Home has set the camera moving by itself since the last stop: the next stop asked for is
+    /// sent even though the last move this link sent was a stop.
+    private var presetMoving = false
+    /// Recalls and Homes sent and not yet answered. A stop asked for meanwhile may reach the camera before the
+    /// recall does, so it is sent again once they are all answered.
+    private var presetsInFlight = 0
+    private var stoppedDuringPreset = false
 
     /// `login` is asked each time the link connects, so a login saved later is used on the next try.
     init(host: String, port: UInt16 = 8080, slotOffset: Int = 0, queue: DispatchQueue = .main, login: @escaping () -> ONVIFCredential?) {
@@ -302,8 +309,33 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
     func recall(_ slot: PresetSlot, _ done: ((CameraProblem?) -> Void)?) {
         guard slot >= 0 else { done?(CameraProblem("There is no preset \(slot).")); return }
         let t = token(slot)
-        run({ c, p in try await c.gotoPreset(profile: p.token, token: t) }) { err in
+        presetRun({ c, p in try await c.gotoPreset(profile: p.token, token: t) }) { err in
             done?(err.map { CameraProblem("\($0)") })
+        }
+    }
+
+    /// Sends a recall or Home. A move or stop still on its way lands first, and the second stop a let-go would send
+    /// a moment later is dropped, so neither cuts the new move short. A stop asked for while it is on its way is
+    /// sent again once the camera has answered it, so the stop always comes last.
+    private func presetRun(_ work: @escaping (ONVIFClient, ONVIFProfile) async throws -> Void, done: ((Error?) -> Void)? = nil) {
+        let before = moveTask
+        stopEchoed = true
+        presetMoving = true
+        stoppedDuringPreset = false
+        presetsInFlight += 1
+        run({ c, p in
+            await before?.value
+            try await work(c, p)
+        }) { [weak self] err in
+            if let self {
+                self.presetsInFlight = max(0, self.presetsInFlight - 1)
+                if self.presetsInFlight == 0, self.stoppedDuringPreset {
+                    self.stoppedDuringPreset = false
+                    self.presetMoving = true   // the stop already sent may have come before the recall: send it again
+                    self.stopMoving()
+                }
+            }
+            done?(err)
         }
     }
 
@@ -392,6 +424,8 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
     }
 
     func stopMoving() {
+        if presetMoving { presetMoving = false; sent = nil }
+        if presetsInFlight > 0 { stoppedDuringPreset = true }
         want = Motion()
         pump()
         focusWant = 0
@@ -439,7 +473,7 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
         }
     }
 
-    func home() { run { c, p in try await c.gotoHome(profile: p.token) } }
+    func home() { presetRun { c, p in try await c.gotoHome(profile: p.token) } }
 
     // MARK: Focus
 

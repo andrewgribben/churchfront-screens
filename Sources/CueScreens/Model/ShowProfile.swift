@@ -33,7 +33,7 @@ enum ShowGate: String, Codable, CaseIterable, Identifiable {
     // Center
     case monitors, fireSlides, editSlides, bottomDock, transitions
     // Inspector
-    case outputPreviews, timers, messages, overlays, macros, stage, sync, record
+    case outputPreviews, timers, messages, overlays, macros, cameras, stage, sync, record
 
     var id: String { rawValue }
 
@@ -59,6 +59,7 @@ enum ShowGate: String, Codable, CaseIterable, Identifiable {
         case .messages: "Messages"
         case .overlays: "Props"
         case .macros: "Macros"
+        case .cameras: "Cameras"
         case .stage: "Stage"
         case .sync: "Sync"
         case .record: "Record"
@@ -76,6 +77,7 @@ enum ShowGate: String, Codable, CaseIterable, Identifiable {
         case .layerClears: "clearing one layer at a time (Clear all always works)"
         case .transitions: "changing the words and media transitions"
         case .record: "going live, recording and the stream's settings (the Stream panel still opens, to watch)"
+        case .cameras: "the cameras' preset buttons (Stop all camera movement always works)"
         default: title.lowercased()
         }
     }
@@ -87,7 +89,7 @@ enum ShowGate: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .serviceTab, .libraryTab, .ask, .screensButton, .monitors, .bottomDock, .outputPreviews: [.open, .hidden]
         case .editPlaylist, .editLibrary, .fireSlides, .editSlides: [.open, .locked]
-        case .messages, .timers, .stage, .overlays, .macros: [.open, .locked]
+        case .messages, .timers, .stage, .overlays, .macros, .cameras: [.open, .locked]
         default: [.open, .locked, .hidden]
         }
     }

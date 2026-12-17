@@ -61,8 +61,9 @@ enum CameraMoveTools {
                 CameraMotion.stop(c.id)
                 return Outcome(text: "Stopped \(c.name).", summary: "Stopped \(c.name)")
             }
-            CameraLinks.shared.stopAll()
-            return Outcome(text: "Stopped every camera.", summary: "Stopped every camera")
+            // As Show's Stop all camera movement: a preset on its way and a switch waiting for it are dropped too.
+            CameraCues.shared.stop(nil, source: "Claude")
+            return Outcome(text: "Stopped every camera, and dropped any switch waiting for one.", summary: "Stopped every camera")
         }
         let c = try camera(input["camera"] as? String)
         if name == "camera_snapshot" {
@@ -135,7 +136,7 @@ enum CameraMoveTools {
                 if d != (0, 0) { CameraMotion.drive(id, pan: d.pan, tilt: d.tilt, speed: speed) }
                 if z != 0 { CameraMotion.zoom(id, z, speed: speed) }
                 try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-                CameraMotion.stop(id)
+                CameraMotion.letGo(id)
             }
         case "camera_focus":
             switch (input["mode"] as? String)?.lowercased() {

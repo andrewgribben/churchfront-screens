@@ -248,8 +248,9 @@ enum CommandParser {
                     case .operate:
                         ui.mode = .operate
                         if page == "clock" || page == "schedule" { ui.clockPanel = true }
-                        // show messages|timers|stage|props|macros: that tab of the operator panel.
-                        if let t = UIState.ShowTab.named(page), ui.shows(t.gate) { ui.showTab = t }
+                        // show messages|timers|stage|props|macros|cameras: that tab of the operator panel (Cameras
+                        // only while camera control is on).
+                        if let t = UIState.ShowTab.named(page), ui.shows(t.gate), t.available { ui.showTab = t }
                         // show tabs <names, in order> | show reset tabs: the operator tabs' order.
                         if ["reset tabs", "tabs reset", "reset tab order"].contains(page) { ui.showTabOrder = UIState.ShowTab.allCases }
                         if page.hasPrefix("tabs "), let o = TabOrder.parse(String(page.dropFirst(5)), named: UIState.ShowTab.named) { ui.showTabOrder = o }

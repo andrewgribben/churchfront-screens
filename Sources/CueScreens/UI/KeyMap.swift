@@ -184,6 +184,7 @@ enum KeyMap {
         (Combo(key: "f", modifiers: .command), "Find in Library"), (Combo(key: "s", modifiers: .command), "Save"),
         (Combo(key: "f", modifiers: [.command, .control]), "Enter Full Screen"),
         (Combo(key: "t", modifiers: [.command, .option]), "Adjust Timing"),
+        (Combo(key: ".", modifiers: .command), "Stop All Camera Movement"),
         (Combo(key: "3", modifiers: [.command, .control]), "Stream"), (Combo(key: "4", modifiers: [.command, .control]), "Setup in Settings"),
     ]
 
@@ -313,7 +314,7 @@ enum KeyMap {
     @MainActor static func openTool(_ tab: UIState.ShowTab) {
         let ui = UIState.shared
         if ui.showMode {
-            guard ui.shows(tab.gate) else { NSSound.beep(); return }
+            guard ui.shows(tab.gate), tab.available else { NSSound.beep(); return }
             ui.showTab = tab
         } else {
             if ui.mode != .program { ui.mode = .program }
@@ -323,6 +324,7 @@ enum KeyMap {
             case .messages: ui.messageFilter = .all; ui.editMessage(nil)
             case .props: ui.editProp(nil)
             case .macros: ui.editMacro(nil)
+            case .cameras: CamerasTabState.open(nil)
             case .sync: ui.openSetup(.sync)
             }
         }

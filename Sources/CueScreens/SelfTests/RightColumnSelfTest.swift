@@ -20,7 +20,7 @@ extension BugfixSelfTest {
         func settled() async { try? await Task.sleep(nanoseconds: 300_000_000) }
 
         // The tabs: Show's order, Sync last; Stage is in Messages now. Show mode hides Sync by default.
-        check("column.tabs.order", UIState.ShowTab.allCases.map(\.rawValue) == ["Messages", "Timers", "Props", "Macros", "Sync"])
+        check("column.tabs.order", UIState.ShowTab.allCases.map(\.rawValue) == ["Messages", "Timers", "Props", "Macros", "Cameras", "Sync"])
         ui.mode = .operate
         let syncState = Store.shared.show.showProfile.state(.sync)
         check("column.tabs.showSyncGated", UIState.ShowTab.visible.contains(.sync) == (syncState != .hidden))

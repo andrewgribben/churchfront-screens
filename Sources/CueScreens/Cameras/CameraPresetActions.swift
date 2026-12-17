@@ -26,6 +26,36 @@ final class CameraPresetActions {
         var at = Date()
     }
 
+    /// The preset each camera was last sent to by Screens, and when: Show's Cameras tab says "Going to Piano" for the
+    /// travel time, then "At Piano". Forgotten when Screens moves the camera any other way (the joystick can't be
+    /// seen, so after a joystick move the words may be out of date until the next recall).
+    private(set) var sentTo: [UUID: Sent] = [:]
+
+    struct Sent: Equatable {
+        var slot: PresetSlot
+        var at = Date()
+    }
+
+    /// The camera was moved by hand or sent home from Screens: it is no longer where its last preset put it.
+    func forgetSent(_ id: UUID?) {
+        if let id { sentTo[id] = nil } else { sentTo = [:] }
+    }
+
+    /// Bumped by every stop asked for (one camera's, or every camera's): a recall from before it that is still
+    /// waiting its turn is dropped, and one already sent doesn't count as arrived.
+    @ObservationIgnored private var stops: [UUID: Int] = [:]
+    @ObservationIgnored private var allStops = 0
+
+    /// Where this camera's stops stand now: a recall carries it, and is dropped if a stop comes after.
+    func stopMark(_ id: UUID) -> Int { allStops + (stops[id] ?? 0) }
+
+    /// A person, a slide or Claude stopped this camera (nil: every camera). Recalls asked for before now are dropped
+    /// or, once sent, forgotten, so the camera doesn't move afterwards and the tab never says it got there.
+    func stopped(_ id: UUID?) {
+        if let id { stops[id, default: 0] += 1 } else { allStops += 1 }
+        forgetSent(id)
+    }
+
     /// How a still for a preset's picture is taken (tests give their own). A picture that can't be taken never stops
     /// a save: the preset is kept without one.
     @ObservationIgnored var takeStill: (Camera) async -> Result<Data, CameraProblem> = { await CameraStill.takeJPEG($0, width: 320) }
@@ -109,21 +139,30 @@ final class CameraPresetActions {
 
     /// Sends the camera to preset `slot`. Done once the camera has taken the request, not when it gets there (these
     /// cameras can't say).
+    /// `mark`: the camera's `stopMark` when the recall was asked for (now, when not given). A stop since then drops
+    /// it.
     @discardableResult
-    func recall(_ id: UUID, slot: PresetSlot) async -> Outcome {
-        await oneAtATime(id) { await self.recallNow(id, slot: slot) }
+    func recall(_ id: UUID, slot: PresetSlot, mark: Int? = nil) async -> Outcome {
+        let mark = mark ?? stopMark(id)
+        return await oneAtATime(id) { await self.recallNow(id, slot: slot, mark: mark) }
     }
 
-    private func recallNow(_ id: UUID, slot: PresetSlot) async -> Outcome {
+    private func recallNow(_ id: UUID, slot: PresetSlot, mark: Int) async -> Outcome {
         let c: Camera, link: PTZLink
         switch ready(id) { case .failure(let p): return finish(id, .failure(p)); case .success(let v): (c, link) = v }
         let row = rows(id).first { $0.slot == slot }
+        // Stopped while it waited its turn: never sent.
+        guard stopMark(id) == mark else { return finish(id, .success("\(c.name) was stopped, so it didn't go to \(Self.label(row, slot))."))  }
         guard row?.onCamera == true else { return finish(id, .failure(CameraProblem("\(c.name) has no preset \(slot), so it wasn't moved."))) }
         busy[id] = "Going to \(row?.name ?? "preset \(slot)")…"
         let problem = await withCheckedContinuation { (k: CheckedContinuation<CameraProblem?, Never>) in
             link.recall(slot) { k.resume(returning: $0) }
         }
         if let problem { return finish(id, .failure(problem)) }
+        // Stopped while the camera was taking it: the link sends the stop again after the recall, so the camera
+        // stops short, and it is not said to be there.
+        guard stopMark(id) == mark else { return finish(id, .success("\(c.name) was stopped on its way to \(Self.label(row, slot)).")) }
+        sentTo[id] = Sent(slot: slot)
         return finish(id, .success("\(c.name) is going to \(Self.label(row, slot))."))
     }
 
@@ -243,7 +282,7 @@ final class CameraPresetActions {
 
     /// For tests: forgets what happened and puts the picture taker back.
     func resetForTests() {
-        busy = [:]; note = [:]; tails = [:]
+        busy = [:]; note = [:]; tails = [:]; sentTo = [:]; stops = [:]
         takeStill = { await CameraStill.takeJPEG($0, width: 320) }
     }
 }

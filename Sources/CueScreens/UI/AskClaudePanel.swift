@@ -134,7 +134,14 @@ struct AskClaudePanel: View {
                     Text("This request is one undo step.").font(Signal.sans(11)).foregroundStyle(Self.meta)
                     Spacer()
                     Text("Command Period").font(Signal.sans(11)).foregroundStyle(Self.meta)
-                    PillButton(title: "Stop") { ask.stop() }.keyboardShortcut(".", modifiers: .command)
+                    // This panel has Command-period while Claude works, before the Cameras menu could. The key stops
+                    // Claude and, with camera control on, every camera too (Claude may be moving one); a click on
+                    // Stop stops Claude only.
+                    PillButton(title: "Stop") { ask.stop() }
+                        .help(Store.shared.show.cameraSettings.enabled ? "Stop Claude. Command-period also stops every camera." : "Stop Claude")
+                    Button("") { CameraStopAll.withClaude() }
+                        .keyboardShortcut(".", modifiers: .command)
+                        .frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
                 }
             }
         }

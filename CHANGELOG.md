@@ -6,6 +6,23 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- Cameras: a Cameras tab in Show's right column, beside Messages, Timers, Props and Macros, there only while camera
+  control is on (mockup 04). Each camera has its small live picture, its state in plain words ("Going to Piano", "At
+  Piano · on air in 2 s", "Not answering: check its address…") and its presets as buttons, the one Screens last sent
+  it to marked. A camera that is on air carries the red On air tag and a red ring round its picture, and its presets
+  still work (the church's decision). Stop all camera movement sits at the foot of the tab and is also Command-period
+  and Cameras > Stop All Camera Movement: every camera stops, a preset on its way stops short, a switch waiting for a
+  camera is dropped, and Follow a person (when it comes) ends too; it works whatever the Show profile locks. The tab
+  drags like the others, opens with `show cameras` (also `show ptz`), and the Show profile can lock it (never hide it);
+  moving by hand, saving presets and camera setup stay in Edit, Cameras. A new Cameras menu holds the tab and Stop
+  all; with camera control off it offers only to turn it on, and Command-period stays free. Command-period still
+  cancels typing in a text box (and stops the cameras too); while Ask Claude is working it stops Claude and every
+  camera, and a click on Ask Claude's Stop stops only Claude. Claude's camera_stop with no camera now also drops a
+  waiting switch. Fixed: a stop sent after a preset recall or Home now reaches the camera (the link had thought it was
+  still); a stop drops recalls still waiting their turn, and is sent again after a recall the camera was still taking,
+  so nothing moves after it and the tab never says the camera got there; a recall right after letting go of a move by
+  hand is no longer cut short by the let-go's second stop. Debug builds add the SHOWCAMERAS suite (also in BUGFIX) and
+  CUESCREENS_SHOWCAMERASSHOTSTEST screenshots.
 - Cameras: a camera action on slides and macros. One action sends a PTZ camera to one of its presets and, if asked,
   waits while it gets there and switches to it: "Camera 1 to Piano, then switch after 1 s". The wait is the preset's
   travel time (else the camera's, 1 s to start with) unless the action sets its own. It moves the camera even when it

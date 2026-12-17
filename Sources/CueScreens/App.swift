@@ -119,6 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             BugfixSelfTest.cameraTabRunIfAsked()
             BugfixSelfTest.cameraPresetsRunIfAsked()
             BugfixSelfTest.cameraCuesRunIfAsked()
+            BugfixSelfTest.showCamerasRunIfAsked()
             BugfixSelfTest.cameraPresetProbeRunIfAsked()
             BugfixSelfTest.cameraProbeRunIfAsked()
             MacKeysSelfTest.runIfAsked()
@@ -129,6 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AuditShots.runIfAsked()
             CameraSetupShots.runIfAsked()
             CamerasTabShots.runIfAsked()
+            ShowCamerasShots.runIfAsked()
             EditTabsShots.runIfAsked()
             MessageStylesShots.runIfAsked()
             AskClaudeShots.runIfAsked()
@@ -499,6 +501,7 @@ struct CueScreensCommands: Commands {
                 Button("\(k.menuTitle) (\(k.key))") { Live.shared.perform(k.action, source: "menu") }
             }
         }
+        CommandMenu("Cameras") { CamerasMenuItems() }
     }
 }
 
@@ -556,6 +559,24 @@ struct ShowModeMenuItem: View {
     }
 }
 
+/// The Cameras menu: the Cameras tab, and Stop All Camera Movement on Command-period, the Mac's own "stop" key.
+/// While camera control is off it holds only the way to turn it on, and Command-period stays free for cancelling
+/// elsewhere. Follow a person joins it once it exists. (The menu itself stays put: a whole menu that comes and goes
+/// with a setting isn't redrawn reliably, its items are.)
+struct CamerasMenuItems: View {
+    var store = Store.shared
+    var body: some View {
+        if store.show.cameraSettings.enabled {
+            Button("Cameras Tab") { KeyMap.openTool(.cameras) }
+            Divider()
+            Button(CameraStopAll.title) { CameraStopAll.fromMenu() }
+                .keyboardShortcut(".", modifiers: .command)
+        } else {
+            Button("Turn On Camera Control…") { UIState.shared.openSettings(.cameras) }
+        }
+    }
+}
+
 /// Help > CueScreens Help: the keys an operator uses and where to ask.
 struct HelpView: View {
     private var keys: [(String, String)] { Self.keyRows }
@@ -567,7 +588,7 @@ struct HelpView: View {
     ] + SectionHotkeys.helpRows + KeyControl.clearKeyMap.map { k in
         (k.key, k.action == .clearToLogo ? "Clear to logo (choose the logo in Settings, General)"
             : k.action == .clearAll ? "Clear all (the video input, such as a camera, stays up)" : k.title)
-    } + KeyMap.helpRows + [
+    } + KeyMap.helpRows + CameraStopAll.helpRows + [
         ("Control Command 3", "Show or hide the Stream panel (the Go live button at the far right of the top bar does the same)"),
         ("Control Command 4", "Settings, on the setup page last used (screens, inputs, audio, MIDI, network)"),
         ("Command Z, Shift Command Z", "Undo and redo: in a text box, the slide editor, or the library (a deleted song, a playlist change)"),
