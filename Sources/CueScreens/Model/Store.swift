@@ -501,6 +501,12 @@ final class Store {
         if connectorUndo.indices.contains(index), connectorUndo[index].name == name { connectorUndo.remove(at: index) }
     }
 
+    /// Whether Undo would take back one of the operator's own steps now (not one of Claude's).
+    var nextUndoIsOperators: Bool {
+        if connectorUndo.last.map({ $0.at >= lastOperatorStepAt || !undoManager.canUndo }) == true { return false }
+        return undoManager.canUndo
+    }
+
     /// The name of what Undo would take back now.
     var nextUndoName: String? {
         if let c = connectorUndo.last, c.at >= lastOperatorStepAt || !undoManager.canUndo { return c.name }

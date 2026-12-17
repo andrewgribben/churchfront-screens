@@ -103,11 +103,16 @@ struct CameraSettings: Codable, Hashable {
     /// Camera control is on: the Cameras tabs, camera actions and the camera tools work. Only the operator turns
     /// it on, in Settings, Video inputs (`ObjectTools` refuses it from the connector).
     var enabled = false
+    /// Practice: nothing is sent to any camera. Every camera command, from any route, is logged and shown as what
+    /// would have been sent instead (`CameraPractice`); switching to a camera still happens. Only the operator turns
+    /// it on or off, in Edit > Cameras (`ObjectTools` keeps the connector's hands off it).
+    var practice = false
 
-    init(enabled: Bool = false) { self.enabled = enabled }
+    init(enabled: Bool = false, practice: Bool = false) { self.enabled = enabled; self.practice = practice }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: NameKey.self)
         enabled = c.lenient(Bool.self, "enabled") ?? false
+        practice = c.lenient(Bool.self, "practice") ?? false
     }
 }
 

@@ -64,6 +64,22 @@ enum CamerasTabShots {
             await shot("06-edit-cameras-not-answering", wait: 6)
             PretendONVIFCamera.with { PretendONVIFCamera.silent = false }
 
+            // Practice: the switch on, what would have been sent, and the strip across the window in Edit and Show.
+            let first = store.show.cameras[0].id
+            store.editShow { $0.cameraSettings.practice = true }
+            tab.pick(first)
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            CameraMotion.drive(first, pan: -1, tilt: 0)
+            CameraMotion.stop(first)
+            CameraMotion.home(first)
+            store.editShow { $0.editCameraPreset(first, slot: 2) { $0.name = "Piano" } }
+            await CameraPresetActions.shared.recall(first, slot: 2)
+            await shot("08-edit-cameras-practice", wait: 2)
+            ui.mode = .operate
+            await shot("09-show-practice-strip", wait: 2)
+            ui.mode = .program
+            store.editShow { $0.cameraSettings.practice = false }
+
             // Settings, Video inputs: only the switch now.
             UserDefaults.standard.set(SettingsView.Page.cameras.rawValue, forKey: "settingsPage")
             let w = NSWindow(contentRect: NSRect(origin: CGPoint(x: 60, y: 60), size: CGSize(width: 1400, height: 1100)), styleMask: [.titled, .resizable], backing: .buffered, defer: false)

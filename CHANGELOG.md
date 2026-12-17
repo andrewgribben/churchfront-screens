@@ -23,6 +23,27 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   so nothing moves after it and the tab never says the camera got there; a recall right after letting go of a move by
   hand is no longer cut short by the let-go's second stop. Debug builds add the SHOWCAMERAS suite (also in BUGFIX) and
   CUESCREENS_SHOWCAMERASSHOTSTEST screenshots.
+- Cameras: practice mode. A switch in Edit > Cameras' header, "Practice: don't send anything to the cameras". While it
+  is on, Screens sends nothing to any camera: every camera command from every route (the Cameras tab's move, zoom,
+  focus, home and stop, presets, slide and macro actions, remotes, `ptz stop`, Stop all and Claude's camera tools) is
+  written to the activity log as what would have been sent ("Practice: would have sent Camera 1 to Piano"), and a
+  slide's switch to the camera still happens, so a service's camera actions can be rehearsed without a camera moving.
+  A held key or joystick renewing the same move is written once. Saving or deleting a preset is refused while
+  practising (Screens would otherwise list a preset the camera doesn't have). Reading carries on: whether a camera
+  answers, its presets and its picture. Turning practice on stops any move Screens already had going. It can't be
+  forgotten: an amber Camera practice strip runs across the operator window in Show and Edit with the newest thing
+  that would have been sent, and Edit > Cameras lists the recent ones. It is enforced in one place, the link
+  `CameraLinks` hands out for each camera (`PracticeGate`), so no route goes round it. Kept in show.json
+  (`cameraSettings.practice`), off in a new library. Only the operator turns it on or off: the connector can read it
+  (get_cameras and get_now say it is on, with the last few things that would have been sent) but not change it, and
+  its undo leaves it as the operator set it; an undo from the connector whose only change would be the operator's
+  camera setup changes nothing, says "Nothing was undone", and leaves the step on the operator's undo list. Turning
+  practice off or on writes a move still held afresh. Debug builds add the CAMERAPRACTICE suite (also in BUGFIX),
+  against the pretend camera.
+- Cameras: connecting to a camera no longer sends it a stop. A new link, Check camera, a saved login, camera control
+  turned on, or a camera coming back after a dropout used to send two ONVIF Stop requests as it connected, which cut
+  off a move someone was making on the joystick at that moment. Now a connect sends a stop only when Screens itself
+  had a move on its way to that camera when the link went, and never while practising.
 - Cameras: a camera action on slides and macros. One action sends a PTZ camera to one of its presets and, if asked,
   waits while it gets there and switches to it: "Camera 1 to Piano, then switch after 1 s". The wait is the preset's
   travel time (else the camera's, 1 s to start with) unless the action sets its own. It moves the camera even when it

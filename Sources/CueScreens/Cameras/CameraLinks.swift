@@ -7,6 +7,10 @@ import AppKit
 /// for each camera with an address while camera control is on, made again when its address, port or login changes,
 /// and stopped (camera left still) when the camera is removed or camera control is turned off.
 ///
+/// Practice mode is enforced here, in one place: every link handed out is the camera's link inside a `PracticeGate`,
+/// which writes down instead of sending while practice is on (`CameraPractice`). Nothing outside this file holds a
+/// camera's real link.
+///
 /// What each camera says about itself (answering or not, why not, its model and its presets) is kept here in
 /// `status`, so views can show it without holding a link.
 @MainActor
@@ -33,7 +37,9 @@ final class CameraLinks {
 
     /// The links by camera, with what each was made from, so a change elsewhere in the camera (its name, speed)
     /// leaves the connection alone.
-    @ObservationIgnored private var links: [UUID: (key: Key, link: PTZLink)] = [:]
+    @ObservationIgnored private var links: [UUID: (key: Key, link: PTZLink, gate: PracticeGate)] = [:]
+    /// Practice as last seen, to stop anything Screens had moving at the moment it is turned on.
+    @ObservationIgnored private var practicing = false
     @ObservationIgnored private var watching = false
     @ObservationIgnored private var loginObserver: NSObjectProtocol?
 
@@ -62,10 +68,28 @@ final class CameraLinks {
     }
 
     private func observe() {
-        let wanted = withObservationTracking { Self.wanted(Store.shared.show) } onChange: {
+        let (wanted, practice) = withObservationTracking {
+            (Self.wanted(Store.shared.show), Store.shared.show.cameraSettings.practice)
+        } onChange: {
             DispatchQueue.main.async { MainActor.assumeIsolated { CameraLinks.shared.observe() } }
         }
         sync(wanted)
+        practiceChanged(practice)
+    }
+
+    /// Practice turned on: a move Screens already had going (a held arrow key, Claude's timed move) would otherwise
+    /// carry on, since the gate now keeps its stop from the camera. So the real links are told to stop once, as
+    /// practice starts; a link with nothing moving sends nothing.
+    func practiceChanged(_ on: Bool) {
+        defer { practicing = on }
+        guard on != practicing else { return }
+        CameraPractice.shared.forgetAllMoves()
+        if on {
+            for (_, e) in links { e.link.stopMoving() }
+            Live.shared.log("Camera practice is on: nothing will be sent to the cameras")
+        } else {
+            Live.shared.log("Camera practice is off: camera commands go to the cameras again")
+        }
     }
 
     /// The cameras that should have a link: camera control on, and an address typed.
@@ -95,12 +119,14 @@ final class CameraLinks {
             CameraLogin.load(cam.id).map { ONVIFCredential(user: $0.user, password: $0.password) }
         })
         let id = cam.id
+        // While practising, a link that (re)connects sends nothing, not even the stop it may owe.
+        (link as? ONVIFLink)?.holdsCommands = { MainActor.assumeIsolated { CameraPractice.isOn } }
         status[id] = Status(since: Date())
         link.onState = { [weak self] online in self?.update(id) { $0.online = online; if online { $0.problem = nil } } }
         link.onProblem = { [weak self] p in self?.update(id) { $0.problem = p?.description } }
         link.onModel = { [weak self] m in self?.update(id) { $0.model = m.isEmpty ? nil : m } }
         link.onPresets = { [weak self] p in self?.update(id) { $0.presets = p } }
-        links[id] = (Self.key(cam), link)
+        links[id] = (Self.key(cam), link, PracticeGate(camera: id, real: link))
         link.start()
     }
 
@@ -115,8 +141,12 @@ final class CameraLinks {
 
     // MARK: Using a link
 
-    /// The camera's link, or nil when it has none (camera control off, no address, or not a camera).
-    func link(for id: UUID) -> PTZLink? { links[id]?.link }
+    /// The camera's link, or nil when it has none (camera control off, no address, or not a camera). It is always
+    /// the practice gate, so practice mode holds for every route that sends to a camera.
+    func link(for id: UUID) -> PTZLink? { links[id]?.gate }
+
+    /// For tests: the camera's real link, behind its gate.
+    func realLink(for id: UUID) -> PTZLink? { links[id]?.link }
 
     /// Connects to the camera again from the start (Check camera, or a new login): the camera is left still first.
     func restart(_ id: UUID) {
@@ -127,9 +157,9 @@ final class CameraLinks {
         open(cam)
     }
 
-    /// Stops every camera's movement now. Always allowed.
+    /// Stops every camera's movement now. Always allowed (while practising, written down instead).
     func stopAll() {
-        for (_, e) in links { e.link.stopMoving() }
+        for (_, e) in links { e.gate.stopMoving() }
     }
 
     /// Leaves every camera still and drops the links (quitting). `done` runs once each link's stops have gone out

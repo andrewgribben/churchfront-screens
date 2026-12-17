@@ -162,6 +162,9 @@ final class CameraPresetActions {
         // Stopped while the camera was taking it: the link sends the stop again after the recall, so the camera
         // stops short, and it is not said to be there.
         guard stopMark(id) == mark else { return finish(id, .success("\(c.name) was stopped on its way to \(Self.label(row, slot)).")) }
+        if CameraPractice.isOn {
+            return finish(id, .success("Practice is on, so \(c.name) wasn't sent to \(Self.label(row, slot)). Nothing was sent to the camera."))
+        }
         sentTo[id] = Sent(slot: slot)
         return finish(id, .success("\(c.name) is going to \(Self.label(row, slot))."))
     }

@@ -118,7 +118,7 @@ extension BugfixSelfTest {
         check("cameraTab.home", !PretendONVIFCamera.sent("GotoHomePosition").isEmpty)
 
         // Teardown: a move still on its way lands before the stops, which then go out twice; nothing moving, no stop.
-        let link = links.link(for: cam.id) as? ONVIFLink
+        let link = links.realLink(for: cam.id) as? ONVIFLink
         await pause(1)
         PretendONVIFCamera.with { PretendONVIFCamera.requests = []; PretendONVIFCamera.slow["ContinuousMove"] = 0.7 }
         CameraMotion.drive(cam.id, pan: 1, tilt: 0)
@@ -132,7 +132,7 @@ extension BugfixSelfTest {
         PretendONVIFCamera.with { PretendONVIFCamera.slow = [:] }
         links.restart(cam.id)
         await wait(3) { links.status[cam.id]?.online == true }
-        let idle = links.link(for: cam.id) as? ONVIFLink
+        let idle = links.realLink(for: cam.id) as? ONVIFLink
         await pause(1)   // a new connection leaves the camera still once (two stops) as it connects
         PretendONVIFCamera.with { PretendONVIFCamera.requests = [] }
         var idleDone = false
@@ -143,7 +143,7 @@ extension BugfixSelfTest {
         await wait(3) { links.status[cam.id]?.online == true }
 
         // A focus pull that hangs doesn't hold back the teardown's stops for longer than the in-flight wait.
-        let hung = links.link(for: cam.id) as? ONVIFLink
+        let hung = links.realLink(for: cam.id) as? ONVIFLink
         await pause(1)
         PretendONVIFCamera.with { PretendONVIFCamera.requests = []; PretendONVIFCamera.slow["Move"] = 6 }
         CameraMotion.focus(cam.id, 0.5)

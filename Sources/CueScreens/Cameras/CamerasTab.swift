@@ -90,11 +90,13 @@ struct CamerasPage: View {
             HStack(spacing: 14) {
                 Text("Cameras").font(Signal.sans(24, .semibold)).fixedSize()
                 Spacer(minLength: 12)
+                CameraPracticeSwitch()
                 Button { newCamera() } label: { Label("New camera", systemImage: "plus") }
                     .buttonStyle(.signalQuiet).font(Signal.sans(13, .semibold))
                     .help("Add a PTZ camera, then type its address and login on the right")
             }
             .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 12)
+            CameraPracticePanel().padding(.horizontal, 24).padding(.bottom, 12)
             if let cam = tab.camera {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 22) {
