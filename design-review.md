@@ -37,7 +37,7 @@ After: re-read against the same questions. No captions remain on the camera scre
 | # | Finding on the before screens | Rule | Change |
 |---|---|---|---|
 | M1 | Preset rows had no hover state. | 6.1 Hover states. | Rows lighten on hover. |
-| M2 | Preset rows had no right-click menu. | 6.2 Context menus. | Go and Show Settings. |
+| M2 | Preset rows had no right-click menu. | 6.2 Context menus. | Go (a click already shows its settings). |
 | M3 | Picking a preset row only worked with a pointer tap (no accessibility press; Full Keyboard Access and VoiceOver couldn't pick it). | 11.1 / 11.2 Full keyboard access. | The row's default accessibility action picks it. |
 | M4 | Explanations as static text under controls. | 9.6 consistent layout; help tags (tooltips) carry help on the Mac. | Tooltips (`.help`). |
 | M5 | Show preset buttons sized like touch targets. | Anti-pattern 4: large touch-sized targets. | 26pt compact buttons. |
@@ -46,3 +46,14 @@ After: re-read against the same questions. No captions remain on the camera scre
 
 Not changed (outside these screens or a larger change): the app-wide window chrome, toolbar customisation and
 sidebar style (rules 2–4) belong to the whole app, not the camera tabs.
+
+## After code review
+
+- The keys the picture takes, the login sheet's Keychain note, the save sheet's joystick note and the empty picture's
+  no-address note are tooltips now, not captions.
+- A long Show › Cameras state line shows in full as its tooltip.
+- Preset pictures are kept as the camera sent them and turned when shown, so switching Upside down turns old pictures too.
+- The right-click menu has Go only.
+- A picture with no saved date has no tooltip.
+
+The `after/` screenshots were retaken on this build.
