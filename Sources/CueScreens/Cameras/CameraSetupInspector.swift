@@ -99,7 +99,7 @@ struct CameraSetupInspector: View {
                                 text: c.pictureStream ?? "") { v in edit { $0.pictureStream = v } }
                     Toggle("Upside down", isOn: Binding(get: { c.upsideDown }, set: { v in edit { $0.upsideDown = v } }))
                         .toggleStyle(.checkbox).font(Signal.sans(12.5))
-                        .help("The camera hangs upside down: Screens shows its picture the right way up. Nothing on the camera changes.")
+                        .help("Turns this camera's picture in the camera panels. The picture on air has its own Upside down, in Settings > Video inputs.")
                 }
             }
             field("Travel time", help: "How long a preset is given to get there before switching to this camera.") {

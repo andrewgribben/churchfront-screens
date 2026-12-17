@@ -17,7 +17,7 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   optional and older shows load without it. The connector reads and sets it with get_object and set_object setting
   `videoInputs` (by input id or name), and the broadcast tool's status gives each camera's `upside_down`. It is
   separate from a PTZ camera's own Upside down (Edit > Cameras), which turns only that camera's picture in the camera
-  panels; the checkbox's tooltip says so. Self-tests: VIDEOINPUTS (also in BUGFIX).
+  panels; each checkbox's tooltip names the other. Self-tests: VIDEOINPUTS (also in BUGFIX).
 - Cameras: Upside down, in each camera's setup (Edit > Cameras, under Picture), for a camera hung upside down. Screens
   turns its picture the right way up wherever it shows it: Edit > Cameras' picture and camera cards, Show > Cameras,
   preset pictures (kept as the camera sent them and turned when shown, so pictures saved before it was switched on
