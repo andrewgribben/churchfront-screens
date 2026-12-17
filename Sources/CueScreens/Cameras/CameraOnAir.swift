@@ -1,7 +1,11 @@
 import Foundation
 import Observation
 
-/// Which camera is on air, worked out from the video input each camera is linked to (`Camera.inputID`).
+/// Which camera is on air: the camera whose switch macro put its picture up. A camera's picture is the live source its
+/// switch macro plays (`airInput`); only a camera with no switch macro (or one that plays no live source) falls back to
+/// the video input it is linked to (`Camera.inputID`). Two capture dongles of the same make show up under the same
+/// name and are told apart only by a number, so the linked input can easily name the other camera's dongle while the
+/// macro, which the operator checks by eye, plays the right one.
 ///
 /// This is information, not a lock: it drives the red On air mark, Claude asking first in Show, and tracking. A
 /// slide or macro still moves a camera that is on air (the church's decision), so nothing here refuses a move.
@@ -12,8 +16,60 @@ import Observation
 /// boxes and filled shapes); or is the stream's own input while the stream is live; or is fading out of any of those
 /// (a cut to another camera, a prop taken down, a look or slide change). A camera with no linked input can't be told
 /// apart, so it counts as on air until one is picked (`State.noInput`).
+///
+/// A dissolve shows both pictures for its length, so both cameras are on air until it ends; then only the new one is.
+/// The fade's end changes nothing a view watches, so `Changes` is bumped then and every view that asked redraws.
+/// When two cameras play the same source, the one whose switch macro ran last is the one on air.
 @MainActor
 enum CameraOnAir {
+    /// Bumped when a fade-out ends, or a camera's switch macro runs: the views that read on air redraw.
+    @Observable @MainActor final class Changes {
+        static let shared = Changes()
+        var count = 0
+    }
+
+    /// The camera whose switch macro ran last (by any means: a double-click, its button, a key, a slide), or nil.
+    private(set) static var lastSwitched: UUID?
+
+    /// Called by Live each time a macro runs: notes the camera it is the switch macro of, if any.
+    static func macroRan(_ id: UUID) {
+        guard let c = Store.shared.show.cameras.first(where: { $0.switchMacroID == id }), lastSwitched != c.id else { return }
+        lastSwitched = c.id
+        Changes.shared.count += 1
+    }
+
+    /// The live source (camera, NDI or window) a macro puts up: the last one it plays, through the macros it runs.
+    static func input(ofMacro id: UUID, in show: ShowConfig) -> String? {
+        var seen = Set<UUID>()
+        func walk(_ id: UUID) -> String? {
+            guard seen.insert(id).inserted, let m = show.macros.first(where: { $0.id == id }) else { return nil }
+            var last: String?
+            for a in m.actions {
+                switch a {
+                case .playVideoInput(let r), .playMedia(let r):
+                    if [.camera, .ndi, .window].contains(r.kind) { last = r.path }
+                case .macro(let inner):
+                    if let p = walk(inner) { last = p }
+                default: break
+                }
+            }
+            return last
+        }
+        return walk(id)
+    }
+
+    /// The source that shows the camera: what its switch macro plays, else its linked video input.
+    static func airInput(_ c: Camera, in show: ShowConfig = Store.shared.show) -> String? {
+        if let mid = c.switchMacroID, let p = input(ofMacro: mid, in: show) { return p }
+        return c.inputID
+    }
+
+    /// The source the camera's switch macro plays when it isn't the linked video input, or nil when they agree (or
+    /// either is missing). On air goes by the macro's; setup shows a warning for it.
+    static func macroDisagrees(_ c: Camera, in show: ShowConfig = Store.shared.show) -> String? {
+        guard let linked = c.inputID, let mid = c.switchMacroID, let played = input(ofMacro: mid, in: show), played != linked else { return nil }
+        return played
+    }
     enum State: String {
         case onAir = "on air"
         case free
@@ -57,9 +113,21 @@ enum CameraOnAir {
         if !gone.isEmpty {
             let until = time.addingTimeInterval(fadeSeconds + 0.15)
             for p in gone { leaving[p] = until }
+            // Once the fade is over, whatever showed it as on air draws again without it.
+            DispatchQueue.main.asyncAfter(deadline: .now() + until.timeIntervalSince(time) + 0.05) {
+                MainActor.assumeIsolated { fadeEnded() }
+            }
         }
         lastShowing = now
         leaving = leaving.filter { $0.value > time && !now.contains($0.key) }
+    }
+
+    /// A fade-out's time is up: drop it and tell the views.
+    private static func fadeEnded() {
+        let now = Date()
+        let before = leaving.count
+        leaving = leaving.filter { $0.value > now }
+        if leaving.count != before { Changes.shared.count += 1 }
     }
 
     /// The longest fade anything on the audience screens uses: the media fade (with each screen's own), the words'
@@ -95,14 +163,20 @@ enum CameraOnAir {
 
     /// Every video input source path showing now or still fading out, as above.
     static func showingPaths(now: Date = Date()) -> Set<String> {
+        _ = Changes.shared.count
         let showing = showingNow()
         settle(showing, at: now)
         return showing.union(leaving.filter { $0.value > now }.keys)
     }
 
     static func state(_ c: Camera, showing: Set<String>) -> State {
-        guard let input = c.inputID else { return .noInput }
-        return showing.contains(input) ? .onAir : .free
+        let show = Store.shared.show
+        guard let input = airInput(c, in: show) else { return .noInput }
+        guard showing.contains(input) else { return .free }
+        // Another camera on the same source: the one switched to last has it.
+        let sharing = show.cameras.filter { $0.id != c.id && airInput($0, in: show) == input }
+        if !sharing.isEmpty, let last = lastSwitched, last != c.id, sharing.contains(where: { $0.id == last }) { return .free }
+        return .onAir
     }
 
     static func state(_ c: Camera) -> State { state(c, showing: showingPaths()) }
@@ -121,7 +195,7 @@ enum CameraOnAir {
         let showing = showingPaths()
         var d: [String: Any] = ["on_air": show.cameras.filter { state($0, showing: showing) == .onAir }.map(\.name)]
         let unknown = show.cameras.filter { state($0, showing: showing) == .noInput }.map(\.name)
-        if !unknown.isEmpty { d["not_known"] = unknown; d["not_known_why"] = "no video input picked in Settings, Video inputs; counted as on air" }
+        if !unknown.isEmpty { d["not_known"] = unknown; d["not_known_why"] = "no switch macro that plays a video input, and no video input picked, in Settings, Video inputs; counted as on air" }
         if show.cameraSettings.practice { d["practice"] = "on: nothing is sent to the cameras (the operator's switch in Edit > Cameras)" }
         return d
     }

@@ -16,6 +16,7 @@ extension BugfixSelfTest {
             var r: [String: Any] = [:]
             func check(_ name: String, _ ok: Bool) { r[name] = ok }
             await camerasEngine(check)
+            cameraOnAirRules(check)
             r["failed"] = r.filter { ($0.value as? Bool) == false }.map(\.key).sorted()
             if let d = try? JSONSerialization.data(withJSONObject: r, options: [.prettyPrinted, .sortedKeys]) { try? d.write(to: URL(fileURLWithPath: out)) }
             NSApp.terminate(nil)

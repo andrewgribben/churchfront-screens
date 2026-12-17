@@ -24,6 +24,73 @@ extension BugfixSelfTest {
         }
     }
 
+    /// The owner's setup: two identical capture dongles, each camera linked to one, each camera's switch macro playing
+    /// the other (the macros are right, the links crossed). Camera 2 is on air; a double-click on Camera 1 dissolves
+    /// to it; once the dissolve ends exactly one camera is on air, Camera 1, everywhere on air is read, and the card
+    /// is told to draw again without anything else changing.
+    @MainActor static func showCamerasCrossed(_ check: (String, Bool) -> Void, cam1 id1: UUID, cam2 id2: UUID) async {
+        let store = Store.shared, live = Live.shared
+        let wasTransition = store.show.mediaTransition
+        defer { store.editShow { $0.mediaTransition = wasTransition } }
+        func ref(_ p: String) -> MediaRef { MediaRef(path: p, kind: .camera, loop: true, muted: true) }
+        guard let i1 = store.show.camera(id1)?.inputID, let i2 = store.show.camera(id2)?.inputID else {
+            check("showCameras.crossed.setup", false); return
+        }
+        let macro1 = Macro(name: "Camera 1", actions: [.playVideoInput(ref(i2))])
+        let macro2 = Macro(name: "Camera 2", actions: [.playVideoInput(ref(i1))])
+        store.editShow { s in
+            s.mediaTransition = Transition(kind: .dissolve, duration: 0.8)
+            s.macros += [macro1, macro2]
+            if let i = s.cameras.firstIndex(where: { $0.id == id1 }) { s.cameras[i].switchMacroID = macro1.id }
+            if let i = s.cameras.firstIndex(where: { $0.id == id2 }) { s.cameras[i].switchMacroID = macro2.id }
+        }
+        func cam(_ id: UUID) -> Camera? { store.show.camera(id) }
+        func live1() -> Bool { cam(id1).map { CameraOnAir.state($0) == .onAir } ?? false }
+        func live2() -> Bool { cam(id2).map { CameraOnAir.state($0) == .onAir } ?? false }
+        func onAirNames() -> [String] { CameraOnAir.onAir().map(\.name) }
+
+        // Camera 2 on air by its own macro, the fade from whatever was up before over.
+        live.perform(.macro(macro2.id), source: "test")
+        let start = await presetWait(4) { live2() && !live1() }
+        check("showCameras.crossed.camera2First", start && onAirNames() == ["Camera 2"])
+
+        // Double-click Camera 1: its macro dissolves to the input linked to Camera 2.
+        let ran = CameraPictureClickLayer.double(id1)
+        let up = await presetWait(1) { live1() }
+        check("showCameras.crossed.doubleClickRuns", ran && up && live.videoInput?.path == i2 && CameraOnAir.lastSwitched == id1)
+        // During the dissolve both pictures show, so both count as on air (moving either would show).
+        check("showCameras.crossed.duringDissolve", live1() && live2())
+        // A view drawing the cards reads on air; nothing it watches changes when the dissolve ends, so it is told then.
+        final class Flag: @unchecked Sendable { var on = false }
+        let redraw = Flag()
+        withObservationTracking { _ = CameraOnAir.Changes.shared.count } onChange: { redraw.on = true }
+        let fadeEnd = Date().addingTimeInterval(CameraOnAir.fadeSeconds + 0.6)
+        while Date() < fadeEnd { try? await Task.sleep(nanoseconds: 100_000_000) }
+        check("showCameras.crossed.redrawnAfterDissolve", redraw.on)
+        check("showCameras.crossed.onlyCamera1", live1() && !live2() && onAirNames() == ["Camera 1"])
+
+        // The same answer wherever on air is read: get_now, get_cameras, Follow a person's report.
+        let now = CameraOnAir.report()?["on_air"] as? [String]
+        let cams = CameraTools.report()["cameras"] as? [[String: Any]] ?? []
+        let states = Dictionary(uniqueKeysWithValues: cams.compactMap { o in (o["name"] as? String).map { ($0, o["on_air"] as? String ?? "") } })
+        check("showCameras.crossed.getNow", now == ["Camera 1"])
+        check("showCameras.crossed.getCameras", states["Camera 1"] == "on air" && states["Camera 2"] == "free")
+        check("showCameras.crossed.setupWarns", cam(id1).flatMap { CameraSetupInspector.inputWarning($0, in: store.show) } != nil
+              && cam(id2).flatMap { CameraSetupInspector.inputWarning($0, in: store.show) } != nil)
+
+        // And back: double-click Camera 2, the same the other way.
+        _ = CameraPictureClickLayer.double(id2)
+        let back = await presetWait(CameraOnAir.fadeSeconds + 2) { live2() && !live1() }
+        check("showCameras.crossed.backToCamera2", back && onAirNames() == ["Camera 2"])
+
+        // With no switch macros, the linked inputs say: Camera 1's input up means Camera 1 is on air.
+        store.editShow { s in for i in s.cameras.indices where [id1, id2].contains(s.cameras[i].id) { s.cameras[i].switchMacroID = nil } }
+        live.playVideoInput(ref(i1))
+        let fallback = await presetWait(CameraOnAir.fadeSeconds + 2) { onAirNames() == ["Camera 1"] }
+        check("showCameras.crossed.noMacroUsesLink", fallback)
+        store.editShow { s in s.macros.removeAll { $0.id == macro1.id || $0.id == macro2.id } }
+    }
+
     @MainActor static func showCameras(_ check: (String, Bool) -> Void) async {
         let store = Store.shared, ui = UIState.shared, live = Live.shared
         let cues = CameraCues.shared, actions = CameraPresetActions.shared, links = CameraLinks.shared
@@ -200,6 +267,18 @@ extension BugfixSelfTest {
         }
         live.playVideoInput(MediaRef(path: "camera:test:show-cameras-two", kind: .camera, loop: true, muted: true))
         _ = await presetWait(3) { CameraOnAir.state(cam2) == .onAir }
+
+        // MARK: Switch macros crossed against the linked inputs
+
+        await showCamerasCrossed(check, cam1: cam1.id, cam2: cam2.id)
+        cameraOnAirRules(check)
+        // Back as the checks below expect: Camera 1's macro plays its own input, Camera 2 has none and is on air.
+        store.editShow { s in
+            if let i = s.cameras.firstIndex(where: { $0.id == cam1.id }) { s.cameras[i].switchMacroID = switchMacro.id }
+            if let i = s.cameras.firstIndex(where: { $0.id == cam2.id }) { s.cameras[i].switchMacroID = nil }
+        }
+        live.playVideoInput(MediaRef(path: "camera:test:show-cameras-two", kind: .camera, loop: true, muted: true))
+        _ = await presetWait(4) { CameraOnAir.state(cam2) == .onAir && CameraOnAir.state(cam1) != .onAir }
 
         // MARK: Stop all camera movement
 

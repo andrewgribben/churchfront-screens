@@ -290,7 +290,11 @@ final class Live {
             guard store.show.stageLayouts.contains(where: { $0.id == layout }) else { break }
             for s in store.show.screens where s.role == .stage && (screen == nil || s.id == screen) { stageLayouts[s.id] = layout }
         case .macro(let id):
-            if let m = store.show.macros.first(where: { $0.id == id }) { lastMacroID = id; if m.moment { momentID = id }; run(m.actions) }
+            if let m = store.show.macros.first(where: { $0.id == id }) {
+                lastMacroID = id; if m.moment { momentID = id }
+                CameraOnAir.macroRan(id)
+                run(m.actions)
+            }
         case .toggleProp(let id):
             if props.contains(id) { props.remove(id) } else {
                 props.insert(id)
@@ -388,6 +392,7 @@ final class Live {
         guard let m = store.show.macros.first(where: { $0.id == id }) else { return }
         lastMacroID = id
         if m.moment { momentID = id }
+        CameraOnAir.macroRan(id)
         run(m.actions, cameraMovesOnly: cameraMovesOnly)
     }
 
