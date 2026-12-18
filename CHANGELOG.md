@@ -290,6 +290,17 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   (Go) and can be picked with VoiceOver and Full Keyboard Access.
 
 ### Fixed
+- Cameras: zoom works. Wider and Closer in Edit > Cameras, the + and − keys on a camera's picture, Claude's
+  camera_move zoom and Follow a person's zoom (while the camera wasn't turning) sent a ContinuousMove with a PanTilt of 0, 0 beside the zoom, and the
+  church's Tenveo cameras take that as a pan and tilt stop and ignore the zoom, so nothing moved. A zoom on its own now
+  goes without the PanTilt (a pan still sends both axes). Stopping also had to change: those cameras take a Stop of
+  pan, tilt and zoom as a pan and tilt stop and let a zoom run to the end of its range (their move timeout doesn't end
+  it either), so every stop now sends a Stop of both and then a Stop of the zoom alone, which does stop it. A zoom
+  let go while panning, or a pan let go while zooming, is stopped on its own before the next move. A zoom held while
+  panning still sends both axes in one request; whether those cameras then zoom is not yet tried. Tried on Camera 1:
+  zoom in and out start on press and stop on release. Show > Cameras cards get Wider and Closer too (held to zoom,
+  dimmed while locked by the Show profile or while the camera isn't answering; zooming by hand ends Follow a person,
+  as any move by hand does). Debug builds add checks to CAMERAS and SHOWCAMERAS (issue #125).
 - Cameras: a PTZ camera's Upside down turns only its picture stream (Show and Edit camera cards, preset pictures,
   stills for Claude, what Follow a person reads) and keeps pan and tilt matching that picture. It never turns the
   camera's video input: the media layer, the video input layer, Stream, Stream NDI and every screen show the USB input

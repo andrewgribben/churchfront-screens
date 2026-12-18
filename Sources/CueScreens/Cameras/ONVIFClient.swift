@@ -207,17 +207,41 @@ actor ONVIFClient {
     /// Moves at a speed, each from -1 to 1, until `Stop` or until `timeout` runs out (a dead
     /// man's switch: a camera that stops hearing from us stops by itself).
     func continuousMove(profile: String, pan: Double, tilt: Double, zoom: Double, timeout: TimeInterval = 2) async throws {
-        func v(_ x: Double) -> String { String(format: "%.3f", min(1, max(-1, x.isFinite ? x : 0))) }
-        // Both axes every time: cameras differ on what an axis left out does.
-        let velocity = "<tt:PanTilt x=\"\(v(pan))\" y=\"\(v(tilt))\"/><tt:Zoom x=\"\(v(zoom))\"/>"
-        let t = String(format: "PT%.1fS", max(0.5, min(30, timeout)))
-        _ = try await call(.ptz, "<tptz:ContinuousMove><tptz:ProfileToken>\(ONVIFSOAP.escape(profile))</tptz:ProfileToken>"
-            + "<tptz:Velocity>\(velocity)</tptz:Velocity><tptz:Timeout>\(t)</tptz:Timeout></tptz:ContinuousMove>")
+        _ = try await call(.ptz, Self.continuousMoveBody(profile: profile, pan: pan, tilt: tilt, zoom: zoom, timeout: timeout))
     }
 
-    func stop(profile: String, panTilt: Bool = true, zoom: Bool = true) async throws {
-        _ = try await call(.ptz, "<tptz:Stop><tptz:ProfileToken>\(ONVIFSOAP.escape(profile))</tptz:ProfileToken>"
-            + "<tptz:PanTilt>\(panTilt)</tptz:PanTilt><tptz:Zoom>\(zoom)</tptz:Zoom></tptz:Stop>")
+    /// The ContinuousMove request. Pan and tilt go with the zoom whenever either is moving, so a camera never takes
+    /// a left-out pan axis as "keep going". A zoom on its own goes without them: the church's Tenveo cameras do
+    /// nothing with a zoom that comes with a PanTilt of 0, 0 (they take the request as a pan and tilt stop), so
+    /// the zoom buttons, keys and Claude's camera_move zoom never moved them.
+    static func continuousMoveBody(profile: String, pan: Double, tilt: Double, zoom: Double, timeout: TimeInterval) -> String {
+        func clean(_ x: Double) -> Double { min(1, max(-1, x.isFinite ? x : 0)) }
+        func v(_ x: Double) -> String { String(format: "%.3f", clean(x)) }
+        let zoomOnly = v(pan) == v(0) && v(tilt) == v(0) && v(zoom) != v(0)
+        let velocity = (zoomOnly ? "" : "<tt:PanTilt x=\"\(v(pan))\" y=\"\(v(tilt))\"/>") + "<tt:Zoom x=\"\(v(zoom))\"/>"
+        let t = String(format: "PT%.1fS", max(0.5, min(30, timeout)))
+        return "<tptz:ContinuousMove><tptz:ProfileToken>\(ONVIFSOAP.escape(profile))</tptz:ProfileToken>"
+            + "<tptz:Velocity>\(velocity)</tptz:Velocity><tptz:Timeout>\(t)</tptz:Timeout></tptz:ContinuousMove>"
+    }
+
+    /// Stops pan, tilt and zoom. Two requests: a Stop of both, then a Stop of the zoom alone, because the
+    /// church's Tenveo cameras take a Stop of both as a pan and tilt stop and let a zoom run on to the end of its
+    /// range (their move timeout doesn't end a zoom either); a Stop of the zoom alone stops it. Both are sent even
+    /// when the first fails, and it throws if either did.
+    func stop(profile: String) async throws {
+        var failure: Error?
+        do { try await stop(profile: profile, panTilt: true, zoom: true) } catch { failure = error }
+        do { try await stop(profile: profile, panTilt: false, zoom: true) } catch { failure = failure ?? error }
+        if let failure { throw failure }
+    }
+
+    func stop(profile: String, panTilt: Bool, zoom: Bool) async throws {
+        _ = try await call(.ptz, Self.stopBody(profile: profile, panTilt: panTilt, zoom: zoom))
+    }
+
+    static func stopBody(profile: String, panTilt: Bool, zoom: Bool) -> String {
+        "<tptz:Stop><tptz:ProfileToken>\(ONVIFSOAP.escape(profile))</tptz:ProfileToken>"
+            + "<tptz:PanTilt>\(panTilt)</tptz:PanTilt><tptz:Zoom>\(zoom)</tptz:Zoom></tptz:Stop>"
     }
 
     func gotoPreset(profile: String, token: String) async throws {

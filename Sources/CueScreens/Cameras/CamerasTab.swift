@@ -418,22 +418,29 @@ private struct MovePad: View {
 }
 
 /// A button that acts while held: `change(true)` on press (again every `repeatEvery` seconds while held, for a
-/// camera request that stops unless renewed), `change(false)` on release or when the pointer leaves it.
-private struct HoldButton: View {
+/// camera request that stops unless renewed), `change(false)` on release or when the pointer leaves it. Edit >
+/// Cameras and the Show > Cameras cards (Wider and Closer) use it. `fill` stretches it across the room it is given;
+/// switched off (`enabled` false) it is dimmed and takes no presses.
+struct HoldButton: View {
     var title: String
     var help: String
     var repeatEvery: TimeInterval? = nil
+    var fill = false
+    var enabled = true
+    var accessibilityName: String? = nil
     var change: (Bool) -> Void
 
     var body: some View {
         HoldArea(help: help, repeatEvery: repeatEvery, change: change) { pressed in
             Text(title).font(Signal.sans(12.5, .medium))
                 .foregroundStyle(pressed ? Signal.bg : Signal.ink)
-                .padding(.horizontal, 12).frame(height: 28)
+                .padding(.horizontal, 12).frame(maxWidth: fill ? .infinity : nil).frame(height: 28)
                 .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(pressed ? Signal.accent : Signal.surfaceRaised))
                 .overlay(RoundedRectangle(cornerRadius: Signal.rSM).stroke(Signal.lineStrong))
         }
-        .accessibilityLabel(title)
+        .opacity(enabled ? 1 : 0.4)
+        .allowsHitTesting(enabled)
+        .accessibilityLabel(accessibilityName ?? title)
     }
 }
 

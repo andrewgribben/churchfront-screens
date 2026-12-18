@@ -136,6 +136,41 @@ extension BugfixSelfTest {
         await camWait(1.5) { PretendONVIFCamera.sent("Stop").count >= 2 }
         check("cameras.stop.sentTwice", PretendONVIFCamera.sent("Stop").count >= 2)
 
+        // Zoom. A zoom on its own goes without pan and tilt: the church's Tenveo cameras ignore a zoom sent with a
+        // PanTilt of 0, 0. A pan keeps both axes in its request. Letting go sends a Stop of both, then a Stop of the
+        // zoom alone (the Tenveo keeps zooming after a Stop of both).
+        let zoomAlone = ONVIFClient.continuousMoveBody(profile: "P", pan: 0, tilt: 0, zoom: 0.2, timeout: 2)
+        let panAndZoom = ONVIFClient.continuousMoveBody(profile: "P", pan: 0.3, tilt: 0, zoom: 0, timeout: 2)
+        check("cameras.zoom.requestHasNoPanTilt", zoomAlone.contains("<tptz:Velocity><tt:Zoom x=\"0.200\"/></tptz:Velocity>")
+              && !zoomAlone.contains("PanTilt"))
+        check("cameras.zoom.panKeepsBothAxes", panAndZoom.contains("<tt:PanTilt x=\"0.300\" y=\"0.000\"/><tt:Zoom x=\"0.000\"/>"))
+        let movesBeforeZoom = PretendONVIFCamera.sent("ContinuousMove").count
+        let stopsBeforeZoom = PretendONVIFCamera.sent("Stop").count
+        link.zoom(-0.2)
+        await camWait(1) { PretendONVIFCamera.sent("ContinuousMove").count > movesBeforeZoom }
+        let zoomMove = PretendONVIFCamera.sent("ContinuousMove").dropFirst(movesBeforeZoom).first ?? ""
+        check("cameras.zoom.pressSendsZoomAlone", zoomMove.contains("<tptz:Velocity><tt:Zoom x=\"-0.200\"/></tptz:Velocity>"))
+        link.zoom(0)
+        await camWait(1.5) { PretendONVIFCamera.sent("Stop").count >= stopsBeforeZoom + 4 }
+        let zoomStops = Array(PretendONVIFCamera.sent("Stop").dropFirst(stopsBeforeZoom))
+        func isStop(_ b: String, panTilt: Bool, zoom: Bool) -> Bool {
+            b.contains("<tptz:PanTilt>\(panTilt)</tptz:PanTilt><tptz:Zoom>\(zoom)</tptz:Zoom>")
+        }
+        check("cameras.zoom.releaseStopsZoomAlone", zoomStops.count >= 4
+              && isStop(zoomStops[0], panTilt: true, zoom: true) && isStop(zoomStops[1], panTilt: false, zoom: true)
+              && isStop(zoomStops[2], panTilt: true, zoom: true) && isStop(zoomStops[3], panTilt: false, zoom: true))
+        // A zoom let go while a pan goes on: the zoom is stopped on its own before the pan's next move.
+        link.drive(pan: 1, tilt: 0); link.zoom(0.5)
+        await camWait(1) { PretendONVIFCamera.sent("ContinuousMove").contains { $0.contains("<tt:PanTilt x=\"1.000\" y=\"0.000\"/><tt:Zoom x=\"0.500\"/>") } }
+        let before = PretendONVIFCamera.requests(after: 0).count
+        link.zoom(0)
+        await camWait(1) { PretendONVIFCamera.requests(after: before).contains { $0.operation == "ContinuousMove" } }
+        let after = PretendONVIFCamera.requests(after: before).filter { $0.operation == "Stop" || $0.operation == "ContinuousMove" }
+        check("cameras.zoom.letGoWhilePanning", after.count >= 2 && after[0].operation == "Stop" && isStop(after[0].body, panTilt: false, zoom: true)
+              && after[1].operation == "ContinuousMove" && after[1].body.contains("<tt:PanTilt x=\"1.000\" y=\"0.000\"/><tt:Zoom x=\"0.000\"/>"))
+        link.stopMoving()
+        await camWait(1.5) { false }
+
         // A stop that doesn't get through is tried again.
         link.zoom(0.5)
         await camWait(1) { PretendONVIFCamera.sent("ContinuousMove").contains { $0.contains("<tt:Zoom x=\"0.500\"/>") } }

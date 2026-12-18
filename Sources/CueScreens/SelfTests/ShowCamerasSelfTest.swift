@@ -253,6 +253,29 @@ extension BugfixSelfTest {
         CameraMotion.stop(cam2.id)
         check("showCameras.words.handMoveForgets", actions.sentTo[cam2.id] == nil && CameraShowWords.state(cam2).text == "Ready")
 
+        // The card's Wider and Closer, on the camera that is on air: pressed, it zooms, with the zoom alone in the
+        // request (the church's cameras ignore a zoom sent with a PanTilt of 0, 0); let go, it stops, with a Stop of
+        // the zoom alone after the Stop of both (a Stop of both leaves their zoom running).
+        func zoomPress(_ direction: Double, _ sign: String) async -> (pressed: Bool, released: Bool) {
+            await settled(1)    // the hand move and stop above have gone out
+            let moves = PretendONVIFCamera.sent("ContinuousMove").count, stops = PretendONVIFCamera.sent("Stop").count
+            ShowCameraZoom.hold(cam2.id, direction, true)
+            _ = await presetWait(1) { PretendONVIFCamera.sent("ContinuousMove").count > moves }
+            let body = PretendONVIFCamera.sent("ContinuousMove").dropFirst(moves).first ?? ""
+            let pressed = body.contains("<tptz:Velocity><tt:Zoom x=\"\(sign)0.400\"/></tptz:Velocity>")
+            ShowCameraZoom.hold(cam2.id, direction, false)
+            _ = await presetWait(1.5) { PretendONVIFCamera.sent("Stop").count >= stops + 2 }
+            let sent = PretendONVIFCamera.sent("Stop").dropFirst(stops)
+            let released = sent.first?.contains("<tptz:PanTilt>true</tptz:PanTilt><tptz:Zoom>true</tptz:Zoom>") == true
+                && sent.dropFirst().first?.contains("<tptz:PanTilt>false</tptz:PanTilt><tptz:Zoom>true</tptz:Zoom>") == true
+            await settled(0.6)
+            return (pressed, released)
+        }
+        let closer = await zoomPress(1, ""), wider = await zoomPress(-1, "-")
+        check("showCameras.zoom.closerZoomsIn", closer.pressed)
+        check("showCameras.zoom.widerZoomsOut", wider.pressed)
+        check("showCameras.zoom.releaseStops", closer.released && wider.released)
+
         // MARK: The card's words and its picture's clicks
 
         // A preset is said by its name, else just its number, never "Preset 5".
