@@ -3,13 +3,14 @@ import AppKit
 
 // Show > Cameras: the right column's camera tab, there only while camera control is on. Per camera its live picture
 // across the column's width (double-click it to put the camera on air; while following, click a person to follow
-// them), its state in a few words ("At Piano · on air in 2 s", "Following", "No one found") with the full sentence in
+// them; drag it to move the camera, scroll to zoom), its state in a few words ("At Piano · on air in 2 s", "Following", "No one found") with the full sentence in
 // its tooltip, its presets as small buttons (the number, or the name when it has one) and, in the same size and style,
 // Follow a person's Close, Waist and Full toggles (CameraFollowViews), which only the operator starts. Whatever is on
 // (the preset it is at, the shot it follows with) is lit in the strong selection colour. Under them all, Stop all
 // camera movement (also Command-period and Cameras > Stop All Camera Movement). A camera that is on air is marked On
-// air in red and its presets still work: the church decided a person may move the live camera. Moving by hand, saving
-// presets and camera setup stay in Edit > Cameras.
+// air in red and its presets still work: the church decided a person may move the live camera. Dragging the picture
+// moves the camera and scrolling over it zooms (`CameraPictureDrive`); the move pad, focus, saving presets and camera
+// setup stay in Edit > Cameras.
 
 /// Stop all camera movement: every camera stops, a preset on its way stops short, a switch waiting for a camera is
 /// dropped and every camera following a person stops following (`CameraCues.stop`). Works whatever the Show profile locks, as Clear all does.

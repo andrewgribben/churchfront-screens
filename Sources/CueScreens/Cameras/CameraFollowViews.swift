@@ -177,27 +177,68 @@ final class CameraPictureClicks {
 }
 
 /// Over a camera's picture in Show > Cameras: double-click puts the camera on air (its switch macro); while it is
-/// following someone, a click on another person follows them instead, at the same shot.
+/// following someone, a click on another person follows them instead, at the same shot. Dragging moves the camera
+/// and scrolling or pinching zooms it (`CameraPictureDrive`); a press only becomes a drag once the pointer has moved
+/// a few points, so clicks and double-clicks work as before.
 struct CameraPictureClickLayer: View {
     var camera: Camera
     var locked: Bool
     var tracking = CameraTracking.shared
+    var links = CameraLinks.shared
     @State private var clicks: CameraPictureClicks?
+    @State private var drive: CameraPictureDrive?
     @State private var hovering = false
+    @State private var dragging = false
+    @State private var handCursor = false
+    /// While dragging: where the press began and where the pointer is, drawn as a small stick (`CameraDragStick`).
+    @State private var stick: (from: CGPoint, to: CGPoint)?
+    @GestureState private var pressing = false
+
+    /// The picture can move the camera: not locked, and the camera answers.
+    private var canMove: Bool { !locked && links.status[camera.id]?.online == true }
 
     var body: some View {
         GeometryReader { g in
             Color.clear
                 .contentShape(Rectangle())
-                .gesture(SpatialTapGesture().onEnded { e in
-                    let count = NSApp.currentEvent?.clickCount ?? 1
-                    handler().click(at: CameraPictureClicks.unit(e.location, in: g.size), count: count)
-                })
+                .background(CameraPictureDriveAnchor(drive: drive))
+                .gesture(DragGesture(minimumDistance: 0)
+                    .updating($pressing) { _, state, _ in state = true }
+                    .onChanged { v in
+                        let d = driver()
+                        if d.origin == nil { d.pressed(at: v.startLocation) }
+                        if CameraPictureDrive.pointerLeftWindow() { d.cancel(); return }
+                        d.moved(to: v.location, size: g.size)
+                        stick = d.dragging ? d.origin.map { ($0, v.location) } : nil
+                    }
+                    .onEnded { v in
+                        stick = nil
+                        let d = driver()
+                        guard !d.released() else { return }
+                        let count = NSApp.currentEvent?.clickCount ?? 1
+                        handler().click(at: CameraPictureClicks.unit(v.location, in: g.size), count: count)
+                    })
         }
+        // A press the system took away without the button coming up (the view went, another gesture won) lets the
+        // camera go. Looked at once the button's own handling is done, so a click is still a click.
+        .onChange(of: pressing) { _, down in
+            guard !down, let d = drive else { return }
+            DispatchQueue.main.async { if d.origin != nil { d.released() } }
+        }
+        .overlay { if let stick { CameraDragStick(from: stick.from, to: stick.to).allowsHitTesting(false) } }
         // Under the pointer the picture's edge brightens, as the buttons' do.
         .overlay(RoundedRectangle(cornerRadius: Signal.rSM).strokeBorder(Signal.inkSubtle, lineWidth: 1)
-            .opacity(hovering && !locked ? 1 : 0).allowsHitTesting(false))
-        .onHover { hovering = $0 }
+            .opacity((hovering || dragging) && !locked ? 1 : 0).allowsHitTesting(false))
+        .onHover { inside in
+            hovering = inside
+            updateCursor()
+        }
+        .onChange(of: canMove) { _, _ in updateCursor() }
+        .onAppear { driver().begin() }
+        .onDisappear {
+            drive?.end()
+            if handCursor { NSCursor.pop(); handCursor = false }
+        }
         .contextMenu {
             Button("Put \(camera.name) on Air") { CameraGoLive.run(camera) }
                 .disabled(locked || CameraGoLive.refusal(camera) != nil)
@@ -212,11 +253,38 @@ struct CameraPictureClickLayer: View {
         .accessibilityAction(named: "Put on air") { if !locked { CameraGoLive.run(camera) } }
     }
 
+    /// An open hand over a picture that can move its camera, a closed one while dragging.
+    private func updateCursor() {
+        let want = hovering && canMove
+        if want && !handCursor { NSCursor.openHand.push(); handCursor = true }
+        if !want && handCursor && !dragging { NSCursor.pop(); handCursor = false }
+    }
+
+    private func driver() -> CameraPictureDrive {
+        if let drive { return drive }
+        let id = camera.id
+        let made = CameraPictureDrive(cameraID: id) { Self.canMoveNow(id) }
+        made.onDragging = { on in
+            dragging = on
+            if !on { stick = nil }
+            if on { NSCursor.closedHand.set() } else { (handCursor ? NSCursor.openHand : NSCursor.arrow).set(); updateCursor() }
+        }
+        drive = made
+        return made
+    }
+
+    /// Whether the picture may move camera `id` now: the Show profile doesn't lock the tab and the camera answers.
+    /// Read on every move, since the drag outlives a change of profile.
+    static func canMoveNow(_ id: UUID) -> Bool {
+        !lockedNow() && CameraLinks.shared.status[id]?.online == true
+    }
+
     private var help: String {
         if locked { return "Locked by the Show profile" }
         let following = tracking.isFollowing(camera.id) ? " Click a person to follow them instead." : ""
-        if let why = CameraGoLive.refusal(camera) { return why + following }
-        return "Double-click to put \(camera.name) on air." + following
+        let move = canMove ? " Drag to move, scroll to zoom." : ""
+        if let why = CameraGoLive.refusal(camera) { return why + following + move }
+        return "Double-click to put \(camera.name) on air." + following + move
     }
 
     private func handler() -> CameraPictureClicks {
@@ -243,6 +311,24 @@ struct CameraPictureClickLayer: View {
     static func double(_ id: UUID) -> Bool {
         guard !lockedNow(), let c = Store.shared.show.camera(id) else { return false }
         return CameraGoLive.run(c) == nil
+    }
+}
+
+/// A drag on a camera's picture, drawn as a joystick's stick: a ring where the press began and a line to the
+/// pointer. The longer the line, the faster the camera turns.
+struct CameraDragStick: View {
+    var from: CGPoint
+    var to: CGPoint
+
+    var body: some View {
+        ZStack {
+            Path { p in p.move(to: from); p.addLine(to: to) }
+                .stroke(Signal.accent.opacity(0.9), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            Circle().stroke(Signal.accent, lineWidth: 1.5).frame(width: 12, height: 12).position(from)
+            Circle().fill(Signal.accent).frame(width: 6, height: 6).position(to)
+        }
+        .shadow(color: .black.opacity(0.5), radius: 1)
+        .accessibilityHidden(true)
     }
 }
 

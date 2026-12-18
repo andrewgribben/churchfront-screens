@@ -6,6 +6,24 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- Show > Cameras: drag a camera's picture to move the camera, and scroll or pinch over it to zoom. A press becomes a
+  drag only once the pointer has moved 4 points, so a click (pick a person while following) and a double-click (go
+  live) work as before. While dragging, the camera pans and tilts toward the pointer: right and up on the picture are
+  right and up for the camera, including a camera hung upside down. The speed grows with the distance from where the
+  button went down. Nothing moves within 6 points of that spot, and full speed is reached at 30% of the picture's
+  width (at least 48 points). A small stick drawn from that spot to the pointer shows the drag. The camera stops when
+  the button comes up, the window or app loses focus, the pointer leaves the window, the Show profile locks the tab,
+  the camera stops answering, or the card goes away. Scrolling up or pinching apart zooms in. The zoom runs while the
+  scroll goes on and stops a quarter of a second after it ends, or as soon as the trackpad gesture ends. A trackpad
+  gesture or mouse wheel that started on the column keeps scrolling the column when a picture passes under the
+  pointer. Requests are throttled: a new speed is sent only when it changes by a step of 0.05, at most every 0.1 s.
+  Dragging or zooming ends Follow a person on that camera, like any move by hand. On air is allowed (operator moves are
+  never held). Practice writes the move to the log and sends nothing. A locked or not-answering camera ignores the
+  picture (no cursor change, and scrolling goes to the column). Open and closed hand cursors and the tooltip
+  ("Drag to move, scroll to zoom") are the only other cues. Tried on Camera 1: pan right and left, and zoom in and out,
+  each start and stop as asked. Debug builds add checks to CAMERAS (CameraPictureDriveSelfTest), SHOWCAMERAS and
+  TRACKING, and CUESCREENS_PICTUREPOINTER, which sends drags and wheel ticks to a test copy's picture without taking
+  the Mac's pointer (issue #127).
 - Show > Cameras: double-click a camera's picture to put it on air. It runs the camera's switch macro, the same way as
   the macro's own button, its key or Companion, including the macro's transition. A camera with no switch macro does
   nothing, and the picture's tooltip says why. A right-click on the picture offers the same command (and Stop

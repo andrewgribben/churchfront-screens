@@ -124,6 +124,28 @@ extension BugfixSelfTest {
         check("tracking.words.stopClears", stopped?.text == "Stopped following" && stopped?.detail.contains("Stop all camera movement") == true
               && clears != nil && CameraFollowWords.state(cam, onAir: false) == nil && CameraFollowWords.clears(cam) == nil)
         CameraFollowWords.shownFor = wasShown
+
+        // Dragging the picture, or scrolling it to zoom, ends Follow a person on that camera (a move by hand); a
+        // click on it while following still picks a person, and doesn't stop following.
+        func followAgain() async -> Bool {
+            tracking.press(cam.id, size: .waist, by: .forTests)
+            return await wait(4) { tracking.states[cam.id]?.phase == .following }
+        }
+        let picture = CameraPictureDrive(cameraID: cam.id) { true }
+        let followingBeforeClick = await followAgain()
+        picture.pressed(at: CGPoint(x: 100, y: 80))
+        picture.moved(to: CGPoint(x: 102, y: 80), size: CGSize(width: 300, height: 169))
+        let clickIsClick = !picture.released() && tracking.isFollowing(cam.id)
+        check("tracking.picture.clickKeepsFollowing", followingBeforeClick && clickIsClick)
+        picture.pressed(at: CGPoint(x: 100, y: 80))
+        picture.moved(to: CGPoint(x: 160, y: 80), size: CGSize(width: 300, height: 169))
+        let dragStopped = !tracking.isFollowing(cam.id) && tracking.ended[cam.id]?.text == "it was moved by hand"
+        picture.released()
+        check("tracking.picture.dragStopsFollowing", dragStopped)
+        let followingBeforeZoom = await followAgain()
+        picture.scrolled(dy: 5, precise: true)
+        check("tracking.picture.zoomStopsFollowing", followingBeforeZoom && !tracking.isFollowing(cam.id))
+        picture.letGo()
         CameraTracking.detectorForTests = nil
     }
 
