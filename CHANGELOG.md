@@ -290,6 +290,14 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   (Go) and can be picked with VoiceOver and Full Keyboard Access.
 
 ### Fixed
+- Cameras: a PTZ camera's Upside down turns only its picture stream (Show and Edit camera cards, preset pictures,
+  stills for Claude, what Follow a person reads) and keeps pan and tilt matching that picture. It never turns the
+  camera's video input: the media layer, the video input layer, Stream, Stream NDI and every screen show the USB input
+  as it comes, since the camera flips its own HDMI picture. The code never turned the input; the checkbox's tooltip and
+  the connector's descriptions now say so. Debug builds add the same checks to CAMERAS (and so BUGFIX) and a new
+  VIDEOINPUTS suite (CUESCREENS_VIDEOINPUTSTEST): with Upside down on, the switch macro puts the input live with no
+  adjustment, it renders unturned on the video input and media layers, the frames match those with Upside down off,
+  the preview is turned and moves go out as asked (issue #123).
 - Show's right-column tab (Messages, Timers, Props, Macros, Cameras, Sync) reopens on the one last picked, between
   launches, for each Mac user. It always opened on Messages before: the tab was a fixed default that was never saved.
   The choice is kept by the tab's name, so dragging tabs to a new order keeps it. When the saved tab is not in the row at

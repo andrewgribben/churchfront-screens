@@ -31,7 +31,9 @@ struct Camera: Codable, Hashable, Identifiable {
     /// How fast the joystick and arrow keys move it, 0.05 to 1.
     var speed = Camera.defaultSpeed
     /// The camera hangs upside down: Screens turns its picture (the Cameras tabs, preset pictures, stills for
-    /// Claude, what Follow a person looks at) the right way up. Nothing on the camera itself changes. Moves are sent
+    /// Claude, what Follow a person looks at) the right way up. Only that picture stream is turned: the camera's video
+    /// input, the media layer, Stream, Stream NDI and every screen show the input as it comes (the camera flips its
+    /// own HDMI picture). Nothing on the camera itself changes. Moves are sent
     /// as they are: a camera hung upside down reverses its own pan and tilt (Camera 2 does, as tried on the camera),
     /// so they already go the way the turned picture looks; turning them round here as well sent them backwards.
     var upsideDown = false

@@ -118,6 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             BugfixSelfTest.cameraPictureProbeRunIfAsked()
             BugfixSelfTest.bibleRunIfAsked()
             BugfixSelfTest.camerasRunIfAsked()
+            BugfixSelfTest.videoInputsRunIfAsked()
             BugfixSelfTest.cameraTabRunIfAsked()
             BugfixSelfTest.cameraPresetsRunIfAsked()
             BugfixSelfTest.cameraCuesRunIfAsked()
