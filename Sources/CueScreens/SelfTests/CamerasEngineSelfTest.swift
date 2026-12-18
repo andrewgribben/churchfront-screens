@@ -324,6 +324,8 @@ extension BugfixSelfTest {
 
         // A camera hung upside down, and the camera screens' words (CameraUpsideDownSelfTest).
         await camerasUpsideDown(check)
+        // Upside down never turns the camera's video input on the screens (CameraUpsideDownSelfTest).
+        await videoInputUnturned(check)
     }
 
     /// Lets the main queue run (the link answers there) until `done` or the time is up.

@@ -109,6 +109,141 @@ extension BugfixSelfTest {
     }
 }
 
+/// Upside down never reaches the video input (part of CAMERAS, VIDEOINPUTS and so BUGFIX): with it on, the camera's
+/// switch macro puts its USB video input live unturned on the video input layer and the media layer, as Stream and
+/// Stream NDI send them; only the camera's picture stream (the camera panels, stills) is turned, and moves still go
+/// out as asked. The camera flips its own HDMI picture, so turning the input here would put it upside down on air.
+extension BugfixSelfTest {
+    /// The video input checks on their own: CUESCREENS_VIDEOINPUTSTEST=<report.json>.
+    @MainActor static func videoInputsRunIfAsked() {
+        guard let out = ProcessInfo.processInfo.environment["CUESCREENS_VIDEOINPUTSTEST"] else { return }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            var r: [String: Any] = [:]
+            func check(_ name: String, _ ok: Bool) { r[name] = ok }
+            await videoInputUnturned(check)
+            r["failed"] = r.filter { ($0.value as? Bool) == false }.map(\.key).sorted()
+            if let d = try? JSONSerialization.data(withJSONObject: r, options: [.prettyPrinted, .sortedKeys]) { try? d.write(to: URL(fileURLWithPath: out)) }
+            NSApp.terminate(nil)
+        }
+    }
+
+    @MainActor static func videoInputUnturned(_ check: (String, Bool) -> Void) async {
+        let store = Store.shared, live = Live.shared
+        let wasShow = store.show, wasMedia = live.media, wasInput = live.videoInput
+        defer {
+            live.media = wasMedia
+            live.videoInput = wasInput
+            store.editShow { $0 = wasShow }
+        }
+        guard let li = store.show.looks.firstIndex(where: { $0.id == store.currentLook.id }) else {
+            check("videoInput.setup", false); return
+        }
+
+        // A made-up USB video input with a different colour in each corner, so a half turn shows.
+        let deviceID = "test:upside-down-input"
+        let capture = CameraCaptures.capture(deviceID)
+        let (w, h) = (64, 36)
+        var buffer: CVPixelBuffer?
+        CVPixelBufferCreate(kCFAllocatorDefault, w, h, kCVPixelFormatType_32BGRA,
+                            [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer)
+        typealias Pixel = SIMD3<UInt8>
+        let tl = Pixel(255, 0, 0), tr = Pixel(0, 255, 0), bl = Pixel(0, 0, 255), br = Pixel(255, 255, 0)
+        if let buffer, CVPixelBufferLockBaseAddress(buffer, []) == kCVReturnSuccess, let base = CVPixelBufferGetBaseAddress(buffer) {
+            let row = CVPixelBufferGetBytesPerRow(buffer)
+            for y in 0..<h {
+                for x in 0..<w {
+                    let c = y < h / 2 ? (x < w / 2 ? tl : tr) : (x < w / 2 ? bl : br)
+                    let p = base.advanced(by: y * row + x * 4).assumingMemoryBound(to: UInt8.self)
+                    p[0] = c.z; p[1] = c.y; p[2] = c.x; p[3] = 255
+                }
+            }
+            CVPixelBufferUnlockBaseAddress(buffer, [])
+        }
+        capture.retain()
+        capture.setTestFrame(buffer)
+        defer { capture.setTestFrame(nil); capture.release() }
+
+        // Camera 2 as the owner has it: Upside down on, its input picked and a switch macro that plays the input.
+        let input = MediaRef(path: "camera:" + deviceID, kind: .camera, loop: true, muted: true)
+        let macro = Macro(name: "Upside test switch", actions: [.playVideoInput(input)])
+        let cam = Camera(name: "Upside test", host: "127.0.0.1", inputID: input.path, switchMacroID: macro.id, upsideDown: true)
+        let projector = ScreenConfig(name: "Test projector", enabled: false)
+        let stream = ScreenConfig(name: "Test stream", enabled: false)
+        store.editShow {
+            $0.cameras = [cam]
+            $0.cameraSettings.practice = false
+            $0.macros.append(macro)
+            $0.screens = [projector, stream]
+            $0.looks[li].screens[projector.id] = ScreenLook(layers: [.media, .slide, .messages])
+            $0.looks[li].screens[stream.id] = ScreenLook(layers: [.videoInput, .media, .slide, .messages])
+            $0.mediaTransition = Transition(kind: .cut)
+        }
+        live.media = nil
+        live.videoInput = nil
+
+        func framePixel(_ frame: CVPixelBuffer, _ x: Int, _ y: Int) -> Pixel? {
+            guard CVPixelBufferLockBaseAddress(frame, .readOnly) == kCVReturnSuccess else { return nil }
+            defer { CVPixelBufferUnlockBaseAddress(frame, .readOnly) }
+            guard let base = CVPixelBufferGetBaseAddress(frame) else { return nil }
+            let p = base.advanced(by: y * CVPixelBufferGetBytesPerRow(frame) + x * 4).assumingMemoryBound(to: UInt8.self)
+            return Pixel(p[2], p[1], p[0])
+        }
+        func near(_ a: Pixel?, _ b: Pixel) -> Bool {
+            guard let a else { return false }
+            return (0..<3).allSatisfy { abs(Int(a[$0]) - Int(b[$0])) < 40 }
+        }
+        /// The four corners of a screen's frame as its outputs send it, unturned: top left red, bottom right yellow.
+        func unturned(_ screen: UUID) -> Bool {
+            let out = NDIOutputs.compositor(screenID: screen, format: .landscape, alpha: false)
+            out.refreshOverlay()
+            guard let f = out.renderFrame() else { return false }
+            let fw = CVPixelBufferGetWidth(f), fh = CVPixelBufferGetHeight(f)
+            return near(framePixel(f, fw / 8, fh / 8), tl) && near(framePixel(f, fw * 7 / 8, fh / 8), tr)
+                && near(framePixel(f, fw / 8, fh * 7 / 8), bl) && near(framePixel(f, fw * 7 / 8, fh * 7 / 8), br)
+        }
+
+        // The switch macro puts the input live as it is: no adjustment carried with it.
+        live.runSwitchMacro(macro.id)
+        let end = Date().addingTimeInterval(3)
+        while Date() < end, live.videoInput?.path != input.path { try? await Task.sleep(nanoseconds: 20_000_000) }
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        check("videoInput.macroPutsInputLive", live.videoInput?.path == input.path)
+        check("videoInput.macroCarriesNoTurn", live.videoInput?.adjust == nil && store.show.macros.last?.actions == [.playVideoInput(input)])
+
+        // On the video input layer (Stream and Stream NDI send this frame), unturned with Upside down on.
+        check("videoInput.inputLayerUnturned", unturned(stream.id))
+        // The same input on the media layer, unturned too.
+        live.videoInput = nil
+        live.media = input
+        check("videoInput.mediaLayerUnturned", unturned(projector.id) && unturned(stream.id))
+        // Upside down off gives the very same frames: the setting plays no part in what goes out.
+        store.editShow { $0.cameras[0].upsideDown = false }
+        let offMedia = unturned(projector.id)
+        live.media = nil
+        live.videoInput = input
+        let offInput = unturned(stream.id)
+        store.editShow { $0.cameras[0].upsideDown = true }
+        check("videoInput.sameWithUpsideDownOff", offMedia && offInput && unturned(stream.id))
+
+        // Only the camera's picture stream is turned: the camera panels and the stills.
+        guard let c = store.show.camera(cam.id) else { check("videoInput.previewTurned", false); return }
+        let panel = CameraPictureView(url: "rtsp://127.0.0.1:554/live/av1", name: c.name, upsideDown: c.upsideDown)
+        if let img = quadrantImage() {
+            let still = CameraStill.kept(img, c, rightWayUp: true)
+            check("videoInput.previewTurned", panel.upsideDown && pixel(still, 0, 0) == pixel(img, img.width - 1, img.height - 1))
+        } else {
+            check("videoInput.previewTurned", false)
+        }
+
+        // Moves still go out as asked, as before.
+        let fake = RecordingLink()
+        let gate = PracticeGate(camera: cam.id, real: fake)
+        gate.drive(pan: 0.5, tilt: -0.25)
+        check("videoInput.controlsUnchanged", fake.drives.first.map { $0.pan == 0.5 && $0.tilt == -0.25 } == true)
+    }
+}
+
 /// A link that only writes down what it was asked to do.
 private final class RecordingLink: PTZLink {
     var onState: ((Bool) -> Void)?
