@@ -361,6 +361,8 @@ extension BugfixSelfTest {
         await camerasUpsideDown(check)
         // Upside down never turns the camera's video input on the screens (CameraUpsideDownSelfTest).
         await videoInputUnturned(check)
+        // Dragging and scrolling a camera's picture in Show (CameraPictureDriveSelfTest).
+        await cameraPictureDrive(check)
     }
 
     /// Lets the main queue run (the link answers there) until `done` or the time is up.

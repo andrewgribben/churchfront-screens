@@ -139,6 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ShowCamerasShots.runIfAsked()
             CameraTrackingShots.runIfAsked()
             ShowCameraCardShots.runIfAsked()
+            ShowCameraPointerDemo.runIfAsked()
             ShowCameraCrossedShots.runIfAsked()
             ShowCameraClickDemo.runIfAsked()
             EditTabsShots.runIfAsked()

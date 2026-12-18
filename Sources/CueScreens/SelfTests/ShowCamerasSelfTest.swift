@@ -286,6 +286,9 @@ extension BugfixSelfTest {
               && CameraShowWords.presetWord(cam1.id, 5) == "5")
         check("showCameras.words.detail", CameraShowWords.state(cam1).detail.contains("5"))
 
+        // Dragging and scrolling the pictures, once the switch waiting above has given way to that recall.
+        await showCamerasPictureDrive(check, cam1: cam1.id, cam2: cam2.id)
+
         // Double-click: the camera's switch macro runs, as its own button would, and puts it on air.
         let switchMacro = Macro(name: "Camera 1 shot", actions: [.playVideoInput(MediaRef(path: "camera:test:show-cameras-one", kind: .camera, loop: true, muted: true))])
         store.editShow { s in
@@ -474,6 +477,119 @@ extension BugfixSelfTest {
         if let item, let menu = item.menu, let i = menu.items.firstIndex(of: item) { menu.performActionForItem(at: i) }
         await settled()
         check("showCameras.menu.stops", cues.pending.isEmpty && followStopped == stopsBeforeKey + 4)
+    }
+
+    /// Dragging and scrolling a card's picture (`CameraPictureDrive`) against the pretend cameras: a drag on the
+    /// camera on air pans it (operator moves are never held) and the release stops it; a scroll zooms with the zoom
+    /// alone and stops shortly after; a camera hung upside down is driven as asked (right is right on its turned
+    /// picture); practice writes the move down and sends nothing; the locked Show profile and a camera that doesn't
+    /// answer send nothing.
+    @MainActor static func showCamerasPictureDrive(_ check: (String, Bool) -> Void, cam1 id1: UUID, cam2 id2: UUID) async {
+        let store = Store.shared
+        func settled(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+        func moves() -> [String] { PretendONVIFCamera.sent("ContinuousMove") }
+        func stops() -> Int { PretendONVIFCamera.sent("Stop").count }
+        func picture(_ id: UUID) -> CameraPictureDrive { CameraPictureDrive(cameraID: id) { CameraPictureClickLayer.canMoveNow(id) } }
+        let size = CGSize(width: 300, height: 169)
+        /// A drag from the middle by `dx`, `dy` points, held a moment, then let go. Returns the first move sent and
+        /// whether at least two stops followed the release.
+        func drag(_ id: UUID, _ dx: CGFloat, _ dy: CGFloat) async -> (move: String?, stopped: Bool) {
+            await settled(0.8)
+            let m = moves().count
+            let d = picture(id)
+            d.pressed(at: CGPoint(x: 150, y: 84))
+            d.moved(to: CGPoint(x: 150 + dx, y: 84 + dy), size: size)
+            _ = await presetWait(1) { moves().count > m }
+            let first = moves().dropFirst(m).first
+            let s = stops()
+            d.released()
+            let stopped = await presetWait(1.5) { stops() >= s + 2 }
+            return (first, stopped)
+        }
+        func panX(_ body: String?) -> Double? {
+            guard let body, let r = body.range(of: "<tt:PanTilt x=\""), let end = body[r.upperBound...].firstIndex(of: "\"") else { return nil }
+            return Double(body[r.upperBound..<end])
+        }
+        func tiltY(_ body: String?) -> Double? {
+            guard let body, let r = body.range(of: "\" y=\""), let end = body[r.upperBound...].firstIndex(of: "\"") else { return nil }
+            return Double(body[r.upperBound..<end])
+        }
+
+        // On air: a drag right pans right, a drag up tilts up, and the release stops it.
+        let onAir = store.show.camera(id2).map { CameraOnAir.state($0) == .onAir } == true
+        let right = await drag(id2, 70, 0), up = await drag(id2, 0, -70)
+        check("showCameras.pictureDrive.onAirPans", onAir && (panX(right.move) ?? 0) > 0 && tiltY(right.move) == 0)
+        check("showCameras.pictureDrive.upTilts", (tiltY(up.move) ?? 0) > 0 && panX(up.move) == 0)
+        check("showCameras.pictureDrive.releaseStops", right.stopped && up.stopped)
+        let left = await drag(id2, -70, 30)
+        check("showCameras.pictureDrive.leftAndDown", (panX(left.move) ?? 0) < 0 && (tiltY(left.move) ?? 0) < 0)
+
+        // Scrolling zooms with the zoom alone in the request, and stops shortly after the scroll.
+        await settled(0.8)
+        let m = moves().count, s = stops()
+        let d = picture(id2)
+        d.scrolled(dy: 6, precise: true)
+        _ = await presetWait(1) { moves().count > m }
+        let zoomBody = moves().dropFirst(m).first ?? ""
+        let zoomStopped = await presetWait(1.5) { stops() >= s + 2 }
+        check("showCameras.pictureDrive.scrollZooms", zoomBody.contains("<tptz:Velocity><tt:Zoom x=\"0.") && !zoomBody.contains("PanTilt")
+              && zoomStopped && !d.moving)
+
+        // Upside down: a drag right still sends a pan right (the camera reverses its own, so its turned picture
+        // moves right).
+        store.editShow { s in if let i = s.cameras.firstIndex(where: { $0.id == id1 }) { s.cameras[i].upsideDown = true } }
+        let turned = await drag(id1, 70, 0)
+        check("showCameras.pictureDrive.upsideDownAsAsked", (panX(turned.move) ?? 0) > 0 && turned.stopped)
+        store.editShow { s in if let i = s.cameras.firstIndex(where: { $0.id == id1 }) { s.cameras[i].upsideDown = false } }
+
+        // Practice: written down, nothing sent.
+        store.editShow { $0.cameraSettings.practice = true }
+        await settled(0.8)
+        let practiceMoves = moves().count
+        let p = picture(id1)
+        p.pressed(at: CGPoint(x: 150, y: 84))
+        p.moved(to: CGPoint(x: 220, y: 84), size: size)
+        let said = CameraPractice.shared.entries.last?.text ?? ""
+        p.released()
+        p.scrolled(dy: 6, precise: true)
+        await settled(0.6)
+        check("showCameras.pictureDrive.practiceLogsOnly", moves().count == practiceMoves && said.contains("would have moved Camera 1 right")
+              && CameraPractice.shared.entries.suffix(4).contains { $0.text.contains("would have zoomed Camera 1 in") })
+        store.editShow { $0.cameraSettings.practice = false }
+
+        // Locked by the Show profile: nothing is sent, and the press is not a click either.
+        UIState.shared.mode = .operate
+        store.editShow { $0.showProfile.set(.cameras, .locked) }
+        await settled(0.5)
+        let lockedMoves = moves().count
+        let l = picture(id1)
+        l.pressed(at: CGPoint(x: 150, y: 84))
+        let lockedNotClick = l.moved(to: CGPoint(x: 220, y: 84), size: size)
+        let lockedScroll = l.scrolled(dy: 6, precise: true)
+        await settled(0.5)
+        check("showCameras.pictureDrive.lockedNothing", !CameraPictureClickLayer.canMoveNow(id1) && lockedNotClick && l.released()
+              && !lockedScroll && moves().count == lockedMoves)
+        store.editShow { $0.showProfile.set(.cameras, .open) }
+        // A linked camera that stops answering can't be moved from its picture: a drag sends nothing and isn't a
+        // click, a scroll goes to the column. Answering again, it can.
+        let answering = CameraPictureClickLayer.canMoveNow(id1)
+        PretendONVIFCamera.with { PretendONVIFCamera.silent = true }
+        CameraLinks.shared.restart(id1)
+        let quiet = await presetWait(8) { CameraLinks.shared.status[id1]?.online == false }
+        let quietMoves = moves().count
+        let q = picture(id1)
+        q.pressed(at: CGPoint(x: 150, y: 84))
+        let quietNotClick = q.moved(to: CGPoint(x: 220, y: 84), size: size)
+        let quietScroll = q.scrolled(dy: 6, precise: true)
+        await settled(0.5)
+        check("showCameras.pictureDrive.notAnswering", answering && quiet && !CameraPictureClickLayer.canMoveNow(id1) && quietNotClick
+              && q.released() && !quietScroll && moves().count == quietMoves)
+        PretendONVIFCamera.with { PretendONVIFCamera.silent = false }
+        CameraLinks.shared.restart(id1)
+        // The pretend cameras go quiet together: both answer again before the checks after this.
+        if CameraLinks.shared.status[id2]?.online != true { CameraLinks.shared.restart(id2) }
+        let back = await presetWait(8) { CameraLinks.shared.status[id1]?.online == true && CameraLinks.shared.status[id2]?.online == true }
+        check("showCameras.pictureDrive.answeringAgain", back && CameraPictureClickLayer.canMoveNow(id1))
     }
 }
 #endif
