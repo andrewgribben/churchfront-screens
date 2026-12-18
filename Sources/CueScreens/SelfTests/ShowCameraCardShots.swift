@@ -107,8 +107,19 @@ enum ShowCameraCardShots {
             }
             try? await Task.sleep(nanoseconds: 1_000_000_000)
             live.playVideoInput(MediaRef(path: "camera:test:card-shots-two", kind: .camera, loop: true, muted: true))
+            // The two shots look alike by design (only the incoming camera is marked either way), so what was
+            // leaving when each was taken goes in a note beside them.
+            var notes: [String] = []
+            @MainActor func note(_ name: String) {
+                let cams = store.show.cameras
+                let leaving = cams.filter { CameraOnAir.isLeaving($0) }.map(\.name)
+                notes.append("\(name): on air \(CameraOnAir.onAir().map(\.name)), leaving \(leaving)")
+            }
             await card("13-dissolve-only-incoming-on-air", wait: 0.2, height: 1020)
+            note("13-dissolve-only-incoming-on-air")
             await card("14-after-dissolve", wait: 4.5, height: 1020)
+            note("14-after-dissolve")
+            try? notes.joined(separator: "\n").write(to: dir.appendingPathComponent("13-14-states.txt"), atomically: true, encoding: .utf8)
             live.stopVideoInput()
             pic.stop()
             exit(0)

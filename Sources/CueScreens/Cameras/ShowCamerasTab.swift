@@ -211,10 +211,10 @@ private struct ShowCameraCard: View {
         func help(_ what: String) -> String {
             if locked { return "Locked by the Show profile" }
             if !on { return "Zooms once \(camera.name) answers" }
-            return "Hold to zoom \(camera.name) \(what).\(air)"
+            return "Hold to zoom \(what)" + (onAir ? ".\(air)" : "")
         }
         return HStack(spacing: 5) {
-            Image(systemName: "plus.magnifyingglass")
+            Image(systemName: "magnifyingglass")
                 .font(.system(size: 14, weight: .regular))
                 .foregroundStyle(Signal.inkMuted)
                 .frame(width: 20)
