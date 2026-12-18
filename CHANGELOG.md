@@ -20,7 +20,8 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   Dragging or zooming ends Follow a person on that camera, like any move by hand. On air is allowed (operator moves are
   never held). Practice writes the move to the log and sends nothing. A locked or not-answering camera ignores the
   picture (no cursor change, and scrolling goes to the column). Open and closed hand cursors and the tooltip
-  ("Drag to move, scroll to zoom") are the only other cues. Tried on Camera 1: pan right and left, and zoom in and out,
+  ("Drag to move, scroll to zoom") are the only other cues; the line drawn from the mouse-down point stops growing
+  at full speed. The drag stops when the card's own window or the app loses focus, not when another window does. Tried on Camera 1: pan right and left, and zoom in and out,
   each start and stop as asked. Debug builds add checks to CAMERAS (CameraPictureDriveSelfTest), SHOWCAMERAS and
   TRACKING, and CUESCREENS_PICTUREPOINTER, which sends drags and wheel ticks to a test copy's picture without taking
   the Mac's pointer (issue #127).

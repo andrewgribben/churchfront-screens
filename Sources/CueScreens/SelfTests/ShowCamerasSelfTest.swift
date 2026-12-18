@@ -570,8 +570,26 @@ extension BugfixSelfTest {
         check("showCameras.pictureDrive.lockedNothing", !CameraPictureClickLayer.canMoveNow(id1) && lockedNotClick && l.released()
               && !lockedScroll && moves().count == lockedMoves)
         store.editShow { $0.showProfile.set(.cameras, .open) }
-        // A camera that doesn't answer can't be moved from its picture.
-        check("showCameras.pictureDrive.notAnswering", CameraPictureClickLayer.canMoveNow(id1) && !CameraPictureClickLayer.canMoveNow(UUID()))
+        // A linked camera that stops answering can't be moved from its picture: a drag sends nothing and isn't a
+        // click, a scroll goes to the column. Answering again, it can.
+        let answering = CameraPictureClickLayer.canMoveNow(id1)
+        PretendONVIFCamera.with { PretendONVIFCamera.silent = true }
+        CameraLinks.shared.restart(id1)
+        let quiet = await presetWait(8) { CameraLinks.shared.status[id1]?.online == false }
+        let quietMoves = moves().count
+        let q = picture(id1)
+        q.pressed(at: CGPoint(x: 150, y: 84))
+        let quietNotClick = q.moved(to: CGPoint(x: 220, y: 84), size: size)
+        let quietScroll = q.scrolled(dy: 6, precise: true)
+        await settled(0.5)
+        check("showCameras.pictureDrive.notAnswering", answering && quiet && !CameraPictureClickLayer.canMoveNow(id1) && quietNotClick
+              && q.released() && !quietScroll && moves().count == quietMoves)
+        PretendONVIFCamera.with { PretendONVIFCamera.silent = false }
+        CameraLinks.shared.restart(id1)
+        // The pretend cameras go quiet together: both answer again before the checks after this.
+        if CameraLinks.shared.status[id2]?.online != true { CameraLinks.shared.restart(id2) }
+        let back = await presetWait(8) { CameraLinks.shared.status[id1]?.online == true && CameraLinks.shared.status[id2]?.online == true }
+        check("showCameras.pictureDrive.answeringAgain", back && CameraPictureClickLayer.canMoveNow(id1))
     }
 }
 #endif

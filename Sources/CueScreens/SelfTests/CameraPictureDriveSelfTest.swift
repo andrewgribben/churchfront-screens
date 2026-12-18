@@ -41,6 +41,11 @@ extension BugfixSelfTest {
         check("pictureDrive.speed.direction", s(CGSize(width: -60, height: 60), 300).pan < 0 && s(CGSize(width: -60, height: 60), 300).tilt < 0
               && s(CGSize(width: 60, height: -60), 300).pan > 0 && s(CGSize(width: 60, height: -60), 300).tilt > 0)
         check("pictureDrive.speed.smallPicture", s(CGSize(width: 48, height: 0), 100) == (1, 0))
+        // The drawn stick stops growing at full speed (90 points on a 300-point picture), on each axis.
+        let o = CGPoint(x: 150, y: 80)
+        check("pictureDrive.stick.clamped", CameraPictureDrive.stickEnd(from: o, to: CGPoint(x: 400, y: -100), width: 300) == CGPoint(x: 240, y: -10)
+              && CameraPictureDrive.stickEnd(from: o, to: CGPoint(x: 120, y: 120), width: 300) == CGPoint(x: 120, y: 120)
+              && CameraPictureDrive.stickEnd(from: o, to: CGPoint(x: 0, y: 80), width: 100) == CGPoint(x: 102, y: 80))
         check("pictureDrive.speed.stepped", s(CGSize(width: 30, height: 0), 300).pan == s(CGSize(width: 30.4, height: 0), 300).pan)
 
         // A click and a double-click: the pointer moves less than the drag start, nothing is sent, both are clicks.
@@ -97,13 +102,22 @@ extension BugfixSelfTest {
         w.isReleasedWhenClosed = false
         defer { w.close() }
 
-        // Focus lost mid-drag (a window stops being key): the camera stops, the rest of the drag is ignored, and
-        // the button coming up isn't a click.
+        // Focus lost mid-drag (the card's window stops being key): the camera stops, the rest of the drag is ignored,
+        // and the button coming up isn't a click. Another window of the app resigning key changes nothing.
         do {
             let (d, log) = made()
+            let picture = NSView(frame: NSRect(x: 0, y: 0, width: 100, height: 60))
+            w.contentView?.addSubview(picture)
+            defer { picture.removeFromSuperview() }
+            d.pictureView = picture
             d.begin()
             d.pressed(at: CGPoint(x: 100, y: 80))
             d.moved(to: CGPoint(x: 160, y: 80), size: size)
+            let other = NSWindow(contentRect: NSRect(x: -4000, y: -3000, width: 50, height: 50), styleMask: [.titled], backing: .buffered, defer: true)
+            other.isReleasedWhenClosed = false
+            NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: other)
+            NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: nil)
+            check("pictureDrive.otherWindowKeepsDrag", log.stops == 0 && d.dragging && d.moving)
             NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: w)
             let stopped = log.stops == 1 && !d.moving && d.cancelled
             d.moved(to: CGPoint(x: 200, y: 80), size: size)

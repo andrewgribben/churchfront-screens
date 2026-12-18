@@ -16,7 +16,7 @@ import SwiftUI
 /// `minInterval`, with the latest speed sent once the interval is up. The link renews a move before the camera's own
 /// timeout, so a still pointer keeps the camera going at the same speed.
 ///
-/// Never left moving: the camera stops when the button comes up, when the window or the app loses focus, when the
+/// Never left moving: the camera stops when the button comes up, when the card's window or the app loses focus, when the
 /// pointer leaves the window, when the Show profile locks the tab or the camera stops answering mid-drag, and when
 /// the card goes away. A drag or zoom ends Follow a person on that camera, as any move by hand does. Practice mode is
 /// handled by the camera's link (written down, nothing sent); a camera on air moves (the church's decision).
@@ -107,6 +107,14 @@ final class CameraPictureDrive {
         }
         // Down on the screen is negative tilt.
         return (axis(offset.width), axis(-offset.height))
+    }
+
+    /// Where the drag stick ends for the pointer at `to`: the pointer itself, held back on each axis to the distance
+    /// that gives full speed, so the line never promises more speed than the camera is sent.
+    static func stickEnd(from: CGPoint, to: CGPoint, width: CGFloat) -> CGPoint {
+        let full = max(minReach, width * reach)
+        func clamp(_ d: CGFloat) -> CGFloat { min(full, max(-full, d)) }
+        return CGPoint(x: from.x + clamp(to.x - from.x), y: from.y + clamp(to.y - from.y))
     }
 
     /// The zoom speed for one scroll: up is in. A trackpad's precise deltas set the speed by how fast the fingers
@@ -310,11 +318,18 @@ final class CameraPictureDrive {
     func begin() {
         guard monitor == nil else { return }
         let center = NotificationCenter.default
-        for name in [NSWindow.didResignKeyNotification, NSApplication.didResignActiveNotification] {
-            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.letGo() }
-            })
-        }
+        // The card's own window stops being key (another window of the app, a sheet, an alert), or the app stops
+        // being active. Another window of the app resigning key while this one stays key is no reason to stop.
+        observers.append(center.addObserver(forName: NSWindow.didResignKeyNotification, object: nil, queue: .main) { [weak self] note in
+            let window = note.object as? NSWindow
+            MainActor.assumeIsolated {
+                guard let self, let window, window === self.pictureView?.window else { return }
+                self.letGo()
+            }
+        })
+        observers.append(center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.letGo() }
+        })
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .magnify]) { [weak self] e in
             let used = MainActor.assumeIsolated { self.map { $0.handle(e) == nil } ?? false }
             return used ? nil : e

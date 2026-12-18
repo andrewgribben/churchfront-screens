@@ -209,7 +209,7 @@ struct CameraPictureClickLayer: View {
                         if d.origin == nil { d.pressed(at: v.startLocation) }
                         if CameraPictureDrive.pointerLeftWindow() { d.cancel(); return }
                         d.moved(to: v.location, size: g.size)
-                        stick = d.dragging ? d.origin.map { ($0, v.location) } : nil
+                        stick = d.dragging ? d.origin.map { ($0, CameraPictureDrive.stickEnd(from: $0, to: v.location, width: g.size.width)) } : nil
                     }
                     .onEnded { v in
                         stick = nil
@@ -279,12 +279,13 @@ struct CameraPictureClickLayer: View {
         !lockedNow() && CameraLinks.shared.status[id]?.online == true
     }
 
+    /// One short line (the owner's rule for tooltips): what a click does now, else what dragging and a double-click do.
     private var help: String {
         if locked { return "Locked by the Show profile" }
-        let following = tracking.isFollowing(camera.id) ? " Click a person to follow them instead." : ""
-        let move = canMove ? " Drag to move, scroll to zoom." : ""
-        if let why = CameraGoLive.refusal(camera) { return why + following + move }
-        return "Double-click to put \(camera.name) on air." + following + move
+        if tracking.isFollowing(camera.id) { return "Click a person to follow them" }
+        let live = CameraGoLive.refusal(camera) == nil
+        if canMove { return live ? "Drag to move, scroll to zoom, double-click for on air" : "Drag to move, scroll to zoom" }
+        return CameraGoLive.refusal(camera) ?? "Double-click to put \(camera.name) on air"
     }
 
     private func handler() -> CameraPictureClicks {
@@ -315,7 +316,8 @@ struct CameraPictureClickLayer: View {
 }
 
 /// A drag on a camera's picture, drawn as a joystick's stick: a ring where the press began and a line to the
-/// pointer. The longer the line, the faster the camera turns.
+/// pointer. The longer the line, the faster the camera turns; it stops growing at full speed
+/// (`CameraPictureDrive.stickEnd`).
 struct CameraDragStick: View {
     var from: CGPoint
     var to: CGPoint
