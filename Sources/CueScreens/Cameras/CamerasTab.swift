@@ -418,22 +418,31 @@ private struct MovePad: View {
 }
 
 /// A button that acts while held: `change(true)` on press (again every `repeatEvery` seconds while held, for a
-/// camera request that stops unless renewed), `change(false)` on release or when the pointer leaves it.
-private struct HoldButton: View {
+/// camera request that stops unless renewed), `change(false)` on release or when the pointer leaves it. Edit >
+/// Cameras and the Show > Cameras cards (Wider and Closer) use it. `fill` stretches it across the room it is given;
+/// switched off (`enabled` false) it is dimmed and disabled.
+struct HoldButton: View {
     var title: String
     var help: String
     var repeatEvery: TimeInterval? = nil
+    var fill = false
+    var enabled = true
+    var accessibilityName: String? = nil
     var change: (Bool) -> Void
 
     var body: some View {
         HoldArea(help: help, repeatEvery: repeatEvery, change: change) { pressed in
             Text(title).font(Signal.sans(12.5, .medium))
-                .foregroundStyle(pressed ? Signal.bg : Signal.ink)
-                .padding(.horizontal, 12).frame(height: 28)
-                .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(pressed ? Signal.accent : Signal.surfaceRaised))
+                .foregroundStyle(pressed ? Signal.onAction : Signal.ink)
+                .padding(.horizontal, 12).frame(maxWidth: fill ? .infinity : nil).frame(height: 28)
+                // Held, it fills like a selected toggle (the shot buttons beside it on the Show card).
+                .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(pressed ? Signal.accentStrong : Signal.surfaceRaised))
                 .overlay(RoundedRectangle(cornerRadius: Signal.rSM).stroke(Signal.lineStrong))
         }
-        .accessibilityLabel(title)
+        .opacity(enabled ? 1 : 0.4)
+        // Disabled, not just deaf to the pointer, so VoiceOver and the keyboard don't offer it either.
+        .disabled(!enabled)
+        .accessibilityLabel(accessibilityName ?? title)
     }
 }
 
@@ -445,12 +454,14 @@ private struct HoldArea<Label: View>: View {
     @ViewBuilder var label: (Bool) -> Label
     @State private var pressed = false
     @State private var renew: Task<Void, Never>?
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         label(pressed)
             .contentShape(Rectangle())
             .onLongPressGesture(minimumDuration: 3600, maximumDistance: 40, perform: {}, onPressingChanged: { down in
-                guard down != pressed else { return }
+                // A disabled button takes no new press; a release always goes out.
+                guard down != pressed, !down || isEnabled else { return }
                 pressed = down
                 change(down)
                 renew?.cancel(); renew = nil
@@ -468,10 +479,18 @@ private struct HoldArea<Label: View>: View {
                 renew?.cancel(); renew = nil
                 if pressed { pressed = false; change(false) }
             }
+            // Disabled while held (the camera stopped answering, the Show profile locked it): let go, so the camera
+            // is never left moving.
+            .onChange(of: isEnabled) { _, on in
+                guard !on, pressed else { return }
+                renew?.cancel(); renew = nil
+                pressed = false; change(false)
+            }
             .help(help)
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
             .accessibilityAction {
+                guard isEnabled else { return }
                 change(true)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { change(false) }
             }

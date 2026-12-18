@@ -194,11 +194,39 @@ private struct ShowCameraCard: View {
             presets
             // Follow a person: Close, Waist and Full, under the presets (CameraFollowViews).
             CameraFollowSlot(camera: c, onAir: onAir, locked: locked)
+            zoom
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Signal.rMD).fill(Signal.surfaceRaised.opacity(0.7)))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(c.name + (onAir ? ", on air" : ""))
+    }
+
+    /// Wider and Closer, held to zoom, as in Edit > Cameras. Zooming by hand ends Follow a person, as any move by
+    /// hand does. A camera on air can be zoomed (the church allows it); the help says so.
+    private var zoom: some View {
+        let id = camera.id
+        let on = !locked && links.status[id]?.online == true
+        let air = onAir ? " \(camera.name) is on air: the screens show it zooming." : ""
+        func help(_ what: String) -> String {
+            if locked { return "Locked by the Show profile" }
+            if !on { return "Zooms once \(camera.name) answers" }
+            return "Hold to zoom \(what)" + (onAir ? ".\(air)" : "")
+        }
+        return HStack(spacing: 5) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 14, weight: .regular))
+                .foregroundStyle(Signal.inkMuted)
+                .frame(width: 20)
+                .help("Zoom")
+                .accessibilityHidden(true)
+            HoldButton(title: "Wider", help: help("out"), fill: true, enabled: on,
+                       accessibilityName: "\(camera.name) zoom out" + (onAir ? ", on air" : "")) { ShowCameraZoom.hold(id, -1, $0) }
+            HoldButton(title: "Closer", help: help("in"), fill: true, enabled: on,
+                       accessibilityName: "\(camera.name) zoom in" + (onAir ? ", on air" : "")) { ShowCameraZoom.hold(id, 1, $0) }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Zoom")
     }
 
     @ViewBuilder private var picture: some View {
@@ -275,6 +303,14 @@ private struct ShowCameraCard: View {
     private func recall(_ r: CameraPresetRow) {
         // As a slide's "only move it": the camera's waiting switch, if any, gives way to this.
         CameraCues.shared.run(camera: camera.id, preset: r.slot, thenSwitch: false, after: nil, source: "Show")
+    }
+}
+
+/// The Show card's Wider and Closer: pressed, the camera zooms that way (out is -1, in is 1) until let go.
+@MainActor
+enum ShowCameraZoom {
+    static func hold(_ id: UUID, _ direction: Double, _ down: Bool) {
+        CameraMotion.zoom(id, down ? direction : 0)
     }
 }
 

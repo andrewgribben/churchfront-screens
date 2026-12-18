@@ -76,6 +76,9 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
     }
     private var want = Motion()
     private var sent: Motion?
+    /// The motion the camera last took, kept through renewals (unlike `sent`): an axis that was moving and isn't
+    /// in the next move is stopped on its own first.
+    private var moving = Motion()
     private var sentAt = Date.distantPast
     private var sending = false
     private var stopTries = 0
@@ -183,7 +186,7 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
         let mayMove = sending || !want.isStop || (sent.map { !$0.isStop || !stopEchoed } ?? false)
         let mayFocus = focusSending || focusWant != 0 || (focusSent.map { $0 != 0 } ?? true) || !focusStopEchoed
         let pending = [moveTask, focusTask].compactMap { $0 }
-        want = Motion(); sent = nil; sending = false; stopEchoed = true
+        want = Motion(); sent = nil; moving = Motion(); sending = false; stopEchoed = true
         focusWant = 0; focusSent = 0; focusSending = false; focusStopEchoed = true
         moveTask = nil; focusTask = nil
         generation += 1
@@ -457,15 +460,25 @@ final class ONVIFLink: PTZLink, @unchecked Sendable {   // state is only touched
         }
         sending = true
         let gen = generation
+        let before = moving
         moveTask = Task { [weak self] in
             var ok = true
             do {
                 if m.isStop { try await c.stop(profile: p) }
-                else { try await c.continuousMove(profile: p, pan: m.pan, tilt: m.tilt, zoom: m.zoom, timeout: Self.deadMan) }
+                else {
+                    // A zoom let go while panning, or a pan let go while zooming: the move that follows doesn't
+                    // stop it on every camera (the Tenveo ignores a zoom of 0 and keeps zooming), so it is stopped
+                    // on its own first.
+                    let panEnds = (before.pan != 0 || before.tilt != 0) && m.pan == 0 && m.tilt == 0
+                    let zoomEnds = before.zoom != 0 && m.zoom == 0
+                    if panEnds || zoomEnds { try? await c.stop(profile: p, panTilt: panEnds, zoom: zoomEnds) }
+                    try await c.continuousMove(profile: p, pan: m.pan, tilt: m.tilt, zoom: m.zoom, timeout: Self.deadMan)
+                }
             } catch { ok = false }
             self?.queue.async {
                 guard let self, gen == self.generation else { return }
                 self.sending = false
+                if ok { self.moving = m.isStop ? Motion() : m }
                 if ok || !m.isStop || self.stopTries >= 3 {
                     self.sent = m
                     self.sentAt = Date()

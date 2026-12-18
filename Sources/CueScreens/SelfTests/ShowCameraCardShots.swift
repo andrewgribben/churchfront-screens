@@ -95,7 +95,7 @@ enum ShowCameraCardShots {
             tracking.start(cam.id, size: .waist, by: .forTests)
             _ = await BugfixSelfTest.presetWait(3) { tracking.states[cam.id]?.phase == .following }
             await card("11-on-air-following")
-            await card("12-locked", locked: true)
+            await card("12-locked", locked: true, height: 560)
             tracking.resetForTests()
 
             // A second camera, and a long dissolve to it: from its first frame only Camera 2 shows On air.
@@ -107,8 +107,19 @@ enum ShowCameraCardShots {
             }
             try? await Task.sleep(nanoseconds: 1_000_000_000)
             live.playVideoInput(MediaRef(path: "camera:test:card-shots-two", kind: .camera, loop: true, muted: true))
-            await card("13-dissolve-only-incoming-on-air", wait: 0.2, height: 940)
-            await card("14-after-dissolve", wait: 4.5, height: 940)
+            // The two shots look alike by design (only the incoming camera is marked either way), so what was
+            // leaving when each was taken goes in a note beside them.
+            var notes: [String] = []
+            @MainActor func note(_ name: String) {
+                let cams = store.show.cameras
+                let leaving = cams.filter { CameraOnAir.isLeaving($0) }.map(\.name)
+                notes.append("\(name): on air \(CameraOnAir.onAir().map(\.name)), leaving \(leaving)")
+            }
+            await card("13-dissolve-only-incoming-on-air", wait: 0.2, height: 1020)
+            note("13-dissolve-only-incoming-on-air")
+            await card("14-after-dissolve", wait: 4.5, height: 1020)
+            note("14-after-dissolve")
+            try? notes.joined(separator: "\n").write(to: dir.appendingPathComponent("13-14-states.txt"), atomically: true, encoding: .utf8)
             live.stopVideoInput()
             pic.stop()
             exit(0)

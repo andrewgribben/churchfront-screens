@@ -54,6 +54,12 @@ final class PretendONVIFCamera: URLProtocol {
         return c
     }
 
+    /// Every request after the first `count`, in the order they came.
+    static func requests(after count: Int) -> [Request] {
+        lock.lock(); defer { lock.unlock() }
+        return Array(requests.dropFirst(count))
+    }
+
     /// The bodies of the requests for one operation ("ContinuousMove", "Stop", "SetPreset" ...).
     static func sent(_ operation: String) -> [String] {
         lock.lock(); defer { lock.unlock() }
