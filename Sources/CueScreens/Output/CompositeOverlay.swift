@@ -107,7 +107,7 @@ struct OverlaySnapshot: Equatable {
     var movingUntil: Date? {
         var until: Date? = nil
         if let s = slide, let lt = s.lowerThird, let start = s.start {
-            until = start.addingTimeInterval(lt.inLength + 0.05)
+            until = start.addingTimeInterval(lt.inLength(words: s.slide.plainText) + 0.05)
         }
         for s in [slide, announcement].compactMap({ $0 }) where s.lowerThird == nil {
             guard let start = s.start else { continue }

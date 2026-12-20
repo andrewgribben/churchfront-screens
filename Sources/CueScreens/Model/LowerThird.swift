@@ -100,8 +100,19 @@ struct LowerThird: Codable, Hashable, Identifiable {
         return (all[0], all.dropFirst().joined(separator: "\n"))
     }
 
-    /// Seconds from going live until everything has arrived, and the time it takes to leave.
-    var inLength: Double { max(duration, textDelay + (textBuild.map { $0.buildLength(units: 12) } ?? 0)) }
+    /// Seconds from going live until everything has arrived, for these words: the bar's motion, or the build of the
+    /// longer line after the text delay. Counted from the words shown, so a long verse with its reference and
+    /// copyright line (fifty words and more) is drawn until its last word has risen, not stopped part way.
+    func inLength(words: String) -> Double {
+        let (l1, l2) = lines(words)
+        func build(_ s: String, _ st: TextStyle) -> Double {
+            guard !s.isEmpty, let a = st.animation ?? textBuild else { return 0 }
+            return a.buildLength(units: a.estimatedUnits(st.cased(s)))
+        }
+        return max(duration, textDelay + max(build(l1, line1), build(l2, line2)))
+    }
+
+    /// The time it takes to leave.
     var outLength: Double { motion == .cut ? 0 : duration * 0.8 }
 
     /// Ready-made designs.
