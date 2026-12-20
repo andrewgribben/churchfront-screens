@@ -100,6 +100,7 @@ enum BugfixSelfTest {
             check("selftest.hidden.accessory", NSApp.activationPolicy() == .accessory && !NSApp.isActive)
             await recordingControls(check)
             await mediaSlides(check)
+            await lowerThirdLongBuild(check)
             await placedPictures(check)
             await sectionHotkeys(check)
             await macroOrderAndKeys(check)

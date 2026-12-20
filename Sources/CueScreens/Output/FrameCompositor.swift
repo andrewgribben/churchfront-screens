@@ -849,7 +849,9 @@ private final class OverlayRenderer {
                     shape: screen?.shape)
     }
 
-    /// Text builds have no timeline in a rendered frame: draw again until the words stop.
+    /// Text builds have no timeline in a rendered frame: draw again until the words stop, then once more. The main
+    /// thread can be busy for longer than a build (every screen laying out a long verse at once), so the last frame
+    /// drawn may be from part way through; the frame after the end is the finished one, and it is the one that stays.
     private func keepDrawingWhileMoving(_ until: Date?) {
         movingUntil = until
         guard let until, until > Date() else {
@@ -859,8 +861,11 @@ private final class OverlayRenderer {
         guard buildTimer == nil else { return }
         let t = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.running, let u = self.movingUntil, u > Date() else {
-                    self?.buildTimer?.invalidate(); self?.buildTimer = nil
+                guard let self, self.running else { return }
+                guard let u = self.movingUntil, u > Date() else {
+                    self.buildTimer?.invalidate(); self.buildTimer = nil
+                    // The words have stopped: draw them finished.
+                    if self.movingUntil != nil { self.render(transition: 0) }
                     return
                 }
                 self.render(transition: 0)

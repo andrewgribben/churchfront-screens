@@ -309,6 +309,16 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   (Go) and can be picked with VoiceOver and Full Keyboard Access.
 
 ### Fixed
+- Stream lower third: a long slide builds all the way. A scripture slide (a verse, its reference and its copyright
+  line, about fifty words) froze on the stream part way in: the bar half up and only "For God" showing, for as long
+  as the slide was live, while a two-line lyric built fully. The video outputs draw a building lower third frame by
+  frame only until the build is over, and that end was counted for 12 words whatever the slide held (1.1 s, where
+  this verse needs 2.9 s). They also stopped without drawing the finished frame, so when the main thread was busy
+  as the slide went live (every screen laying out the long verse) the last frame drawn, from 0.3 s in, stayed up.
+  The end is now counted from the words in the bar (each line's own build), and the output draws one more frame
+  once the build is over, so the frame that stays is the finished one, shrink to fit applied. Lyrics build as
+  before. Debug builds add the LTBUILD suite (also in BUGFIX): the stream's lower third design with a long verse
+  and a lyric, through the output compositor, with the app free and with the main thread held for 1.2 s.
 - Cameras: zoom works. Wider and Closer in Edit > Cameras, the + and − keys on a camera's picture, Claude's
   camera_move zoom and Follow a person's zoom (while the camera wasn't turning) sent a ContinuousMove with a PanTilt of 0, 0 beside the zoom, and the
   church's Tenveo cameras take that as a pan and tilt stop and ignore the zoom, so nothing moved. A zoom on its own now

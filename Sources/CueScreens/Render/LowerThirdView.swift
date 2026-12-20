@@ -16,7 +16,7 @@ struct LowerThirdView: View {
             if let now = buildNow {
                 frame(start: start, now: now)
             } else {
-                let end = buildEnd.map { $0.addingTimeInterval(design.outLength + 0.1) } ?? start.addingTimeInterval(design.inLength + 0.1)
+                let end = buildEnd.map { $0.addingTimeInterval(design.outLength + 0.1) } ?? start.addingTimeInterval(design.inLength(words: words) + 0.1)
                 TimelineView(BuildSchedule(start: start, end: end)) { ctx in frame(start: start, now: ctx.date) }
             }
         } else {

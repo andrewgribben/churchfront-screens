@@ -128,6 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             BugfixSelfTest.trackingCPURunIfAsked()
             BugfixSelfTest.cameraPresetProbeRunIfAsked()
             BugfixSelfTest.cameraProbeRunIfAsked()
+            BugfixSelfTest.lowerThirdBuildRunIfAsked()
             MacKeysSelfTest.runIfAsked()
             BuildsSelfTest.runIfAsked()
             LibrarySelfTest.runIfAsked()
