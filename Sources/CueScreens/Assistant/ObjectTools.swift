@@ -224,7 +224,9 @@ enum ObjectTools {
         let store = Store.shared
         if new != store.show.churchInstructions {
             let question = new.isEmpty ? "Let Claude clear the church instructions it follows on every request?"
-                : "Let Claude change the church instructions it follows on every request? The new text:\n\n\(new)"
+                : "Let Claude change the church instructions it follows on every request? The new text:\n\n"
+                    // A long text shows its start here; Settings, Connections shows all of it once saved.
+                    + (new.count > 1500 ? String(new.prefix(1500)) + "\u{2026} (and \(new.count - 1500) more characters)" : new)
             guard await confirm(question) else {
                 return .init(text: "The operator said no. The church instructions were not changed.", isError: true, summary: "Church instructions not changed")
             }
