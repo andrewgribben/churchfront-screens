@@ -320,6 +320,15 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   (Go) and can be picked with VoiceOver and Full Keyboard Access.
 
 ### Fixed
+- Stream lower third: a four-line slide shows every line. The bar drew at most three lines of words, ended the third
+  with an ellipsis, and shrank them to about a third of their size (about 26 px at 1080p) whatever the bar's height,
+  padding or line size. Now every line is drawn at the line's own size, and Shrink to fit makes the words smaller
+  only when they do not fit the bar: four lines in the stream's bar (278 px tall, 72 px words) draw at about 43 px,
+  and at the full 72 px in a bar of about 430 px. With "Fit the bar to the words" on, the bar also grows taller to
+  hold the lines at full size (it already fitted its width to them), up to the room above its bottom gap. Slides of
+  one to three lines that fitted before look exactly as they did (the two-line pictures match pixel for pixel).
+  Debug builds add checks to LTBUILD and BUGFIX (ltLines): the stream's design with a two-line and a four-line
+  slide, as designed, with the bar fitted, and in a taller bar.
 - Stream lower third: a long slide builds all the way. A scripture slide (a verse, its reference and its copyright
   line, about fifty words) froze on the stream part way in: the bar half up and only "For God" showing, for as long
   as the slide was live, while a two-line lyric built fully. The video outputs draw a building lower third frame by
