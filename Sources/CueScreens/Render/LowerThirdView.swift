@@ -47,10 +47,51 @@ struct LowerThirdView: View {
         return min(design.width, max(design.height * 1.5, max(measure(l1, design.line1), measure(l2, design.line2)) + design.padding * 2 + logo + accent + 8))
     }
 
+    /// The font the words are drawn in, for measuring: the style's family at its weight.
+    private static func measureFont(_ st: TextStyle) -> NSFont {
+        let base = NSFont(name: st.font, size: st.size) ?? NSFont.systemFont(ofSize: st.size, weight: .bold)
+        let w: NSFont.Weight = switch st.weight {
+        case ..<150: .ultraLight
+        case ..<250: .thin
+        case ..<350: .light
+        case ..<450: .regular
+        case ..<550: .medium
+        case ..<650: .semibold
+        case ..<750: .bold
+        case ..<850: .heavy
+        default: .black
+        }
+        var traits: [NSFontDescriptor.TraitKey: Any] = [.weight: w.rawValue]
+        if st.italic { traits[.symbolic] = NSFontDescriptor.SymbolicTraits.italic.rawValue }
+        let d = NSFontDescriptor(fontAttributes: [.family: base.familyName ?? st.font, .traits: traits])
+        return NSFont(descriptor: d, size: st.size) ?? base
+    }
+
+    /// How tall the words stand at their style's size, wrapped to `width`.
+    private static func textHeight(_ s: String, _ st: TextStyle, width: Double) -> Double {
+        guard !s.isEmpty else { return 0 }
+        let para = NSMutableParagraphStyle(); para.lineSpacing = st.lineSpacing
+        let text = NSAttributedString(string: st.cased(s), attributes: [.font: measureFont(st), .kern: st.tracking, .paragraphStyle: para])
+        return Double(text.boundingRect(with: CGSize(width: max(1, width), height: 100_000), options: [.usesLineFragmentOrigin, .usesFontLeading]).height.rounded(.up))
+    }
+
+    /// The bar's height: the design's, or taller when it grows with the words and they need more at their own size
+    /// (a four-line lyric in a bar made for two). Never taller than the room above the bar's bottom gap.
+    func barHeight(_ l1: String, _ l2: String, width: Double) -> Double {
+        guard design.growsWithText else { return design.height }
+        let logo = design.logoPath != nil ? design.height * 0.62 + design.padding * 0.6 : 0
+        let accent = design.accent != nil && design.accentSide == .left ? design.accentSize : 0
+        // A bar narrower than the design's width was fitted to its longest line, so no line wraps in it.
+        let textWidth = width < design.width ? 100_000 : width - design.padding * 2 - logo - accent
+        var need = Self.textHeight(l1, design.line1, width: textWidth)
+        if !l2.isEmpty { need += design.lineGap + Self.textHeight(l2, design.line2, width: textWidth) }
+        return min(max(design.height, need + design.padding * 0.7 + 2), max(design.height, canvasSize.height - design.bottom))
+    }
+
     private func frame(start: Date?, now: Date?) -> some View {
         let (l1, l2) = design.lines(words)
         let p = progress(start: start, now: now)
-        let w = barWidth(l1, l2), h = design.height
+        let w = barWidth(l1, l2), h = barHeight(l1, l2, width: w)
         let along: Alignment = design.position == .left ? .bottomLeading : design.position == .right ? .bottomTrailing : .bottom
         // Where the motion starts from.
         var dx = 0.0, dy = 0.0, opacity = 1.0, reveal = 1.0
@@ -114,9 +155,11 @@ struct LowerThirdView: View {
 
     static func edge(_ h: HAlign) -> Alignment { h == .center ? .center : (h == .trailing ? .trailing : .leading) }
 
+    /// Every line of the words is drawn, at the style's size; with shrink to fit they get smaller only when they
+    /// would not fit the bar (a cap on the number of lines cut a four-line lyric short and shrank it for nothing).
     private func line(_ s: String, _ style: TextStyle) -> some View {
         var st = style
         if st.animation == nil { st.animation = design.textBuild }
-        return StyledText(text: s, style: st).lineLimit(style.shrinkToFit ? 3 : nil)
+        return StyledText(text: s, style: st)
     }
 }

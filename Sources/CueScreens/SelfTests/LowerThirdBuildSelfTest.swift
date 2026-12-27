@@ -20,6 +20,7 @@ extension BugfixSelfTest {
             var r: [String: Any] = [:]
             func check(_ name: String, _ ok: Bool) { r[name] = ok }
             await lowerThirdLongBuild(check, note: { r[$0] = $1 })
+            lowerThirdEveryLine(check, note: { r[$0] = $1 })
             r["failed"] = r.filter { ($0.value as? Bool) == false }.map(\.key).sorted()
             if let d = try? JSONSerialization.data(withJSONObject: r, options: [.prettyPrinted, .sortedKeys]) { try? d.write(to: URL(fileURLWithPath: out)) }
             NSApp.terminate(nil)
@@ -158,6 +159,68 @@ extension BugfixSelfTest {
             store.delete(p.id)
         }
         store.editShow { $0 = wasShow }
+    }
+
+    /// A four-line lyric in the stream's bar (made for two lines): every line is drawn, none cut off with an ellipsis,
+    /// and the words keep a readable size. With the bar fitted to the words it grows taller and the words keep the
+    /// size of a two-line slide; a bar tall enough as designed draws them at full size too. A two-line slide keeps
+    /// the designed bar. The words are a public-domain carol in capitals, so each line is one band of lit rows.
+    /// Pictures go to CUESCREENS_LTLINES_DIR when set.
+    @MainActor static func lowerThirdEveryLine(_ check: (String, Bool) -> Void, note: (String, Any) -> Void = { _, _ in }) {
+        guard let base = try? JSONDecoder().decode(LowerThird.self, from: Data(streamLowerThirdJSON.utf8)) else {
+            check("ltLines.design", false); return
+        }
+        let two = "HARK THE HERALD ANGELS SING\nGLORY TO THE NEWBORN KING"
+        let four = two + "\nPEACE ON EARTH AND MERCY MILD\nGOD AND SINNERS RECONCILED"
+        let dir = ProcessInfo.processInfo.environment["CUESCREENS_LTLINES_DIR"].map { URL(fileURLWithPath: $0) }
+        if let dir { try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
+        /// The finished lower third over mid grey at half size: how many bands of lit rows (lines of words) it has,
+        /// the tallest band, and the bar's height, all in picture rows.
+        func measure(_ lt: LowerThird, _ words: String, _ name: String) -> (lines: Int, lineHeight: Int, bar: Int) {
+            let v = ZStack { Color(white: 0.5); LowerThirdView(design: lt, words: words) }.frame(width: 1920, height: 1080)
+            let w = 960, h = 540
+            guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return (0, 0, 0) }
+            let renderer = ImageRenderer(content: v)
+            renderer.proposedSize = ProposedViewSize(width: 1920, height: 1080)
+            renderer.render { _, paint in ctx.scaleBy(x: 0.5, y: 0.5); paint(ctx) }
+            guard let cg = ctx.makeImage(), let p = ctx.data?.assumingMemoryBound(to: UInt8.self) else { return (0, 0, 0) }
+            if let dir { try? NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent(name + ".png")) }
+            func sum(_ x: Int, _ y: Int) -> Int { let o = y * w * 4 + x * 4; return Int(p[o]) + Int(p[o + 1]) + Int(p[o + 2]) }
+            var bands: [Int] = [], run = 0, bar = 0
+            for y in 0..<h {
+                // The bar is dark where no words reach (its padding), wherever it sits and however wide it is.
+                if stride(from: 0, to: w, by: 2).contains(where: { sum($0, y) < 150 }) { bar += 1 }
+                let lit = stride(from: 40, to: w - 40, by: 1).contains { sum($0, y) > 600 }
+                if lit { run += 1 } else if run > 0 { bands.append(run); run = 0 }
+            }
+            if run > 0 { bands.append(run) }
+            return (bands.count, bands.max() ?? 0, bar)
+        }
+        let ref = measure(base, two, "two_lines")
+        note("ltLines.two", [ref.lines, ref.lineHeight, ref.bar])
+        check("ltLines.two.asDesigned", ref.lines == 2 && abs(ref.bar - Int(base.height / 2)) <= 1)
+
+        let fixed = measure(base, four, "four_lines")
+        note("ltLines.four", [fixed.lines, fixed.lineHeight, fixed.bar])
+        check("ltLines.four.everyLine", fixed.lines == 4)
+        check("ltLines.four.readable", Double(fixed.lineHeight) >= Double(ref.lineHeight) * 0.5)
+        check("ltLines.four.barAsDesigned", fixed.bar == ref.bar)
+
+        var fitted = base; fitted.growsWithText = true
+        let grown = measure(fitted, four, "four_lines_bar_fits")
+        note("ltLines.fourFitted", [grown.lines, grown.lineHeight, grown.bar])
+        check("ltLines.fitted.everyLine", grown.lines == 4)
+        check("ltLines.fitted.fullSize", abs(grown.lineHeight - ref.lineHeight) <= 1)
+        check("ltLines.fitted.barGrows", grown.bar > ref.bar + 40)
+        let short = measure(fitted, two, "two_lines_bar_fits")
+        note("ltLines.twoFitted", [short.lines, short.lineHeight, short.bar])
+        check("ltLines.fitted.twoLinesKeepTheBar", short.lines == 2 && short.bar == ref.bar && abs(short.lineHeight - ref.lineHeight) <= 1)
+
+        var tall = base; tall.height = 460
+        let roomy = measure(tall, four, "four_lines_tall_bar")
+        note("ltLines.fourTall", [roomy.lines, roomy.lineHeight, roomy.bar])
+        check("ltLines.tallBar.fullSize", roomy.lines == 4 && abs(roomy.lineHeight - ref.lineHeight) <= 1)
     }
 }
 #endif

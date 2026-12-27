@@ -101,6 +101,7 @@ enum BugfixSelfTest {
             await recordingControls(check)
             await mediaSlides(check)
             await lowerThirdLongBuild(check)
+            lowerThirdEveryLine(check)
             await placedPictures(check)
             await sectionHotkeys(check)
             await macroOrderAndKeys(check)
