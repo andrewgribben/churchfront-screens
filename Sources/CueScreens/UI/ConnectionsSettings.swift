@@ -65,6 +65,10 @@ struct ConnectionsSettings: View {
             } header: { Text("Ask Claude") }
 
             Section {
+                ChurchInstructionsBox()
+            }
+
+            Section {
                 DisclosureGroup("Advanced: Claude model", isExpanded: $advanced) {
                     TextField("Claude model, for slides from audio", text: $model)
                     HStack {
@@ -92,6 +96,42 @@ struct ConnectionsSettings: View {
 
     private func revealConnector() {
         if let f = Connector.connectorFile { NSWorkspace.shared.activateFileViewerSelecting([f]) }
+    }
+}
+
+/// The church's standing instructions for Claude (`ShowConfig.churchInstructions`): a box of plain text, saved in
+/// the library with Save. Ask Claude and the connector add it to what Claude is told (ChurchInstructions).
+struct ChurchInstructionsBox: View {
+    @State private var text = Store.shared.show.churchInstructions
+    @State private var saved = false
+    private var stored: String { Store.shared.show.churchInstructions }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Church instructions")
+            TextEditor(text: $text)
+                .font(Signal.sans(12))
+                .scrollContentBackground(.hidden)
+                .padding(6)
+                .frame(minHeight: 180, maxHeight: 320)
+                .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(Signal.surfaceRaised))
+                .overlay(RoundedRectangle(cornerRadius: Signal.rSM).stroke(Signal.lineStrong))
+                .accessibilityLabel("Church instructions")
+                .onChange(of: text) { _, _ in saved = false }
+            HStack {
+                Button("Save") {
+                    let new = ChurchInstructions.clean(text)
+                    if new != stored { Store.shared.editShow { $0.churchInstructions = new } }
+                    text = new
+                    saved = true
+                }
+                .disabled(ChurchInstructions.clean(text) == stored)
+                if saved { Text("Saved").foregroundStyle(.secondary) }
+            }
+        }
+        .help("Your church's rules for Claude. Ask Claude and the Claude app follow them on every request.")
+        // A change made elsewhere (the connector, undo) shows here unless the box holds unsaved typing.
+        .onChange(of: stored) { old, new in if ChurchInstructions.clean(text) == old { text = new } }
     }
 }
 

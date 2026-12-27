@@ -110,7 +110,7 @@ final class MCPBridge {
            let t = req["token"] as? String, t == token {
             switch req["op"] as? String {
             case "list":
-                reply = ["tools": Self.mcpTools(), "instructions": Connector.instructions]
+                reply = ["tools": Self.mcpTools(), "instructions": Connector.instructionsNow]
             case "call":
                 let name = req["name"] as? String ?? ""
                 let input = req["input"] as? [String: Any] ?? [:]

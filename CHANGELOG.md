@@ -6,6 +6,17 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- Settings > Connections: Church instructions, a box of plain text for the church's own standing rules for Claude
+  (how it splits song slides, its section colours, its lighting cues and so on). It is saved in the library
+  (show.json, `churchInstructions`), so it travels with the library; a show saved before it has none. Ask Claude adds
+  it to its system prompt on every request, after the built-in rules and framed as the church's preferences: the
+  built-in rules about the operator's yes, what is on air, going live, deleting and sending to other devices still
+  win. The connector adds it the same way to the instructions the Claude app reads when it starts the connector, and
+  serves it as a setting: `get_object` kind setting, id `churchInstructions` reads it, and `set_object` with
+  `{value: "text"}` changes it. Because the text steers every later request, a change from Claude (the connector or
+  Ask Claude, a batch included) shows the operator the new text and asks first; clearing asks too. Up to 8,000
+  characters. The box has a short label and a tooltip, and Save. Debug builds add checks to ASKCLAUDE and BUGFIX
+  (ChurchInstructionsSelfTest): the scripted Claude sees the text at the end of the system prompt on each request.
 - Show > Cameras: drag a camera's picture to move the camera, and scroll or pinch over it to zoom. A press becomes a
   drag only once the pointer has moved 4 points, so a click (pick a person while following) and a double-click (go
   live) work as before. While dragging, the camera pans and tilts toward the pointer: right and up on the picture are

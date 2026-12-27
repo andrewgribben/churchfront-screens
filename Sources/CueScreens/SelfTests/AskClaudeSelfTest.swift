@@ -181,6 +181,7 @@ extension BugfixSelfTest {
 
         await askLive(check)
         askInShow(check)
+        await churchInstructions(check)
     }
 
     /// Ask Claude in Show: the button and Command K open the same panel there; customising Show's layout hides it.
