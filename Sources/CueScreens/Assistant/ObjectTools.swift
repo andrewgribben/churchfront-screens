@@ -44,6 +44,7 @@ enum ObjectTools {
         ("mix", "the audio mix (not in the show file): {value: {music, video, main (0 to 1), musicMuted, videoMuted, mainMuted}}"),
         ("softLoops", "video files that loop with a 2 s soft crossfade from their end into their start, as {value: [file paths]}; the copies are made in the background, one at a time"),
         ("stagePhrases", "the stage message's quick phrases, one tap each in Show's Stage card (edited in Edit, Messages), as {value: [phrases in order]}; [] for none. A show from before they were kept has the first five: " + ShowConfig.defaultStagePhrases.joined(separator: ", ")),
+        ("churchInstructions", "the church's standing instructions for Claude (Settings, Connections, Church instructions), plain text added to what Ask Claude and the connector are told on every request, as {value: \"text\"} (up to \(ChurchInstructions.limit) characters; \"\" for none). Change it only when the operator asks; the operator is shown the new text and asked first"),
         ("serviceTimes", "when the church meets, as {value: [{weekday 1 Sunday to 7, hour, minute}]}: a timer of kind toNextService counts to the next one"),
         ("goLiveSchedule", "the stream going live by the clock, as {value: {warningMinutes (1 to 15, default 2: how long before each the operator window counts down with Cancel and Go live now), entries: [{weekday 1 Sunday to 7, hour, minute, enabled, noEnd (true: runs until the operator ends it, the usual way; an entry with no minutes and no endsAtTime has no end), endsAtTime (false: ends after minutes; true: at endHour:endMinute), minutes, endHour, endMinute, macroID (optional: a macro's id, run just before the schedule starts the stream)}]}}. At the time it goes live to the saved destination; the recording follows through record when streaming. A stream already live is left alone, and only a stream the schedule started is ended, at its end if it has one. Adding or changing a go-live time asks the operator first; the broadcast tool's status gives the next go-live"),
         ("remote", "remotes (Companion, Stream Deck): state (off, waiting, connected), who is connected, the last remote commands, whether remotes may go live (allowRemoteGoLive, Settings, Control, Network: the one field set_object takes here; true asks the operator first), how to connect, and every remote command and Presentation API request the app answers"),
@@ -111,6 +112,7 @@ enum ObjectTools {
                 let changed = try await setRemoteGoLive(want, confirm: confirm)
                 if obj.isEmpty || changed.isError { return changed }
             }
+            if kind == "setting", ref == "churchInstructions" { return try await setChurchInstructions(obj, confirm: confirm) }
             return try set(kind, ref, obj, replace: input["replace"] as? Bool ?? false, position: (input["position"] as? Int) ?? (input["position"] as? Double).map(Int.init))
         case "delete_object":
             guard let ref else { throw AssistantTools.ToolError(message: "Give id.") }
@@ -206,6 +208,31 @@ enum ObjectTools {
         }
         if store.show.control.allowRemoteGoLive != on { store.editShow { $0.control.allowRemoteGoLive = on } }
         return .init(text: text(RemoteCommands.json()), summary: on ? "Let remotes go live" : "Remotes can't go live")
+    }
+
+    /// The church's standing instructions (Settings, Connections). They are added to what Claude is told on every later
+    /// request, so text Claude writes here would steer every later chat: a prompt-injected document must not be able to
+    /// plant any. The operator is shown the new text and asked before it is saved; clearing asks too.
+    static func setChurchInstructions(_ obj: [String: Any], confirm: (String) async -> Bool) async throws -> AssistantTools.Outcome {
+        guard let raw = (obj["value"] ?? obj["text"]) as? String else {
+            throw AssistantTools.ToolError(message: "Give the instructions as {value: \"text\"}; \"\" for none.")
+        }
+        let new = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard new.count <= ChurchInstructions.limit else {
+            throw AssistantTools.ToolError(message: "Church instructions hold up to \(ChurchInstructions.limit) characters; this is \(new.count). Shorten it.")
+        }
+        let store = Store.shared
+        if new != store.show.churchInstructions {
+            let question = new.isEmpty ? "Let Claude clear the church instructions it follows on every request?"
+                : "Let Claude change the church instructions it follows on every request? The new text:\n\n"
+                    // A long text shows its start here; Settings, Connections shows all of it once saved.
+                    + (new.count > 1500 ? String(new.prefix(1500)) + "\u{2026} (and \(new.count - 1500) more characters)" : new)
+            guard await confirm(question) else {
+                return .init(text: "The operator said no. The church instructions were not changed.", isError: true, summary: "Church instructions not changed")
+            }
+            store.editShow { $0.churchInstructions = new }
+        }
+        return .init(text: text(store.show.churchInstructions), summary: "Changed the church instructions")
     }
 
     /// Undo and take-back from the connector leave the operator's camera setup as it is: camera control is never
@@ -415,6 +442,9 @@ enum ObjectTools {
                     throw AssistantTools.ToolError(message: "Change the folder with the broadcast tool's recordings_folder.")
                 }
                 return .init(text: text(recording()), summary: "Changed the recording options")
+            }
+            if ref == "churchInstructions" {
+                throw AssistantTools.ToolError(message: "Church instructions are changed with the set_object tool, which asks the operator first.")
             }
             if ref == "cameraSettings" {
                 throw AssistantTools.ToolError(message: "Camera control (Settings, Video inputs) and camera practice (Edit > Cameras) are turned on or off by the operator only.")

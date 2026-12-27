@@ -119,7 +119,7 @@ final class AskClaude {
         messages.append(["role": "user", "content": (where_.isEmpty ? "(In \(mode).)\n\n" : "(Open in \(mode): \(where_).)\n\n") + text])
         Live.shared.log("Ask Claude: \(text.prefix(80))")
 
-        var system: [[String: Any]] = [["type": "text", "text": Connector.instructions + "\n\n" + Self.preamble]]
+        var system: [[String: Any]] = [["type": "text", "text": Self.systemText(church: store.show.churchInstructions)]]
         system[0]["cache_control"] = ["type": "ephemeral"]
         var tools = AskScope.definitions()
         if let i = tools.indices.last(where: { tools[$0]["input_schema"] != nil }) { tools[i]["cache_control"] = ["type": "ephemeral"] }
@@ -347,6 +347,12 @@ final class AskClaude {
         short question only when the answer changes the result. When you finish, reply in one or two plain sentences \
         saying what you changed.
         """
+
+    /// The system prompt: the connector's built-in instructions, Ask Claude's own rules, then the church's standing
+    /// instructions (Settings, Connections), last and framed as preferences so the built-in rules still win.
+    static func systemText(church: String) -> String {
+        Connector.instructions + "\n\n" + preamble + ChurchInstructions.block(church)
+    }
 
     static func short(_ s: String) -> String {
         let one = s.replacingOccurrences(of: "\n", with: " ")
