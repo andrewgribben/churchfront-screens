@@ -153,7 +153,7 @@ enum AssistantTools {
                       "screen": str, "layers": ["type": "array", "items": ["type": "string", "enum": Layer.allCases.map(\.rawValue)]],
                       "theme": str], "required": ["screen", "layers"]]]],
                  ["name", "screens"]),
-        ] + SongTools.definitions + SongSearchTools.definitions + DesignTools.definitions + TransitionTools.definitions + SyncTools.definitions + BibleTools.definitions + PlanningCenterTools.definitions + MeTubeTools.definitions + PraiseChartsTools.definitions + BroadcastTools.definitions + PropTools.definitions + CameraTools.definitions + CameraMoveTools.definitions + CameraPresetTools.definitions + ObjectTools.definitions + ConnectorTools.definitions
+        ] + SongTools.definitions + SongSearchTools.definitions + DesignTools.definitions + TransitionTools.definitions + SyncTools.definitions + BibleTools.definitions + PlanningCenterTools.definitions + MeTubeTools.definitions + ServiceMedia.definitions + PraiseChartsTools.definitions + BroadcastTools.definitions + PropTools.definitions + CameraTools.definitions + CameraMoveTools.definitions + CameraPresetTools.definitions + ObjectTools.definitions + ConnectorTools.definitions
     }()
 
     /// What an MCP client reads at the start of every chat: everything but the setup tools,
@@ -279,6 +279,7 @@ enum AssistantTools {
             if CameraPresetTools.handles(name) { return try await CameraPresetTools.run(name, input, confirm: confirm) }
             if name == "bible" { return try await BibleTools.run(input, confirm: confirm) }
             if name == "metube" { return try await MeTubeTools.run(input, confirm: confirm) }
+            if ServiceMedia.handles(name) { return try await ServiceMedia.run(input) }
             if DesignTools.handles(name) { return try await DesignTools.run(name, input) }
             if TransitionTools.handles(name) { return try TransitionTools.run(name, input) }
             if SongTools.handles(name) { return try SongTools.run(name, input) }

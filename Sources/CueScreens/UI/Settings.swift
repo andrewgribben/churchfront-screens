@@ -12,7 +12,7 @@ struct SettingsView: View {
         // Raw values are the ones saved before, so a saved page still opens. Looks and themes live in Edit mode's
         // Design area, macros, timers, messages and props in their own Edit tabs; a saved "looks", "macros" or
         // "items" page opens on the first page.
-        case video, cameras, audio, automation, sync, connections, library, general, shortcuts
+        case video, cameras, audio, automation, sync, connections, texts, library, general, shortcuts
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -22,6 +22,7 @@ struct SettingsView: View {
             case .automation: "Control"
             case .sync: "Sync and timecode"
             case .connections: "Connections"
+            case .texts: "Texts"
             case .library: "Library and backups"
             case .general: "General"
             case .shortcuts: "Shortcuts"
@@ -35,6 +36,7 @@ struct SettingsView: View {
             case .automation: "dot.radiowaves.left.and.right"
             case .sync: "timer"
             case .connections: "link"
+            case .texts: "message"
             case .library: "externaldrive"
             case .general: "gearshape"
             case .shortcuts: "keyboard"
@@ -60,13 +62,14 @@ struct SettingsView: View {
             case "network", "remote", "remotes", "companion", "stream deck": return (.automation, "Network")
             case "sync", "sync and timecode", "timecode", "follow": return (.sync, nil)
             case "connections", "accounts": return (.connections, nil)
+            case "texts", "text", "text ask claude", "imessage", "messages app": return (.texts, nil)
             case "library", "library and backups", "backups", "recordings": return (.library, nil)
             case "general": return (.general, nil)
             case "shortcuts", "shortcut", "keys", "keyboard", "keyboard shortcuts", "key map": return (.shortcuts, nil)
             default: return nil
             }
         }
-        static let system: [Page] = [.video, .cameras, .audio, .automation, .sync, .connections, .library, .general, .shortcuts]
+        static let system: [Page] = [.video, .cameras, .audio, .automation, .sync, .connections, .texts, .library, .general, .shortcuts]
     }
 
     /// Where each of Setup's old pages lives in Settings.
@@ -108,6 +111,7 @@ struct SettingsView: View {
                     case .automation: if controlTab == "Network" { NetworkPage() } else { MIDIPage() }
                     case .sync: SyncPage()
                     case .connections: ConnectionsSettings()
+                    case .texts: TextsSettings()
                     case .library: LibrarySettings()
                     case .general: GeneralSettings()
                     case .shortcuts: ShortcutsSettings()

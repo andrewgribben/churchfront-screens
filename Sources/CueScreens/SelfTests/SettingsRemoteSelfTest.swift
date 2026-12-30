@@ -33,7 +33,7 @@ extension BugfixSelfTest {
 
         // MARK: A. One home per setting
 
-        check("home.settings.pages", SettingsView.Page.system == [.video, .cameras, .audio, .automation, .sync, .connections, .library, .general, .shortcuts]
+        check("home.settings.pages", SettingsView.Page.system == [.video, .cameras, .audio, .automation, .sync, .connections, .texts, .library, .general, .shortcuts]
               && SettingsView.Page.allCases == SettingsView.Page.system)
         // Macros, looks, timers, messages and props have no Settings page: a page saved as one opens on the first page.
         check("home.settings.noMacrosPage", SettingsView.Page(rawValue: "macros") == nil && SettingsView.Page(rawValue: "looks") == nil)

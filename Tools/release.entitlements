@@ -6,6 +6,8 @@
   <key>com.apple.security.device.camera</key><true/>
   <!-- The microphone button and recording or streaming sound. -->
   <key>com.apple.security.device.audio-input</key><true/>
+  <!-- Texts (Settings): replies are sent by asking Messages to send them. -->
+  <key>com.apple.security.automation.apple-events</key><true/>
   <!-- NDIBridge loads the NDI runtime from NDI Tools, and DeckLink loads
        Blackmagic's framework: both are signed by other teams. -->
   <key>com.apple.security.cs.disable-library-validation</key><true/>

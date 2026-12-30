@@ -89,6 +89,14 @@ enum MeTube {
         return nil
     }
 
+    /// A YouTube link that has both a video and a playlist (watch?v=...&list=...), as the one meant: the video
+    /// alone, or the playlist's own page. Any other link comes back as it is.
+    static func link(_ typed: String, which: String?) -> String {
+        let link = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let which, let vid = videoID(link), let list = playlistID(link) else { return link }
+        return which == "playlist" ? "https://www.youtube.com/playlist?list=" + list : "https://www.youtube.com/watch?v=" + vid
+    }
+
     /// Whether MeTube's answer to add says yt-dlp skipped the link because its download archive lists it.
     static func isArchived(_ message: String) -> Bool {
         message.localizedCaseInsensitiveContains("download archive") || message.localizedCaseInsensitiveContains("recorded in the archive")
@@ -103,8 +111,9 @@ enum MeTube {
     /// from there. Otherwise the link goes to MeTube, which downloads it; when yt-dlp's download archive says it
     /// was downloaded before (its file since removed), it is asked once more with the redownload preset. A link to
     /// a playlist brings every video in it. With `search`, words that aren't a link get the first YouTube match.
-    /// `progress` hears each step.
-    static func fetch(_ typed: String, search: Bool = false, progress: ((Progress) -> Void)? = nil) async throws -> [YouTubeVideo] {
+    /// `progress` hears each step. Waits up to `wait` seconds for the download (a connector call has ten minutes; a
+    /// download started by a text has longer).
+    static func fetch(_ typed: String, search: Bool = false, wait: TimeInterval = 540, progress: ((Progress) -> Void)? = nil) async throws -> [YouTubeVideo] {
         var link = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         if search, let term = searchTerm(link) { link = term }
         else {
@@ -143,7 +152,7 @@ enum MeTube {
         var mine: [(row: [String: Any], done: Bool)] = []
         var seen: [Int: String] = [:]                      // this call's downloads by timestamp, with their titles
         var emptyPolls = 0
-        let deadline = Date().addingTimeInterval(540)      // under the connector's ten minute limit for one call
+        let deadline = Date().addingTimeInterval(wait)     // by default under the connector's ten minute limit for one call
         repeat {
             let now = try await history()
             mine = ours(now, before: before.subtracting(seen.keys), videoID: vid)
@@ -286,12 +295,15 @@ enum MeTubeTools {
         "name": "metube",
         "description": """
             Downloads a video from a web link (YouTube, Vimeo and most video sites) through the church's MeTube server \
-            into Show's YouTube tab, and onto the end of a playlist as a slide when one is named. A video already \
+            into Show's YouTube tab, and into a playlist as slides when one is named: at after or before (default \
+            the end), with lead_in and closing for the slides a church runs around a video (see service_media), all \
+            in this one call. A link that has both a video and a playlist is the one video unless which says \
+            playlist; a playlist link brings every video in it, in order. A video already \
             downloaded is found, not downloaded again, and one whose file is gone is asked for again. Waits for the \
             download, up to nine minutes. list gives the tab's videos, numbered, with (file missing) where the file is \
             gone. With video (its number from list, title, YouTube id or link), as the tab's menu does: play puts it \
-            on the media layer now (once, holding its last frame); add puts it at the end of playlist (default the \
-            current service) as a slide; remove takes it out of the tab and moves its file to the Trash (the operator \
+            on the media layer now (once, holding its last frame); add puts it into playlist (default the \
+            current service) as slides, at after or before, with lead_in and closing; remove takes it out of the tab and moves its file to the Trash (the operator \
             is asked). status says whether MeTube is set up (the operator sets its address in Settings, General, \
             MeTube). With audio_only, download takes the sound only (m4a) of a video, or of every video in a YouTube \
             playlist link, into a music playlist in Show's Audio tab named after the YouTube playlist (shuffled, \
@@ -306,7 +318,9 @@ enum MeTubeTools {
             "video": ["type": "string", "description": "For play, add and remove: its number in list, title, YouTube id or link"],
             "playlist": ["type": "string", "description": "Name or id of a playlist to add the video to the end of"],
             "audio_only": ["type": "boolean", "description": "For download: the sound only, into a music playlist (a YouTube playlist link brings all its videos)"],
-        ], "required": ["action"]],
+            "which": ["type": "string", "enum": ["video", "playlist"], "description": "For download, when the link has both a video and a playlist: which one is meant"],
+            "all": ["type": "boolean", "description": "For download of a long playlist: the person has said yes to every video"],
+        ].merging(ServiceMedia.shapeProps) { a, _ in a }, "required": ["action"]],
     ]]
 
     static func run(_ input: [String: Any], confirm: (String) async -> Bool) async throws -> Outcome {
@@ -332,8 +346,11 @@ enum MeTubeTools {
                 guard let pl = try ref.map({ try AssistantTools.playlist($0) }) ?? Store.shared.currentPlaylist else {
                     throw AssistantTools.ToolError(message: "There is no current service. Give playlist.")
                 }
-                Store.shared.insertMediaSlides([v.media], into: pl.id, at: nil, addToBin: false)
-                return Outcome(text: "Added \(v.title) to the end of \(pl.name).", summary: "Added \(v.title) to \(pl.name)")
+                let at = try ServiceMedia.place(in: pl, after: input["after"] as? String, before: input["before"] as? String)
+                let shape = try ServiceMedia.shape(input)
+                await ServiceMedia.insert([(v.media, v.title)], into: pl.id, at: at, shape: shape)
+                let place = ServiceMedia.whereWords(at, in: pl)
+                return Outcome(text: "Added \(v.title) to \(pl.name) \(place).", summary: "Added \(v.title) to \(pl.name)")
             default:
                 guard await confirm("Let Claude remove \(v.title) from the YouTube tab and move its file to the Trash?") else {
                     return Outcome(text: "The operator said no. Nothing was removed.", summary: "Kept \(v.title)")
@@ -357,13 +374,15 @@ enum MeTubeTools {
             return Outcome(text: out.summary + (out.playlistID == nil ? "" : " It's in Show's Audio tab, music playlist \(out.playlistName)."),
                            summary: "MeTube audio: \(out.playlistName)")
         }
-        // Checked first, so a wrong playlist name doesn't cost a download.
+        // Checked first, so a wrong playlist name, place or macro doesn't cost a download.
         let playlist = try (input["playlist"] as? String).map { try AssistantTools.playlist($0) }
+        let at = try playlist.map { try ServiceMedia.place(in: $0, after: input["after"] as? String, before: input["before"] as? String) }
+        let shape = try ServiceMedia.shape(input)
         let had = Set(Store.shared.show.youtube.filter(\.fileExists).map(\.id))
-        let videos = try await MeTube.fetch(input["url"] as? String ?? "")
-        if let playlist {
-            // Into the service as one-slide presentations, like a drop: a slide can carry lighting cues.
-            Store.shared.insertMediaSlides(videos.map(\.media), into: playlist.id, at: nil, addToBin: false)
+        let videos = try await MeTube.fetch(MeTube.link(input["url"] as? String ?? "", which: input["which"] as? String))
+        if let playlist, let at {
+            // Into the service as slides, like a drop: a slide can carry lighting cues.
+            await ServiceMedia.insert(videos.map { ($0.media, $0.title) }, into: playlist.id, at: at, shape: shape)
         }
         YouTubeDownloads.shared.selected = videos.first?.id
         let names = videos.map(\.title).joined(separator: ", ")

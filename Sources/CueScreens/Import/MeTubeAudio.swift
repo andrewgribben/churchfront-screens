@@ -130,7 +130,7 @@ extension MeTube {
 
     /// What browse says a link is: a playlist's title and entries, or nil for a single video (or a MeTube without
     /// browse, which then gets the link as it is).
-    private static func browse(_ link: String) async throws -> (title: String, entries: [AudioEntry])? {
+    static func browse(_ link: String) async throws -> (title: String, entries: [AudioEntry])? {
         // MeTube lists a playlist with the server's yt-dlp options, so a download archive there hides every video it has
         // downloaded before (a playlist already brought in lists as empty). Asked with the redownload preset, which
         // turns the archive off, so every video is listed and this app decides what is new; without it on a MeTube

@@ -603,6 +603,14 @@ final class Store {
         logChange(ChangeEntry(who: .you, name: "Took back: " + e.name, before: before))
     }
 
+    /// A change made in one go outside the usual edit paths (a texted request taken back): one undo step and one
+    /// line in the Changes list, with the library as it was before it.
+    func registerStep(_ before: Snapshot, name: String, who: ChangeEntry.Who = .you) {
+        guard Thread.isMainThread, !Store.readOnly else { return }
+        connectorUndo.append((before, name, Date()))
+        logChange(ChangeEntry(who: who, name: name, before: before))
+    }
+
     /// Edit > Undo and the connector's undo tool: the newest change, Claude's or the operator's.
     func undo() {
         if let c = connectorUndo.last, c.at >= lastOperatorStepAt || !undoManager.canUndo {

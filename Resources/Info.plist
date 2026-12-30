@@ -30,6 +30,8 @@
 		<string>_cfscreen._tcp</string>
 		<string>_cfshow._tcp</string>
 	</array>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Churchfront Screens asks Messages to send its replies to people on your approved list, when you switch on Texts in Settings.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Churchfront Screens shows your cameras and capture cards on the screens when you choose them as a video input.</string>
 	<key>NSHighResolutionCapable</key>

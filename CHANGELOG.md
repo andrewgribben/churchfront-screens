@@ -6,6 +6,38 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ## Unreleased
 
 ### Added
+- Text Ask Claude (Settings > Texts; this fork only). Approved people text this Mac's Messages account and Claude
+  prepares what they ask, with the church instructions, without an operator typing it in. Off until switched on.
+  The page has the switch, the account being watched, what macOS has allowed (reading Messages needs Full Disk
+  Access; replying needs Automation for Messages), the approved people (name plus a phone number or Apple ID email;
+  07... and +44... are the same number) and an activity list. The Messages database is opened read-only and only new
+  rows are read, starting from the moment it is switched on; the place is kept, so a relaunch neither repeats nor
+  misses a message. Only one person's own iMessage to the watched account is answered: group chats, tapbacks, edits,
+  SMS and this account's own messages are ignored. A sender who isn't on the list never reaches Claude and gets no
+  reply; the log keeps only that a message was blocked and from whom. Messages sent close together are one request,
+  requests run one at a time, and a short conversation is kept per sender so an answer to a question makes sense.
+  Claude replies by iMessage with what changed, a question when a date, time or place is missing, or plainly that
+  something failed or was refused.
+  Limits are enforced in code (TextScope), not by the prompt: a text gets only the tools that read the library and
+  prepare presentations and playlists, with no confirm step to say yes to; every call is checked again afterwards
+  against the library as it was, and put back if it changed a setting, a macro, the church instructions, anything
+  on screen, deleted anything, or gave a slide an action other than one of the church's Lights macros. Nothing
+  live, streamed, recorded, sent to another device or deleted can be reached. While a service is on (streaming,
+  recording, or a slide on screen) texts wait and the sender is told once. The approved list and the log are kept
+  on this Mac outside the library, where no tool can reach them.
+  Every request is logged against the person who asked, with exactly what it added or changed, and can be undone
+  by itself from the page at any time, after other requests or a relaunch. Anything edited by hand since, or on
+  screen now, is left as it is and named.
+  Pictures sent by text become slides in the next service, shown whole, in the order sent (HEIC is converted to
+  JPEG); a PDF is read. A YouTube link is downloaded through MeTube and added once the file is complete, in the
+  church's shape; a playlist link adds every video in order and says which failed; a long playlist, or a link
+  with both a video and a playlist, is asked about first. Only YouTube links are downloaded. A failed or partial
+  download adds nothing, a download finishing during a service waits for it to end, and undoing leaves the file
+  on disk. A test copy never reads the real Messages database and never sends. Debug builds add the TEXTS suite
+  (also in BUGFIX), a screenshots suite and `Tools/dev/texts_fake_db.py`.
+- `service_media`: one tool call puts pictures and videos into a service as slides at a named place. `metube`
+  takes the same `after`/`before`, `lead_in` and `closing`, so a video goes in with its lights-down slide, cue,
+  loop off and closing slide in one call.
 - Settings > Connections: Church instructions, a box of plain text for the church's own standing rules for Claude
   (how it splits song slides, its section colours, its lighting cues and so on). It is saved in the library
   (show.json, `churchInstructions`), so it travels with the library; a show saved before it has none. Ask Claude adds
@@ -326,6 +358,9 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   (Go) and can be picked with VoiceOver and Full Keyboard Access.
 
 ### Fixed
+- Ask Claude and the connector froze the window for seconds on a large library: every tool call re-read every
+  presentation, before and after, to list where the library sends to. Each presentation is now read once and again
+  only when it changes.
 - Stream lower third: a four-line slide shows every line. The bar drew at most three lines of words, ended the third
   with an ellipsis, and shrank them to about a third of their size (about 26 px at 1080p) whatever the bar's height,
   padding or line size. Now every line is drawn at the line's own size, and Shrink to fit makes the words smaller

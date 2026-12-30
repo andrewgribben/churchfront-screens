@@ -107,6 +107,7 @@ enum BugfixSelfTest {
             await macroOrderAndKeys(check)
             await macroDrawerDrop(check)
             await askClaude(check)
+            await textAsk(check)
             quickWins(check)
             await bibleVersions(check)
             await removedLiveItem(check)

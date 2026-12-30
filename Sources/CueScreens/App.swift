@@ -96,6 +96,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             CameraLinks.shared.startWatching()       // one connection per camera while camera control is on
             CameraTracking.shared.attach()           // Stop all camera movement also ends Follow a person
             if !Store.readOnly { CameraPresetPictures.sweep(Store.shared.show) }   // preset pictures nothing refers to any more
+            if !Store.readOnly {
+                OutboundAudit.warm(Store.shared)     // so Claude's first change doesn't wait on reading the whole library
+                TextAsk.launch()                     // Text Ask Claude, when the operator has switched it on
+            }
             if !ProcessInfo.processInfo.environment.keys.contains(where: { $0.hasPrefix("CUESCREENS_") && $0.hasSuffix("TEST") }) {
                 Backups.shared.start()               // slides and settings, daily
                 let gone = MediaCheck.missing().count
@@ -147,6 +151,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MessageStylesShots.runIfAsked()
             AskClaudeShots.runIfAsked()
             AskClaudeSelfTest.runIfAsked()
+            TextAskSelfTest.runIfAsked()
+            TextsShots.runIfAsked()
             Step3Shots.runIfAsked()
             Step4Shots.runIfAsked()
             DesignShots.runIfAsked()
