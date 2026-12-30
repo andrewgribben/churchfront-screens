@@ -286,7 +286,7 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   timer but was only the clock (12-hour, with seconds). The one time at that end of the bar is now the figure inside
   the GO LIVE button, which shows only while on air: how long the stream has run (Live), or the recording (Rec); with
   both running it counts from the stream's start and carries the Rec badge, as before. The Schedule strip under the
-  bar is unchanged, and the connector's `live` status still gives `streaming_for_seconds` and
+  bar is unchanged, and the connector's `broadcast` status still gives `streaming_for_seconds` and
   `recording_for_seconds`. Debug builds add a check to BUGFIX and RECORDING (`golive.bar.noTimeOfDay`).
 - Cameras: during a dissolve only the incoming camera shows On air, from the dissolve's first frame, on the Show and
   Edit camera cards, in get_now and in get_cameras; the outgoing camera shows not on air at once (owner's decision:
