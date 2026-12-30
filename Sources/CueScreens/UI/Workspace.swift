@@ -155,7 +155,7 @@ struct Toolbar: View {
 
     var body: some View {
         // The widest layout that fits: every clear labelled, then icons with their keys, then the ends made
-        // compact (the look's name without its caption, the Outputs switch without its word, no clock), and
+        // compact (the look's name without its caption, the Outputs switch without its word), and
         // last the clears in a menu, where the middle gives way and is cut on the right so the broadcast
         // button and Settings always show.
         ViewThatFits(in: .horizontal) {
@@ -204,12 +204,9 @@ struct Toolbar: View {
                 outputs(label: !compact).showGate(.outputsSwitch, compact: true, keepsPlace: true)
                 SettingsLink { Image(systemName: "slider.horizontal.3").foregroundStyle(Signal.inkMuted) }
                     .buttonStyle(.plain).help("Settings (Command Comma)")
-                if !compact {
-                    Text(StageItemView.clock("h:mm:ss").string(from: live.now)).font(Signal.mono(13, .semibold))
-                        .foregroundStyle(Signal.inkMuted).frame(width: 74, alignment: .trailing)
-                }
                 // The stream, last at the right end in every mode, directly above the Stream panel it opens or
-                // closes: GO LIVE, green with the stream's state while live.
+                // closes: GO LIVE, green with the stream's state while live. Its own figure (how long the stream or
+                // the recording has run) is the only time in the top bar: no time of day beside it.
                 // Show mode's Record gate: locked, it still opens the panel to watch (the panel's buttons are off);
                 // hidden, it keeps its place so the top bar doesn't move between modes. The gate keeps 9 points at its
                 // right for the lock in every state, so the button still ends 14 in from the window's edge.
