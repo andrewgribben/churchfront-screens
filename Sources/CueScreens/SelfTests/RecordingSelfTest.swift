@@ -96,6 +96,15 @@ extension BugfixSelfTest {
             }
         }
         ui.mode = modeWas
+        // No time of day in the top bar: with nothing on air, its right end draws the same more than a second
+        // later. The only time there is the button's own figure, while the stream or a recording runs.
+        if !b.streaming, !b.recording, GoLiveScheduler.shared.pending == nil,
+           let first = await draw(Toolbar(), CGSize(width: 2000, height: 48)) {
+            await wait(1.2)
+            if let second = await draw(Toolbar(), CGSize(width: 2000, height: 48)) {
+                check("golive.bar.noTimeOfDay", same(first, 1600, 0, second, 1600, 0, 400, 48))
+            } else { check("golive.bar.noTimeOfDay", false) }
+        } else { check("golive.bar.noTimeOfDay", false) }
         // No thin vertical lines beside the pills (GO LIVE in each look, the Outputs switch on and off): the default
         // capsule's continuous ends used to draw them just outside the shape. Bands above and below mid height, a
         // couple of points outside each end, are the bar's background.
