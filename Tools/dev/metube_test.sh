@@ -30,7 +30,15 @@ cat > "$WORK/calls.json" <<'JSON'
  ["metube", {"action": "download", "url": "https://youtu.be/singleAudio", "audio_only": true, "playlist": "PLAYLIST"}],
  ["metube", {"action": "download", "url": "https://youtu.be/audioOpus01", "audio_only": true}],
  ["metube", {"action": "download", "url": "https://www.youtube.com/playlist?list=PLarchived", "audio_only": true}],
- ["metube", {"action": "download", "url": "https://www.youtube.com/playlist?list=PLarchivednopreset", "audio_only": true}]]
+ ["metube", {"action": "download", "url": "https://www.youtube.com/playlist?list=PLarchivednopreset", "audio_only": true}],
+ ["metube", {"action": "download", "url": "https://video.example/gapone"}],
+ ["metube", {"action": "download", "url": "https://video.example/gapmany"}],
+ ["metube", {"action": "download", "url": "https://video.example/vanish"}],
+ ["metube", {"action": "download", "url": "https://video.example/pairgap"}],
+ ["metube", {"action": "download", "url": "https://video.example/pairvanish"}],
+ ["metube", {"action": "download", "url": "https://youtu.be/audioGapLng", "audio_only": true}],
+ ["metube", {"action": "download", "url": "https://audio.example/gapone", "audio_only": true}],
+ ["metube", {"action": "download", "url": "https://youtu.be/audioVanish1", "audio_only": true}]]
 JSON
 mkdir "$WORK/library"
 # A first run makes the starter library, so the test can name one of its playlists.
@@ -46,7 +54,7 @@ name = json.load(open(lib + "/show.json"))["playlists"][0]["name"]
 calls = open(work + "/calls.json").read().replace("PLAYLIST", name)
 open(work + "/calls.json", "w").write(calls)
 env = {**os.environ, "CUESCREENS_LIBRARY": lib, "CUESCREENS_TOOLTEST": work + "/calls.json"}
-subprocess.run([bin, "-metubeAddress", "http://127.0.0.1:57191"], capture_output=True, timeout=120, env=env)
+subprocess.run([bin, "-metubeAddress", "http://127.0.0.1:57191"], capture_output=True, timeout=600, env=env)
 out = [r for r in json.load(open(work + "/calls.json.out")) if r.get("tool") == "metube"]
 show = json.load(open(lib + "/show.json"))
 media = [m["path"] for m in show["media"]]
@@ -59,6 +67,8 @@ pls = {p["name"]: p for p in show.get("audioPlaylists", [])}
 carols = pls.get("Test Carols: Public Domain", {})
 single = pls.get("YouTube Audio", {})
 def tracks(p): return [t["path"] for t in p.get("tracks", [])]
+# YouTube Audio also gets the tracks of the later checks, so the single is counted by its file.
+hymns = sum(t.endswith("/Single Hymn.m4a") for t in tracks(single))
 checks = {
     "status": not out[0]["error"] and "mock" in out[0]["result"],
     "wrongPlaylistNoDownload": out[1]["error"] and "No playlist" in out[1]["result"],
@@ -105,8 +115,8 @@ checks = {
                          and set(carols.get("youtubeTracks", {})) == {"audioTrack1", "audioTrack2", "audioTrack4"}
                          and carols.get("youtubeList") == "PLtest",
     # A single video goes into YouTube Audio, once.
-    "audioSingle": not out[16]["error"] and len(tracks(single)) == 1 and os.path.exists(music + "YouTube Audio/Single Hymn.m4a"),
-    "audioSingleAgain": not out[17]["error"] and "1 already" in out[17]["result"] and len(tracks(single)) == 1,
+    "audioSingle": not out[16]["error"] and hymns == 1 and os.path.exists(music + "YouTube Audio/Single Hymn.m4a"),
+    "audioSingleAgain": not out[17]["error"] and "1 already" in out[17]["result"] and hymns == 1,
     "audioNoServicePlaylist": out[18]["error"] and "playlist is for videos" in out[18]["result"],
     "audioOpusRefused": out[19]["error"] and "isn't audio this app plays" in out[19]["result"],
     # A playlist MeTube's archive already has every video of is still listed (asked with the redownload preset);
@@ -118,7 +128,23 @@ checks = {
     "audioNotInYouTubeTab": not any("/Media/Music/" in v["media"]["path"] for v in yt) and not any("/Media/Music/" in p for p in media),
     # Adds sent: the first clip, the failing one, the escaping one, the archived one (with the preset) and the fullwidth
     # one; then audio: Track One, Track Two and Broken Track; Track Four and Broken Track again; the single; the opus one.
-    "addsOnlyWhenNeeded": adds == 12,
+    # Then the downloads that go missing from MeTube's lists: five videos and three audio.
+    "addsOnlyWhenNeeded": adds == 20,
+    # MeTube lists a download nowhere for a moment between its queue and its done list: for one poll, and for
+    # several, it is still followed and brought in.
+    "gapOnePoll": not out[22]["error"] and os.path.exists(ytdir + "Gap One.mp4"),
+    "gapSeveralPolls": not out[23]["error"] and os.path.exists(ytdir + "Gap Many.mp4"),
+    # Really removed on the server: a clear message in whole sentences, and nothing brought in.
+    "removedSaysSo": out[24]["error"] and "stopped listing Vanished Clip" in out[24]["result"] and "removed" in out[24]["result"]
+                     and out[24]["result"].rstrip().endswith(".") and not os.path.exists(ytdir + "Vanished Clip.mp4"),
+    # Two downloads for one link (a playlist): the one between lists while the other has finished isn't dropped.
+    "gapInPlaylist": not out[25]["error"] and os.path.exists(ytdir + "Pair One.mp4") and os.path.exists(ytdir + "Pair Two.mp4"),
+    # One of a playlist really removed: the other still comes in.
+    "removedFromPlaylist": os.path.exists(ytdir + "Solo One.mp4") and not os.path.exists(ytdir + "Solo Two.mp4"),
+    # The same for audio: a gap longer than the wait for a download to start, a link with no YouTube id, and one removed.
+    "audioGapSeveralPolls": not out[27]["error"] and "Added 1 track" in out[27]["result"] and os.path.exists(music + "YouTube Audio/Gap Hymn.m4a"),
+    "audioGapNoID": not out[28]["error"] and "Added 1 track" in out[28]["result"] and os.path.exists(music + "YouTube Audio/Plain Gap.m4a"),
+    "audioRemovedSaysSo": "stopped listing Vanished Hymn" in out[29]["result"] and not os.path.exists(music + "YouTube Audio/Vanished Hymn.m4a"),
 }
 bad = [k for k, v in checks.items() if not v]
 print(f"METUBE: {len(checks) - len(bad)} of {len(checks)} passed" + (f"; failed: {', '.join(bad)}" if bad else ""))

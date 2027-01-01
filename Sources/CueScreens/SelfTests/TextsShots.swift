@@ -63,7 +63,7 @@ enum TextsShots {
                                               problem: "Refused: go live"))
             let failed = log.add(TextRequest(at: now.addingTimeInterval(-1500), name: "Anna Example", handle: "+447700900101", status: .failed,
                                              asked: "Add this for Sunday https://youtu.be/exampleClip1",
-                                             reply: "The download failed: Video unavailable. Nothing was added to Sunday Service.",
+                                             reply: "The download failed. Video unavailable. Nothing was added to the service.",
                                              problem: "Video unavailable."))
             let video = log.add(TextRequest(at: now.addingTimeInterval(-600), name: "Office", handle: "office@example.org", status: .downloading,
                                             asked: "And this one before the message please https://youtu.be/exampleClip2",

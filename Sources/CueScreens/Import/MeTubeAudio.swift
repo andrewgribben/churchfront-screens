@@ -262,8 +262,9 @@ extension MeTube {
 
         // Watches MeTube's list until every sent video has finished or failed. A video is matched by its YouTube id
         // (new since this call began, or still downloading under an older time); a link without one by being an
-        // audio download listed since this call began.
-        var handled = Set<Int>(), quiet = [String: Int](), seenUnknown = false
+        // audio download listed since this call began. A download that is in none of MeTube's lists for a moment
+        // (between its queue and its done list, see `goneAfter`) is waited for, not taken as gone.
+        var handled = Set<Int>(), quiet = [String: Int](), seenUnknown = false, followed = [String: Followed]()
         let deadline = Date().addingTimeInterval(wait)
         while !waiting.isEmpty {
             let now = try await history()
@@ -276,7 +277,15 @@ extension MeTube {
                     if let id = e.videoID { return r.row["id"] as? String == id && (!before.contains(t) || !r.done) }
                     return !before.contains(t)
                 }
+                followed[e.link, default: Followed()].note(rows.map(\.row), fallback: label(e), ignoring: handled)
+                let follow = followed[e.link]!
                 if rows.isEmpty {
+                    if follow.between { continue }
+                    if !follow.removed.isEmpty {
+                        out.problems.append(removedMessage(Array(follow.removed.values)))
+                        waiting.removeAll { $0 == e }
+                        continue
+                    }
                     quiet[e.link, default: 0] += 1
                     if e.videoID == nil && seenUnknown || quiet[e.link]! >= 4 {
                         out.problems.append("\(label(e)): MeTube took it but didn't start a download" + (replies[e.link].map { " (it said: \($0))" } ?? "") + ".")
@@ -285,11 +294,13 @@ extension MeTube {
                     continue
                 }
                 if e.videoID == nil { seenUnknown = true }
+                quiet[e.link] = 0
                 let unfinished = rows.filter { !$0.done }
-                if !unfinished.isEmpty {
+                if !unfinished.isEmpty || follow.between {
                     shares += unfinished.map { ($0.row["percent"] as? Double ?? 0) / 100 }
                     continue
                 }
+                if !follow.removed.isEmpty { out.problems.append(removedMessage(Array(follow.removed.values))) }
                 for (row, _) in rows {
                     if let t = row["timestamp"] as? Int { handled.insert(t) }
                     if row["status"] as? String == "finished" {

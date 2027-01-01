@@ -150,32 +150,33 @@ enum MeTube {
         if reply["status"] as? String == "error" { throw Problem(message: "MeTube: \(said(reply) ?? "couldn't add the link.")") }
 
         var mine: [(row: [String: Any], done: Bool)] = []
-        var seen: [Int: String] = [:]                      // this call's downloads by timestamp, with their titles
+        var followed = Followed()                          // this call's downloads, by the time MeTube gave them
         var emptyPolls = 0
         let deadline = Date().addingTimeInterval(wait)     // by default under the connector's ten minute limit for one call
         repeat {
             let now = try await history()
-            mine = ours(now, before: before.subtracting(seen.keys), videoID: vid)
-            for r in mine { if let t = r.row["timestamp"] as? Int { seen[t] = r.row["title"] as? String ?? seen[t] ?? link } }
-            if mine.isEmpty {
+            mine = ours(now, before: before.subtracting(followed.titles.keys), videoID: vid)
+            followed.note(mine.map(\.row), fallback: link)
+            if mine.isEmpty && followed.titles.isEmpty {
+                // Nothing of this call's is listed or being waited for. Downloads that stayed away were removed in MeTube.
+                if !followed.removed.isEmpty { throw Problem(message: removedMessage(Array(followed.removed.values))) }
                 // MeTube took the link but lists nothing new for it. A finished download of the same video that it
                 // already had (listed under its old time) is brought in; otherwise a few polls go by before giving up.
                 if let vid, let row = now.first(where: { $0.done && $0.row["id"] as? String == vid && isVideoFile($0.row) }) {
                     mine = [row]; break
                 }
                 emptyPolls += 1
-                if emptyPolls >= 4 || !seen.isEmpty {
-                    throw Problem(message: notStarted(reply: reply, retried: retried, dropped: Array(seen.values)))
-                }
+                if emptyPolls >= 4 { throw Problem(message: notStarted(reply: reply, retried: retried)) }
             } else {
                 emptyPolls = 0
-                if let progress {
+                if let progress, !mine.isEmpty {
                     let shares = mine.map { r in r.done ? 100 : (r.row["percent"] as? Double ?? 0) }
                     let title = mine.compactMap { $0.row["title"] as? String }.first
                     let word = mine.allSatisfy(\.done) ? "Bringing in" : (mine.first { !$0.done }?.row["status"] as? String).map { $0 == "pending" ? "Waiting" : "Downloading" } ?? "Downloading"
                     progress(Progress(title: title, status: word, fraction: shares.reduce(0, +) / Double(shares.count) / 100))
                 }
-                if mine.allSatisfy(\.done) { break }
+                // Finished only when every download seen is listed as done: one between lists is waited for.
+                if !mine.isEmpty, !followed.between, mine.allSatisfy(\.done) { break }
             }
             guard Date() < deadline else { throw Problem(message: "MeTube is still downloading. Add the link again when it finishes.") }
             try await Task.sleep(nanoseconds: 2_000_000_000)
@@ -189,8 +190,53 @@ enum MeTube {
             }
             do { videos.append(try await bringIn(row, link: link)) } catch { problems.append(error.localizedDescription) }
         }
+        if !followed.removed.isEmpty { problems.append(removedMessage(Array(followed.removed.values))) }
         if videos.isEmpty { throw Problem(message: problems.isEmpty ? "MeTube finished with no file." : problems.joined(separator: "\n")) }
         return videos
+    }
+
+    /// How long a download may be missing from all of MeTube's lists before it counts as removed there.
+    /// MeTube takes a finished (or failed) download out of its queue, saves the queue's state file to disk and only
+    /// then puts it in its done list (app/ytdl.py, _post_download_cleanup: queue.delete, then done.put; each awaits
+    /// an fsynced write, state_store.py), so a poll can land between the two and see it nowhere. Post-processing
+    /// happens before that, while it is still in the queue. The gap is a disk write or two, which can take seconds
+    /// on a server whose disk is busy with a large file just moved; half a minute covers that with room to spare.
+    nonisolated static let goneAfter: TimeInterval = 30
+
+    /// The downloads one call is following, across polls of MeTube's lists: which have been seen (by the time
+    /// MeTube gave each), which are missing from every list right now and since when, and which stayed away
+    /// longer than `goneAfter` and so were removed in MeTube.
+    struct Followed {
+        var titles: [Int: String] = [:]
+        var missing: [Int: Date] = [:]
+        var removed: [Int: String] = [:]
+        /// Whether a download seen before is in none of the lists at the moment.
+        var between: Bool { !missing.isEmpty }
+
+        /// Takes in one poll's rows for this call. `ignoring` are downloads already dealt with.
+        mutating func note(_ rows: [[String: Any]], fallback: String, ignoring: Set<Int> = [], at now: Date = Date()) {
+            var listed = Set<Int>()
+            for row in rows {
+                guard let t = row["timestamp"] as? Int else { continue }
+                listed.insert(t)
+                titles[t] = row["title"] as? String ?? titles[t] ?? removed[t] ?? fallback
+                missing[t] = nil; removed[t] = nil
+            }
+            for t in ignoring { titles[t] = nil; missing[t] = nil; removed[t] = nil }
+            for (t, title) in titles where !listed.contains(t) {
+                let since = missing[t] ?? now
+                if now.timeIntervalSince(since) >= MeTube.goneAfter {
+                    removed[t] = title; titles[t] = nil; missing[t] = nil
+                } else {
+                    missing[t] = since
+                }
+            }
+        }
+    }
+
+    /// What is said of downloads that left MeTube's lists and didn't come back.
+    static func removedMessage(_ titles: [String]) -> String {
+        "MeTube stopped listing \(titles.sorted().joined(separator: ", ")) before it finished, so it was probably removed there. Send the link again to retry."
     }
 
     /// MeTube's message in an answer, when it gave one with words in it.
@@ -208,12 +254,8 @@ enum MeTube {
         }
     }
 
-    /// Why nothing came back after MeTube took the link, in a full sentence: what MeTube said, or what was seen.
-    static func notStarted(reply: [String: Any], retried: Bool, dropped: [String]) -> String {
-        if !dropped.isEmpty {
-            return "MeTube stopped listing the download of \(dropped.sorted().joined(separator: ", ")) before it finished. "
-                + "It may have been removed in MeTube; add the link again."
-        }
+    /// Why nothing came back after MeTube took the link, in a full sentence: what MeTube said, or what was tried.
+    static func notStarted(reply: [String: Any], retried: Bool) -> String {
         var text = "MeTube took the link but didn't start a download"
         if let msg = said(reply) { text += ". It said: \(msg)" }
         else if retried { text += ", even when asked again with the \"\(redownloadPreset)\" preset after its download archive turned the link down" }

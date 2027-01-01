@@ -358,6 +358,15 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   (Go) and can be picked with VoiceOver and Full Keyboard Access.
 
 ### Fixed
+- MeTube downloads: a download that MeTube lists nowhere for a moment is no longer reported as failed. MeTube
+  takes a finished download out of its queue, writes its state to disk and only then lists it as done, so a check
+  landing in between (more likely after a large file) found nothing; the app then said "MeTube stopped listing the
+  download" although it finished, and a text asking for a video got a failure. A download is now followed until it
+  is listed as done, for up to 30 seconds out of the lists, and then brought in. One really removed in MeTube is
+  reported after that. In a playlist, a video between lists while the others had finished was left out without a
+  word; it is now waited for. The same for audio-only downloads.
+- Text Ask Claude: the reply when a download fails is whole sentences ("The download failed. ... Nothing was added
+  to the service."), no longer cut off in the middle of a word or wrapped in "The video (...)".
 - Ask Claude and the connector froze the window for seconds on a large library: every tool call re-read every
   presentation, before and after, to list where the library sends to. Each presentation is now read once and again
   only when it changes.

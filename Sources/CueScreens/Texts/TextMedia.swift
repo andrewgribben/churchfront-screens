@@ -180,10 +180,10 @@ enum TextDownloads {
     private static func run(_ links: [(link: String, title: String?)], listTitle: String?, playlistID: UUID, place: ServiceMedia.Place,
                             shape: ServiceMedia.Shape, request: UUID, person: TextPerson, chat: String, texts: TextAsk) async {
         let store = Store.shared, log = texts.log
-        var got: [YouTubeVideo] = [], failed: [String] = []
+        var got: [YouTubeVideo] = [], failed: [(name: String, why: String)] = []
         for l in links {
             let name = l.title ?? "The video"
-            guard TextAttachments.freeSpace() > TextAttachments.spaceForVideos / 2 else { failed.append("\(name) (the library's disk is nearly full)"); continue }
+            guard TextAttachments.freeSpace() > TextAttachments.spaceForVideos / 2 else { failed.append((name, "the library's disk is nearly full")); continue }
             do {
                 let videos = try await fetch(l.link)
                 var whole = 0
@@ -191,20 +191,24 @@ enum TextDownloads {
                     // Only a file that is there, has something in it and reads as a video with a length goes in.
                     let size = (try? FileManager.default.attributesOfItem(atPath: v.media.path)[.size] as? Int) ?? 0
                     let length = size > 0 ? await ServiceMedia.length(of: v.media.url) : nil
-                    if length != nil { got.append(v); whole += 1 } else { failed.append("\(v.title) (the file didn't arrive whole)") }
+                    if length != nil { got.append(v); whole += 1 } else { failed.append((v.title, "the file didn't arrive whole")) }
                 }
-                if videos.isEmpty { failed.append("\(name) (nothing came back)") }
+                if videos.isEmpty { failed.append((name, "nothing came back")) }
             } catch {
-                failed.append("\(name) (\(Self.reason(error)))")
+                failed.append((name, Self.reason(error)))
             }
         }
         // A finished download waits for the service to end before it touches the order.
         while TextScope.serviceLive { try? await Task.sleep(for: liveCheck) }
 
         var text: String
-        let failedText = failed.isEmpty ? "" : " Failed: " + failed.joined(separator: "; ") + "."
+        // One video: the reason in its own sentences. Several: each by name with the short reason.
+        let failedList = failed.map { "\($0.name) (\(Self.brief($0.why)))" }.joined(separator: "; ")
+        let failedText = failed.isEmpty ? "" : " Failed: " + failedList + "."
         if got.isEmpty {
-            text = "The download failed: \(failed.joined(separator: "; ")). Nothing was added to the service."
+            text = links.count == 1 && failed.count == 1
+                ? "The download failed. \(Self.sentences(failed[0].why)) Nothing was added to the service."
+                : "The download failed: \(failedList). Nothing was added to the service."
         } else if let pl = store.playlist(playlistID) {
             var at = place
             var moved = ""
@@ -229,18 +233,44 @@ enum TextDownloads {
         let allFailed = got.isEmpty
         log.update(request) { r in
             if running[request] == nil { r.status = allFailed && r.changes.isEmpty ? .failed : .done }
-            if allFailed { r.problem = text } else if !failed.isEmpty { r.problem = "Failed: " + failed.joined(separator: "; ") }
+            if allFailed { r.problem = text } else if !failed.isEmpty { r.problem = "Failed: " + failedList }
             r.reply += (r.reply.isEmpty ? "" : "\n") + text
         }
         Live.shared.log("Texts: \(text)")
         await texts.say(text, to: person, chat: chat, about: "(the download finished)")
     }
 
-    /// A failure as a few plain words.
+    /// A failure's own words on one line, for a text.
     static func reason(_ error: Error) -> String {
-        var s = error.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+        error.localizedDescription.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    /// A reason as whole sentences for a text: it starts with a capital and ends with a full stop. A long one keeps
+    /// the sentences that fit; a single sentence longer than a text should be is cut between words, never inside one.
+    static func sentences(_ why: String, limit: Int = 280) -> String {
+        var s = why.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let f = s.first, f.isLowercase { s = f.uppercased() + s.dropFirst() }
+        if let l = s.last, !".!?\u{2026}".contains(l) { s += "." }
+        guard s.count > limit else { return s }
+        var kept = ""
+        for part in s.components(separatedBy: ". ") {
+            let next = kept.isEmpty ? part : kept + ". " + part
+            if next.count + 1 > limit { break }
+            kept = next
+        }
+        if !kept.isEmpty { return kept.hasSuffix(".") ? kept : kept + "." }
+        var words = s.prefix(limit - 1).split(separator: " ", omittingEmptySubsequences: false)
+        if words.count > 1 { words.removeLast() }
+        return words.joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: " ,;:")) + "\u{2026}"
+    }
+
+    /// A reason's first sentence without its full stop, to sit in brackets after a video's name.
+    static func brief(_ why: String) -> String {
+        var s = sentences(why.components(separatedBy: ". ").first ?? why, limit: 160)
         if s.hasSuffix(".") { s.removeLast() }
-        return s.count > 160 ? String(s.prefix(159)) + "\u{2026}" : s
+        if let f = why.first, f.isLowercase, let g = s.first { s = g.lowercased() + s.dropFirst() }
+        return s
     }
 
     /// The app stopped while a download was running: the sender is told, so nothing is left half promised.

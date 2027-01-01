@@ -549,11 +549,14 @@ extension BugfixSelfTest {
         TextDownloads.ready = { true }
         TextDownloads.liveCheck = .milliseconds(40)
         TextAttachments.freeSpaceForTests = 100_000_000_000
+        // A made-up title as long as YouTube allows, so the failure reply is checked at its longest.
+        let longTitle = "Test Series - An Example Episode - Season 3 Episode 6 - Full Episode (Placeholder Version) for the Self-Test"
         TextDownloads.fetch = { link in
             fetched.append(link)
             try? await Task.sleep(for: .milliseconds(60))
             guard let id = MeTube.videoID(link) else { throw MeTube.Problem(message: "That isn't a video.") }
             if id.hasPrefix("FAIL") { throw MeTube.Problem(message: "Video unavailable.") }
+            if id.hasPrefix("GONE") { throw MeTube.Problem(message: MeTube.removedMessage([longTitle])) }
             let to = store.youTubeDir.appendingPathComponent("Clip \(id) - [\(id)].mov")
             try? fm.createDirectory(at: store.youTubeDir, withIntermediateDirectories: true)
             // A download cut short leaves a file that isn't a whole video.
@@ -605,6 +608,19 @@ extension BugfixSelfTest {
         check("text.youtube.failedSaysWhy", items() == before2 && outbox.sent.count == sent + 2 && outbox.sent.last?.text.contains("failed") == true
               && outbox.sent.last?.text.contains("Video unavailable") == true && outbox.sent.last?.text.contains("Nothing was added") == true
               && log.request(y2!)?.status == .failed && log.request(y2!)?.changes.isEmpty == true)
+        // The reply to a failure is whole sentences: nothing cut off, and no "The video (...)" around the reason.
+        _ = await request("And this https://youtu.be/GONEvideo01", from: TextFixture.anna, [("metube", ["action": "download", "url": "https://youtu.be/GONEvideo01"])], reply: "Started.")
+        await settle()
+        let goneReply = outbox.sent.last?.text ?? ""
+        check("text.youtube.failureWholeSentences", items() == before2
+              && goneReply == "The download failed. MeTube stopped listing \(longTitle) before it finished, so it was probably removed there. Send the link again to retry. Nothing was added to the service."
+              && !goneReply.contains("\u{2026}") && !goneReply.contains("The video ("))
+        let wordy = String(repeating: "This sentence is here to make the reason long. ", count: 8)
+        let kept = TextDownloads.sentences(wordy), cutShort = TextDownloads.sentences(String(repeating: "word ", count: 80))
+        check("text.youtube.longReasonKeepsSentences", kept.count <= 280 && kept.hasSuffix("long.") && wordy.hasPrefix(kept)
+              && cutShort.count <= 280 && cutShort.hasSuffix("word\u{2026}") && TextDownloads.sentences("the disk is full") == "The disk is full."
+              && TextDownloads.brief("Video unavailable. It was removed.") == "Video unavailable" && TextDownloads.brief("nothing came back") == "nothing came back"
+              && TextDownloads.reason(MeTube.Problem(message: "One: failed\nTwo: failed")) == "One: failed Two: failed")
         _ = await request("And this https://youtu.be/PARTvideo01", from: TextFixture.anna, [("metube", ["action": "download", "url": "https://youtu.be/PARTvideo01"])], reply: "Started.")
         await settle()
         check("text.youtube.partialNeverAdded", items() == before2 && outbox.sent.last?.text.contains("didn't arrive whole") == true)
